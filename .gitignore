@@ -1,0 +1,30 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Node / Panel
+node_modules/
+nexonet-web/.vite/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+bin/
+
+# Lokale Testinstanzen
+run/
+/data/
+*.db
+*.db-shm
+*.db-wal
+setup-token.txt
+
+# System
+.DS_Store
+Thumbs.db
+*.log
