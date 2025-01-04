@@ -1,0 +1,36 @@
+[versions]
+javalin = "6.4.0"
+jackson = "2.18.2"
+sqlite = "3.47.2.0"
+bcrypt = "0.10.2"
+oshi = "6.6.5"
+snakeyaml = "2.3"
+logback = "1.5.16"
+slf4j = "2.0.16"
+junit = "5.11.4"
+paper = "1.21.4-R0.1-SNAPSHOT"
+velocity = "3.4.0"
+bungeecord = "1.21-R0.3"
+shadow = "8.3.5"
+node-gradle = "7.1.0"
+
+[libraries]
+javalin = { module = "io.javalin:javalin", version.ref = "javalin" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+jackson-jsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref = "jackson" }
+sqlite = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
+bcrypt = { module = "at.favre.lib:bcrypt", version.ref = "bcrypt" }
+oshi = { module = "com.github.oshi:oshi-core", version.ref = "oshi" }
+snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
+logback = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
+slf4j = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
+velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
+bungeecord-api = { module = "net.md-5:bungeecord-api", version.ref = "bungeecord" }
+
+[plugins]
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
+node = { id = "com.github.node-gradle.node", version.ref = "node-gradle" }
