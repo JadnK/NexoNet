@@ -1,0 +1,64 @@
+package de.jadenk.nexonet.protocol;
+
+/**
+ * Shared constants for the channel between a NexoNet node and the bridge plugin
+ * running inside each service. Messages are JSON objects with a {@code t} (type) field.
+ *
+ * <p>The bridge channel is deliberately narrow: a service can only report its own state
+ * and, if it is a proxy, receive the list of backend servers. It can never call the
+ * management API that the web panel uses.
+ */
+public final class Protocol {
+
+    public static final int VERSION = 1;
+
+    /* Environment variables passed to every service process. */
+    public static final String ENV_SERVICE = "NEXONET_SERVICE";
+    public static final String ENV_TASK = "NEXONET_TASK";
+    public static final String ENV_TOKEN = "NEXONET_TOKEN";
+    public static final String ENV_BRIDGE_URL = "NEXONET_BRIDGE_URL";
+    public static final String ENV_GUARD_TOKEN = "NEXONET_GUARD_TOKEN";
+    public static final String ENV_NODE = "NEXONET_NODE";
+
+    /** Login property used to authenticate BungeeCord handshakes on backend servers. */
+    public static final String GUARD_PROPERTY = "nexonet-guard";
+
+    /* In-game permissions checked by the proxy bridges. */
+    public static final String PERM_MAINTENANCE_BYPASS = "nexonet.maintenance.bypass";
+    public static final String PERM_FULL_BYPASS = "nexonet.full.bypass";
+    public static final String PERM_HUB_COMMAND = "nexonet.command.hub";
+
+    /* Message types: bridge -> node */
+    public static final String HELLO = "hello";
+    public static final String READY = "ready";
+    public static final String PLAYERS = "players";
+    public static final String METRICS = "metrics";
+    public static final String PONG = "pong";
+
+    /* Message types: node -> bridge */
+    public static final String WELCOME = "welcome";
+    public static final String SERVICES = "services";
+    public static final String SERVICE_UPDATE = "service_update";
+    public static final String SERVICE_REMOVE = "service_remove";
+    public static final String NETWORK = "network";
+    public static final String CONNECT_PLAYER = "connect_player";
+    public static final String KICK_PLAYER = "kick_player";
+    public static final String BROADCAST = "broadcast";
+    public static final String PING = "ping";
+    public static final String ERROR = "error";
+
+    /* Service states as reported to proxies. */
+    public static final String STATE_RUNNING = "RUNNING";
+
+    private Protocol() {
+    }
+
+    /** Returns the environment variable or {@code null} when unset or blank. */
+    public static String env(String name) {
+        String value = System.getenv(name);
+        if (value == null || value.isBlank()) {
+            value = System.getProperty(name.toLowerCase().replace('_', '.'));
+        }
+        return value == null || value.isBlank() ? null : value;
+    }
+}
