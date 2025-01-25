@@ -1,0 +1,53 @@
+package de.jadenk.nexonet.node.service;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import de.jadenk.nexonet.node.task.Environment;
+
+import java.util.List;
+
+/** The head node's live view of one service, as shown in the panel. */
+public final class ServiceInfo {
+
+    public record PlayerInfo(String uuid, String name, String server) {
+    }
+
+    public String name;
+    public String task;
+    public String node;
+    public Environment environment;
+    public volatile ServiceState state = ServiceState.PREPARING;
+    public volatile String host;
+    public volatile int port;
+    public volatile long pid;
+    public int memoryMb;
+    public boolean staticService;
+    public boolean standalone;
+    public String version;
+    public volatile String build;
+
+    public volatile int onlinePlayers;
+    public volatile int maxPlayers;
+    public volatile List<PlayerInfo> players = List.of();
+    public volatile Double tps;
+    public volatile Double mspt;
+    public volatile long heapUsed;
+    public volatile long heapMax;
+    public volatile double cpu;
+    public volatile long rss;
+
+    public volatile boolean bridgeConnected;
+    public volatile long createdAt = System.currentTimeMillis();
+    public volatile long startedAt;
+    public volatile long lastPlayerSeen = System.currentTimeMillis();
+    public volatile String message;
+    public volatile Integer exitCode;
+
+    @JsonIgnore
+    public volatile String bridgeToken;
+    @JsonIgnore
+    public volatile ServiceSpec spec;
+
+    public boolean proxy() {
+        return environment != null && environment.proxy();
+    }
+}

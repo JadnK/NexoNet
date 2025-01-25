@@ -1,0 +1,470 @@
+package de.jadenk.nexonet.node.service;
+
+import de.jadenk.nexonet.node.util.Threads;
+import de.jadenk.nexonet.node.jobs.JobManager;
+import de.jadenk.nexonet.node.software.JavaRuntimes;
+import de.jadenk.nexonet.node.software.SoftwareRepository;
+import de.jadenk.nexonet.node.task.Environment;
+import de.jadenk.nexonet.node.util.RingBuffer;
+import de.jadenk.nexonet.protocol.Protocol;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+/** One server process on this node: preparation, process lifecycle and console I/O. */
+public final class LocalService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(LocalService.class);
+
+    private static final List<String> AIKAR = List.of(
+            "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200",
+            "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC", "-XX:+AlwaysPreTouch",
+            "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4", "-XX:G1MixedGCLiveThresholdPercent=90",
+            "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32", "-XX:+PerfDisableSharedMem",
+            "-XX:MaxTenuringThreshold=1", "-Dusing.aikars.flags=https://mcflags.emc.gs", "-Daikars.new.flags=true");
+    private static final List<String> AIKAR_SMALL = List.of("-XX:G1NewSizePercent=30", "-XX:G1MaxNewSizePercent=40",
+            "-XX:G1HeapRegionSize=8M", "-XX:G1ReservePercent=20", "-XX:InitiatingHeapOccupancyPercent=15");
+    private static final List<String> AIKAR_LARGE = List.of("-XX:G1NewSizePercent=40", "-XX:G1MaxNewSizePercent=50",
+            "-XX:G1HeapRegionSize=16M", "-XX:G1ReservePercent=15", "-XX:InitiatingHeapOccupancyPercent=20");
+    private static final List<String> VELOCITY = List.of("-XX:+UseG1GC", "-XX:G1HeapRegionSize=4M",
+            "-XX:+UnlockExperimentalVMOptions", "-XX:+ParallelRefProcEnabled", "-XX:+AlwaysPreTouch");
+    private static final List<String> KEPT_ENV = List.of("PATH", "LANG", "LC_ALL", "TZ", "HOME", "USER", "TMPDIR",
+            "SystemRoot", "SYSTEMROOT", "windir", "TEMP", "TMP", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA",
+            "LOCALAPPDATA", "ProgramData", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE");
+
+    private final LocalServiceHost host;
+    private final ServiceSpec spec;
+    private final Path dir;
+    private final RingBuffer<String> recent = new RingBuffer<>(400);
+    private final Object processLock = new Object();
+
+    private volatile ServiceState state = ServiceState.PREPARING;
+    private volatile Process process;
+    private volatile long pid;
+    private volatile int port;
+    private volatile boolean stopRequested;
+    private volatile boolean killed;
+    private volatile long startedAt;
+
+    LocalService(LocalServiceHost host, ServiceSpec spec, Path dir) {
+        this.host = host;
+        this.spec = spec;
+        this.dir = dir;
+    }
+
+    public ServiceSpec spec() {
+        return spec;
+    }
+
+    public String name() {
+        return spec.name;
+    }
+
+    public Path dir() {
+        return dir;
+    }
+
+    public ServiceState state() {
+        return state;
+    }
+
+    public int port() {
+        return port;
+    }
+
+    public long pid() {
+        return pid;
+    }
+
+    public long startedAt() {
+        return startedAt;
+    }
+
+    /** PID of the actual Java process (differs from {@link #pid} when started through sudo). */
+    long javaPid() {
+        Process p = process;
+        if (p == null) {
+            return 0;
+        }
+        return p.descendants().reduce((a, b) -> b).map(ProcessHandle::pid).orElse(p.pid());
+    }
+
+    private void console(String line) {
+        recent.add(line);
+        host.log(this, line);
+    }
+
+    private void system(String message) {
+        console("[NexoNet] " + message);
+    }
+
+    private void setState(ServiceState newState, Integer exitCode, String message) {
+        state = newState;
+        host.stateChanged(this, newState, exitCode, message);
+    }
+
+    /* ---------------------------------------------------------------- start */
+
+    void launch() {
+        try {
+            setState(ServiceState.PREPARING, null, null);
+            boolean proxy = spec.environment.proxy();
+            String bindHost = proxy || spec.standalone ? host.config().network.publicHost : host.config().network.internalHost;
+            port = host.allocatePort(spec.preferredPort, bindHost, spec.name);
+            setState(ServiceState.PREPARING, null, "Port " + port);
+
+            if (!spec.staticService) {
+                host.deleteServiceDir(dir);
+            } else {
+                host.reclaim(dir);
+            }
+            Files.createDirectories(dir);
+            for (String template : spec.templates) {
+                if (stopRequested) {
+                    throw new AbortedException();
+                }
+                system("Kopiere Template " + template);
+                host.resources().copyTemplate(template, dir);
+            }
+
+            JobManager.Reporter reporter = new JobManager.Reporter() {
+                @Override
+                public void log(String line) {
+                    system(line);
+                }
+
+                @Override
+                public void progress(double fraction, String message) {
+                    if (message != null && fraction >= 0) {
+                        system(String.format(Locale.ROOT, "%3.0f %% %s", fraction * 100, message));
+                    }
+                }
+            };
+            SoftwareRepository.Resolved software = host.resources().software(spec, reporter);
+            JavaRuntimes.Runtime java;
+            try {
+                java = host.java().select(spec.javaRuntime, software.javaMin());
+            } catch (JavaRuntimes.NoSuitableJavaException missing) {
+                if (!host.config().services.autoDownloadJava) {
+                    throw missing;
+                }
+                system("Java " + missing.required() + " fehlt auf dieser Node – lade Eclipse Temurin automatisch");
+                host.java().download(missing.required(), reporter);
+                java = host.java().select(spec.javaRuntime, software.javaMin());
+            }
+            system("Nutze Java " + java.version() + " (" + java.path() + ")");
+
+            if (stopRequested) {
+                throw new AbortedException();
+            }
+            PlatformConfigurer.configure(spec, dir, bindHost, port, this::system);
+            if (spec.environment.bridge()) {
+                Path plugins = dir.resolve("plugins");
+                Files.createDirectories(plugins);
+                Files.copy(host.bridgeJar(), plugins.resolve("nexonet-bridge.jar"), StandardCopyOption.REPLACE_EXISTING);
+            }
+            Files.createDirectories(dir.resolve(".nexonet"));
+            Files.writeString(dir.resolve(".nexonet").resolve("README.txt"),
+                    "Dieser Ordner wird von NexoNet verwaltet. Service: " + spec.name + ", Task: " + spec.task + "\n");
+
+            List<String> command = buildCommand(java, software.jar());
+            ProcessBuilder builder = new ProcessBuilder(command)
+                    .directory(dir.toFile())
+                    .redirectErrorStream(true);
+            prepareEnvironment(builder.environment());
+            if (host.runAsUser() != null) {
+                makeGroupWritable(dir);
+            }
+
+            synchronized (processLock) {
+                if (stopRequested) {
+                    throw new AbortedException();
+                }
+                setState(ServiceState.STARTING, null, null);
+                system("Starte " + spec.environment.displayName() + " " + spec.version + " mit " + spec.memoryMb + " MB");
+                process = builder.start();
+                pid = process.pid();
+                startedAt = System.currentTimeMillis();
+            }
+            setState(ServiceState.STARTING, null, null);
+            Threads.daemon("console-" + spec.name, this::pumpOutput);
+            process.onExit().thenAccept(p -> onExit(p.exitValue()));
+        } catch (AbortedException e) {
+            system("Start abgebrochen");
+            finish(ServiceState.STOPPED, null, "Start abgebrochen");
+        } catch (Throwable t) {
+            String message = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            system("Start fehlgeschlagen: " + message);
+            LOG.warn("Service {} konnte nicht starten: {}", spec.name, message);
+            finish(ServiceState.CRASHED, null, message);
+        }
+    }
+
+    private List<String> buildCommand(JavaRuntimes.Runtime java, Path jar) {
+        List<String> command = new ArrayList<>();
+        String runAs = host.runAsUser();
+        if (runAs != null) {
+            command.addAll(List.of("sudo", "-n", "-u", runAs,
+                    "--preserve-env=" + String.join(",", Protocol.ENV_SERVICE, Protocol.ENV_TASK, Protocol.ENV_TOKEN,
+                            Protocol.ENV_BRIDGE_URL, Protocol.ENV_GUARD_TOKEN, Protocol.ENV_NODE), "--"));
+        }
+        command.add(java.path());
+        int memory = spec.memoryMb;
+        switch (spec.jvmPreset == null ? "aikar" : spec.jvmPreset) {
+            case "aikar" -> {
+                command.add("-Xms" + memory + "M");
+                command.add("-Xmx" + memory + "M");
+                command.addAll(AIKAR);
+                command.addAll(memory >= 12_288 ? AIKAR_LARGE : AIKAR_SMALL);
+            }
+            case "velocity" -> {
+                command.add("-Xms" + Math.max(128, memory / 2) + "M");
+                command.add("-Xmx" + memory + "M");
+                command.addAll(VELOCITY);
+            }
+            default -> {
+                command.add("-Xms" + Math.max(128, memory / 2) + "M");
+                command.add("-Xmx" + memory + "M");
+            }
+        }
+        command.addAll(spec.jvmFlags);
+        command.add("-Dfile.encoding=UTF-8");
+        command.add("-Dnexonet.service=" + spec.name);
+        if (spec.environment == Environment.VELOCITY || spec.environment == Environment.BUNGEECORD) {
+            command.add("-Dterminal.jline=false");
+            command.add("-Dterminal.ansi=true");
+        }
+        command.add("-jar");
+        command.add(jar.toAbsolutePath().toString());
+        if (spec.environment.usesNogui()) {
+            command.add("nogui");
+        }
+        command.addAll(spec.processArgs);
+        return command;
+    }
+
+    private void prepareEnvironment(Map<String, String> env) {
+        Map<String, String> keep = new java.util.HashMap<>();
+        for (String key : KEPT_ENV) {
+            String value = env.get(key);
+            if (value != null) {
+                keep.put(key, value);
+            }
+        }
+        // Do not leak the node's own environment (secrets, tokens) into server processes.
+        env.clear();
+        env.putAll(keep);
+        env.putAll(spec.env);
+        env.put(Protocol.ENV_SERVICE, spec.name);
+        env.put(Protocol.ENV_TASK, spec.task);
+        env.put(Protocol.ENV_NODE, host.nodeName());
+        if (spec.environment.bridge()) {
+            env.put(Protocol.ENV_TOKEN, spec.bridgeToken);
+            env.put(Protocol.ENV_BRIDGE_URL, "ws://127.0.0.1:" + host.config().network.bridgePort + "/bridge");
+        }
+        if ("BUNGEECORD".equalsIgnoreCase(spec.proxyType) && !spec.standalone) {
+            env.put(Protocol.ENV_GUARD_TOKEN, spec.guardToken);
+        }
+    }
+
+    private static void makeGroupWritable(Path dir) throws IOException {
+        try {
+            Files.walkFileTree(dir, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult preVisitDirectory(Path d, BasicFileAttributes attrs) {
+                    chmod(d, "rwxrwx---");
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFile(Path f, BasicFileAttributes attrs) {
+                    if (attrs.isRegularFile()) {
+                        chmod(f, "rw-rw----");
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+
+                /** Files the service user created (static services) belong to it; those were handed back by reclaim(). */
+                private void chmod(Path p, String mode) {
+                    try {
+                        Files.setPosixFilePermissions(p, PosixFilePermissions.fromString(mode));
+                    } catch (IOException ignored) {
+                        // not ours
+                    }
+                }
+            });
+        } catch (UnsupportedOperationException ignored) {
+            // not POSIX
+        }
+    }
+
+    private void pumpOutput() {
+        Process p = process;
+        if (p == null) {
+            return;
+        }
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                console(line);
+                if (state == ServiceState.STARTING && isReadyLine(line)) {
+                    markRunning("Konsole");
+                }
+            }
+        } catch (IOException ignored) {
+            // process ended
+        }
+    }
+
+    private boolean isReadyLine(String line) {
+        if (spec.environment == Environment.BUNGEECORD) {
+            return line.contains("Listening on /");
+        }
+        return line.contains("Done (") && line.contains(")!");
+    }
+
+    void markRunning(String source) {
+        if (state == ServiceState.STARTING) {
+            setState(ServiceState.RUNNING, null, "Bereit (" + source + ")");
+        }
+    }
+
+    /* ---------------------------------------------------------------- stop */
+
+    void stop() {
+        synchronized (processLock) {
+            stopRequested = true;
+            Process p = process;
+            if (p == null || !p.isAlive()) {
+                return;
+            }
+            if (state != ServiceState.STOPPING) {
+                setState(ServiceState.STOPPING, null, null);
+            }
+            system("Stoppe Service");
+            writeCommand(spec.environment.stopCommand());
+        }
+        int timeout = Math.max(5, host.config().services.stopTimeoutSeconds);
+        host.schedule(() -> {
+            if (process != null && process.isAlive()) {
+                system("Stop-Timeout nach " + timeout + " s – beende Prozess");
+                kill();
+            }
+        }, timeout);
+    }
+
+    void kill() {
+        synchronized (processLock) {
+            stopRequested = true;
+            killed = true;
+            Process p = process;
+            if (p == null) {
+                return;
+            }
+            p.descendants().forEach(ProcessHandle::destroyForcibly);
+            p.destroyForcibly();
+        }
+    }
+
+    boolean command(String line) {
+        if (line == null || line.isBlank() || line.length() > 2000) {
+            return false;
+        }
+        Process p = process;
+        if (p == null || !p.isAlive()) {
+            return false;
+        }
+        String clean = line.replace("\r", "").replace("\n", " ");
+        console("> " + clean);
+        return writeCommand(clean);
+    }
+
+    private boolean writeCommand(String line) {
+        Process p = process;
+        if (p == null) {
+            return false;
+        }
+        try {
+            OutputStream out = p.getOutputStream();
+            out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private void onExit(int exitCode) {
+        boolean expected = stopRequested;
+        system("Prozess beendet (Exit-Code " + exitCode + ")" + (killed ? " – erzwungen" : ""));
+        finish(expected ? ServiceState.STOPPED : ServiceState.CRASHED, exitCode,
+                expected ? null : "Unerwartet beendet (Exit-Code " + exitCode + ")");
+    }
+
+    private void finish(ServiceState finalState, Integer exitCode, String message) {
+        if (finalState == ServiceState.CRASHED && host.config().services.keepCrashLogs) {
+            writeCrashLog();
+        }
+        if (!spec.staticService) {
+            try {
+                waitForExit();
+                host.deleteServiceDir(dir);
+            } catch (IOException e) {
+                LOG.debug("Konnte {} nicht löschen: {}", dir, e.getMessage());
+            }
+        }
+        setState(finalState, exitCode, message);
+        host.removed(this);
+    }
+
+    private void waitForExit() {
+        Process p = process;
+        if (p != null) {
+            try {
+                p.waitFor(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private void writeCrashLog() {
+        try {
+            Path crashDir = host.crashDir();
+            Files.createDirectories(crashDir);
+            String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+            Path file = crashDir.resolve(spec.name + "-" + stamp + ".log");
+            Path latest = dir.resolve("logs").resolve("latest.log");
+            if (Files.isRegularFile(latest)) {
+                Files.copy(latest, file, StandardCopyOption.REPLACE_EXISTING);
+            } else {
+                Files.write(file, recent.tail(400), StandardCharsets.UTF_8);
+            }
+            host.pruneCrashLogs();
+        } catch (IOException e) {
+            LOG.debug("Crash-Log für {} nicht geschrieben: {}", spec.name, e.getMessage());
+        }
+    }
+
+    private static final class AbortedException extends Exception {
+    }
+}
