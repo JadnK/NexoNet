@@ -1,0 +1,440 @@
+package de.jadenk.nexonet.node.service;
+
+import de.jadenk.nexonet.node.util.Threads;
+import de.jadenk.nexonet.node.Version;
+import de.jadenk.nexonet.node.cluster.NodeHandle;
+import de.jadenk.nexonet.node.config.NodeConfig;
+import de.jadenk.nexonet.node.software.JavaRuntimes;
+import de.jadenk.nexonet.node.util.Ids;
+import de.jadenk.nexonet.node.util.SafeFs;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import oshi.SystemInfo;
+import oshi.hardware.CentralProcessor;
+import oshi.hardware.GlobalMemory;
+import oshi.software.os.OSProcess;
+import oshi.software.os.OperatingSystem;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Runs the services assigned to this node. Exists on every node that hosts services – the head
+ * node uses it directly, workers drive it through the cluster connection.
+ */
+public final class LocalServiceHost {
+
+    private static final Logger LOG = LoggerFactory.getLogger(LocalServiceHost.class);
+
+    private final String nodeName;
+    private final NodeConfig config;
+    private final Path dataDir;
+    private final ServiceResources resources;
+    private final JavaRuntimes java;
+    private final NodeEvents events;
+    private final Map<String, LocalService> services = new ConcurrentHashMap<>();
+    private final Map<String, List<String>> pendingLogs = new ConcurrentHashMap<>();
+    private final ExecutorService executor = Threads.pool("nexonet-launch");
+    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2, r -> {
+        Thread thread = new Thread(r, "nexonet-host");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final SystemInfo systemInfo = new SystemInfo();
+    private final Map<Long, OSProcess> lastProcessSnapshot = new ConcurrentHashMap<>();
+    private final long startedAt = System.currentTimeMillis();
+    private volatile long[] lastCpuTicks;
+    private volatile double cpuLoad;
+    private volatile Path bridgeJar;
+
+    public LocalServiceHost(String nodeName, NodeConfig config, Path dataDir, ServiceResources resources,
+                            JavaRuntimes java, NodeEvents events) throws IOException {
+        this.nodeName = nodeName;
+        this.config = config;
+        this.dataDir = dataDir;
+        this.resources = resources;
+        this.java = java;
+        this.events = events;
+        Files.createDirectories(runningDir());
+        Files.createDirectories(staticDir());
+        // Leftovers of dynamic services from a previous run (e.g. after a hard crash of the node).
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(runningDir())) {
+            for (Path leftover : stream) {
+                deleteServiceDir(leftover);
+            }
+        }
+        scheduler.scheduleAtFixedRate(this::flushLogs, 200, 200, TimeUnit.MILLISECONDS);
+        scheduler.scheduleAtFixedRate(this::sampleStats, 3, 5, TimeUnit.SECONDS);
+    }
+
+    /* ---------------------------------------------------------------- accessors */
+
+    String nodeName() {
+        return nodeName;
+    }
+
+    NodeConfig config() {
+        return config;
+    }
+
+    ServiceResources resources() {
+        return resources;
+    }
+
+    JavaRuntimes java() {
+        return java;
+    }
+
+    Path runningDir() {
+        return dataDir.resolve("services").resolve("running");
+    }
+
+    Path staticDir() {
+        return dataDir.resolve("services").resolve("static");
+    }
+
+    Path crashDir() {
+        return dataDir.resolve("services").resolve("crashes");
+    }
+
+    String runAsUser() {
+        String user = config.services.runAsUser;
+        if (user == null || user.isBlank() || System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
+            return null;
+        }
+        return user.trim();
+    }
+
+    /**
+     * Deletes a service directory. With {@code runAsUser}, a server may have created files that
+     * NexoNet cannot remove (e.g. written with mode 600); the service user then hands them back
+     * to the shared group first.
+     */
+    void deleteServiceDir(Path dir) throws IOException {
+        try {
+            SafeFs.deleteRecursively(dir);
+        } catch (IOException e) {
+            if (runAsUser() == null || !Files.exists(dir)) {
+                throw e;
+            }
+            reclaim(dir);
+            SafeFs.deleteRecursively(dir);
+        }
+    }
+
+    /** Lets the service user make everything below {@code dir} group-writable again. No-op without runAsUser. */
+    void reclaim(Path dir) {
+        String user = runAsUser();
+        if (user == null || !Files.exists(dir)) {
+            return;
+        }
+        try {
+            Process chmod = new ProcessBuilder("sudo", "-n", "-u", user, "chmod", "-R", "g+rwX", dir.toString())
+                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            if (!chmod.waitFor(60, TimeUnit.SECONDS)) {
+                chmod.destroyForcibly();
+            }
+        } catch (IOException e) {
+            LOG.warn("Konnte {} nicht als {} freigeben: {}", dir, user, e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    synchronized Path bridgeJar() throws IOException {
+        if (bridgeJar == null || !Files.isRegularFile(bridgeJar)) {
+            bridgeJar = resources.bridgeJar(dataDir.resolve("cache"));
+        }
+        return bridgeJar;
+    }
+
+    void schedule(Runnable task, long seconds) {
+        scheduler.schedule(task, seconds, TimeUnit.SECONDS);
+    }
+
+    private static String key(String name) {
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    /* ---------------------------------------------------------------- lifecycle */
+
+    public synchronized void start(ServiceSpec spec) throws IOException {
+        if (spec.name == null || !spec.name.matches("[A-Za-z0-9_\\-]{1,40}")) {
+            throw new IllegalArgumentException("Ungültiger Service-Name");
+        }
+        if (!config.resources.hostServices) {
+            throw new IOException("Diese Node startet keine Services (resources.hostServices=false)");
+        }
+        LocalService existing = services.get(key(spec.name));
+        if (existing != null) {
+            throw new IOException("Service " + spec.name + " läuft bereits auf dieser Node");
+        }
+        if (reservedMemoryMb() + spec.memoryMb > config.resources.maxMemoryMb) {
+            throw new IOException("Nicht genug Arbeitsspeicher auf " + nodeName + " (" + reservedMemoryMb() + " von "
+                    + config.resources.maxMemoryMb + " MB belegt)");
+        }
+        if (services.size() >= config.resources.maxServices) {
+            throw new IOException("Maximale Anzahl Services auf " + nodeName + " erreicht");
+        }
+        Path dir = spec.staticService ? staticDir().resolve(spec.name) : runningDir().resolve(spec.name);
+        LocalService service = new LocalService(this, spec, dir);
+        services.put(key(spec.name), service);
+        executor.submit(service::launch);
+    }
+
+    public void stop(String name) {
+        find(name).ifPresent(LocalService::stop);
+    }
+
+    public void kill(String name) {
+        find(name).ifPresent(LocalService::kill);
+    }
+
+    public boolean command(String name, String line) {
+        return find(name).map(s -> s.command(line)).orElse(false);
+    }
+
+    public Optional<LocalService> find(String name) {
+        return name == null ? Optional.empty() : Optional.ofNullable(services.get(key(name)));
+    }
+
+    public Collection<LocalService> all() {
+        return services.values();
+    }
+
+    /** Finds the service a bridge token belongs to (constant-time comparison). */
+    public Optional<LocalService> byToken(String token) {
+        LocalService match = null;
+        for (LocalService service : services.values()) {
+            if (Ids.constantTimeEquals(service.spec().bridgeToken, token)) {
+                match = service;
+            }
+        }
+        return Optional.ofNullable(match);
+    }
+
+    public int reservedMemoryMb() {
+        return services.values().stream().mapToInt(s -> s.spec().memoryMb).sum();
+    }
+
+    public void markRunning(String name, String source) {
+        find(name).ifPresent(s -> s.markRunning(source));
+    }
+
+    /** Files of a running service, or of a stopped static service. */
+    public SafeFs files(String name) throws IOException {
+        Optional<LocalService> service = find(name);
+        if (service.isPresent()) {
+            return new SafeFs(service.get().dir());
+        }
+        Path staticDir = staticDir().resolve(name);
+        if (name.matches("[A-Za-z0-9_\\-]{1,40}") && Files.isDirectory(staticDir)) {
+            return new SafeFs(staticDir);
+        }
+        throw new IOException("Service " + name + " hat auf " + nodeName + " keine Dateien");
+    }
+
+    public List<PluginInspector.PluginInfo> plugins(String name) throws IOException {
+        return PluginInspector.inspect(files(name).root().resolve("plugins"));
+    }
+
+    public void deleteStatic(String name) throws IOException {
+        if (find(name).isPresent()) {
+            throw new IOException("Service läuft noch");
+        }
+        if (!name.matches("[A-Za-z0-9_\\-]{1,40}")) {
+            throw new IllegalArgumentException("Ungültiger Name");
+        }
+        // The panel keys static services in lower case; the folder keeps the original spelling.
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(staticDir())) {
+            for (Path dir : stream) {
+                if (dir.getFileName().toString().equalsIgnoreCase(name)) {
+                    deleteServiceDir(dir);
+                }
+            }
+        }
+    }
+
+    /* ---------------------------------------------------------------- callbacks from LocalService */
+
+    void log(LocalService service, String line) {
+        pendingLogs.computeIfAbsent(service.name(), k -> new ArrayList<>());
+        List<String> list = pendingLogs.get(service.name());
+        synchronized (list) {
+            list.add(line);
+        }
+    }
+
+    private void flushLogs() {
+        for (Map.Entry<String, List<String>> entry : pendingLogs.entrySet()) {
+            List<String> lines;
+            List<String> list = entry.getValue();
+            synchronized (list) {
+                if (list.isEmpty()) {
+                    continue;
+                }
+                lines = new ArrayList<>(list);
+                list.clear();
+            }
+            try {
+                events.serviceLog(nodeName, entry.getKey(), lines);
+            } catch (RuntimeException e) {
+                LOG.debug("Log-Weitergabe fehlgeschlagen", e);
+            }
+        }
+    }
+
+    void stateChanged(LocalService service, ServiceState state, Integer exitCode, String message) {
+        flushLogs();
+        events.serviceState(nodeName, new NodeEvents.ServiceUpdate(service.name(), state, service.port(),
+                service.pid(), exitCode, message));
+    }
+
+    void removed(LocalService service) {
+        services.remove(key(service.name()), service);
+        pendingLogs.remove(service.name());
+    }
+
+    /** Finds a free port at or above {@code preferred} that no other local service uses. */
+    synchronized int allocatePort(int preferred, String bindHost, String serviceName) throws IOException {
+        List<Integer> used = services.values().stream()
+                .filter(s -> !s.name().equalsIgnoreCase(serviceName))
+                .map(LocalService::port)
+                .toList();
+        for (int port = preferred; port < Math.min(65535, preferred + 2000); port++) {
+            if (used.contains(port) || port == config.network.bridgePort || port == config.web.port
+                    || port == config.cluster.port) {
+                continue;
+            }
+            if (isFree(bindHost, port)) {
+                return port;
+            }
+        }
+        throw new IOException("Kein freier Port ab " + preferred);
+    }
+
+    private static boolean isFree(String host, int port) {
+        try (ServerSocket socket = new ServerSocket()) {
+            socket.setReuseAddress(false);
+            socket.bind(new InetSocketAddress(InetAddress.getByName(host), port));
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    void pruneCrashLogs() throws IOException {
+        Path dir = crashDir();
+        if (!Files.isDirectory(dir)) {
+            return;
+        }
+        List<Path> logs = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.log")) {
+            stream.forEach(logs::add);
+        }
+        if (logs.size() <= 100) {
+            return;
+        }
+        logs.sort(Comparator.comparingLong(p -> p.toFile().lastModified()));
+        for (int i = 0; i < logs.size() - 100; i++) {
+            Files.deleteIfExists(logs.get(i));
+        }
+    }
+
+    /* ---------------------------------------------------------------- statistics */
+
+    private void sampleStats() {
+        try {
+            CentralProcessor cpu = systemInfo.getHardware().getProcessor();
+            long[] ticks = cpu.getSystemCpuLoadTicks();
+            if (lastCpuTicks != null) {
+                cpuLoad = cpu.getSystemCpuLoadBetweenTicks(lastCpuTicks);
+            }
+            lastCpuTicks = ticks;
+            OperatingSystem os = systemInfo.getOperatingSystem();
+            Map<Long, OSProcess> seen = new HashMap<>();
+            for (LocalService service : services.values()) {
+                long pid = service.javaPid();
+                if (pid <= 0) {
+                    continue;
+                }
+                OSProcess process = os.getProcess((int) pid);
+                if (process == null) {
+                    continue;
+                }
+                OSProcess previous = lastProcessSnapshot.get(pid);
+                double load = previous == null ? 0 : process.getProcessCpuLoadBetweenTicks(previous);
+                seen.put(pid, process);
+                events.serviceStats(nodeName, service.name(), Math.max(0, load), process.getResidentSetSize());
+            }
+            lastProcessSnapshot.clear();
+            lastProcessSnapshot.putAll(seen);
+        } catch (RuntimeException | LinkageError e) {
+            LOG.debug("Statistik nicht verfügbar: {}", e.getMessage());
+        }
+    }
+
+    public NodeHandle.NodeStats stats(String address) {
+        long total = 0;
+        long available = 0;
+        int cores = Runtime.getRuntime().availableProcessors();
+        String osName = System.getProperty("os.name") + " " + System.getProperty("os.version");
+        try {
+            GlobalMemory memory = systemInfo.getHardware().getMemory();
+            total = memory.getTotal();
+            available = memory.getAvailable();
+            cores = systemInfo.getHardware().getProcessor().getLogicalProcessorCount();
+            osName = systemInfo.getOperatingSystem().toString();
+        } catch (RuntimeException | LinkageError ignored) {
+            // OSHI unsupported
+        }
+        return new NodeHandle.NodeStats(nodeName, true, Version.get(), osName, System.getProperty("os.arch"), cores,
+                cpuLoad, total, available, reservedMemoryMb(), config.resources.maxMemoryMb, services.size(),
+                config.resources.maxServices, System.currentTimeMillis() - startedAt, address,
+                java.list().stream().map(JavaRuntimes.Runtime::feature).distinct().sorted().toList());
+    }
+
+    /* ---------------------------------------------------------------- shutdown */
+
+    public void shutdown() {
+        LOG.info("Stoppe {} Services …", services.size());
+        for (LocalService service : services.values()) {
+            service.stop();
+        }
+        long deadline = System.currentTimeMillis() + (config.services.stopTimeoutSeconds + 5L) * 1000;
+        while (!services.isEmpty() && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        for (LocalService service : services.values()) {
+            service.kill();
+        }
+        flushLogs();
+        scheduler.shutdownNow();
+        executor.shutdownNow();
+    }
+}
