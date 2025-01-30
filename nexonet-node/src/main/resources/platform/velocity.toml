@@ -1,0 +1,48 @@
+# Written by NexoNet. Values marked "managed" are set again on every start.
+config-version = "2.7"
+
+# managed
+bind = "${bind}"
+motd = "<#e3b23c>NexoNet"
+# managed
+show-max-players = ${maxPlayers}
+# managed
+online-mode = true
+force-key-authentication = true
+prevent-client-proxy-connections = false
+# managed: "modern" when the network uses Velocity forwarding
+player-info-forwarding-mode = "${forwarding}"
+# managed
+forwarding-secret-file = "forwarding.secret"
+announce-forge = false
+kick-existing-players = false
+ping-passthrough = "DISABLED"
+enable-player-address-logging = true
+
+[servers]
+# Backend servers are registered automatically by the NexoNet bridge plugin.
+try = []
+
+[forced-hosts]
+
+[advanced]
+compression-threshold = 256
+compression-level = -1
+login-ratelimit = 3000
+connection-timeout = 5000
+read-timeout = 30000
+haproxy-protocol = false
+tcp-fast-open = false
+bungee-plugin-message-channel = true
+show-ping-requests = false
+failover-on-unexpected-server-disconnect = true
+announce-proxy-commands = true
+log-command-executions = false
+log-player-connections = true
+accepts-transfers = false
+
+[query]
+enabled = false
+port = 25565
+map = "Velocity"
+show-plugins = false
