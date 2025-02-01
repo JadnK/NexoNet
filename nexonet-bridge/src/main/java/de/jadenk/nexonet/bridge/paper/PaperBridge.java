@@ -1,0 +1,159 @@
+package de.jadenk.nexonet.bridge.paper;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import de.jadenk.nexonet.bridge.BridgeClient;
+import de.jadenk.nexonet.protocol.Protocol;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.server.ServerLoadEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Bridge for Paper, Purpur, Folia and Spigot. Reports readiness, players and TPS to the node.
+ * Uses its own thread instead of the Bukkit scheduler, so it also works on Folia.
+ */
+public final class PaperBridge extends JavaPlugin implements Listener, BridgeClient.Handler {
+
+    private final Map<UUID, String> players = new ConcurrentHashMap<>();
+    private final AtomicBoolean playersDirty = new AtomicBoolean(true);
+    private volatile boolean ready;
+    private BridgeClient client;
+
+    @Override
+    public void onEnable() {
+        String guardToken = Protocol.env(Protocol.ENV_GUARD_TOKEN);
+        if (guardToken != null) {
+            registerGuard(guardToken);
+        }
+        client = BridgeClient.fromEnvironment(new BridgeClient.Log() {
+            @Override
+            public void info(String message) {
+                getLogger().info(message);
+            }
+
+            @Override
+            public void warn(String message) {
+                getLogger().warning(message);
+            }
+        }, this);
+        if (client == null) {
+            getLogger().info("Nicht von NexoNet gestartet – Bridge bleibt inaktiv.");
+            return;
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            players.put(player.getUniqueId(), player.getName());
+        }
+        getServer().getPluginManager().registerEvents(this, this);
+        client.start();
+        client.scheduler().scheduleAtFixedRate(this::reportPlayers, 2, 2, TimeUnit.SECONDS);
+        client.scheduler().scheduleAtFixedRate(this::reportMetrics, 5, 10, TimeUnit.SECONDS);
+    }
+
+    private void registerGuard(String token) {
+        try {
+            // PlayerHandshakeEvent only exists on Paper and its forks.
+            Class.forName("com.destroystokyo.paper.event.player.PlayerHandshakeEvent");
+            getServer().getPluginManager().registerEvents(new GuardListener(token, getLogger()), this);
+            getLogger().info("NexoNet-Guard aktiv: nur Spieler über die Netzwerk-Proxies werden angenommen.");
+        } catch (ClassNotFoundException | LinkageError e) {
+            getLogger().warning("NexoNet-Guard nicht verfügbar (kein Paper) – der Server ist nur durch die interne Bindung geschützt.");
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        if (client != null) {
+            client.stop();
+        }
+    }
+
+    @EventHandler
+    public void onLoad(ServerLoadEvent event) {
+        if (event.getType() == ServerLoadEvent.LoadType.STARTUP) {
+            ready = true;
+            sendReady();
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        players.put(event.getPlayer().getUniqueId(), event.getPlayer().getName());
+        playersDirty.set(true);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(PlayerQuitEvent event) {
+        players.remove(event.getPlayer().getUniqueId());
+        playersDirty.set(true);
+    }
+
+    private void sendReady() {
+        if (client != null && client.connected()) {
+            client.send(BridgeClient.message(Protocol.READY));
+        }
+    }
+
+    private void reportPlayers() {
+        if (client == null || !client.connected() || !playersDirty.getAndSet(false)) {
+            return;
+        }
+        JsonObject message = BridgeClient.message(Protocol.PLAYERS);
+        message.addProperty("online", players.size());
+        message.addProperty("max", Bukkit.getMaxPlayers());
+        JsonArray list = new JsonArray();
+        players.forEach((uuid, name) -> {
+            JsonObject player = new JsonObject();
+            player.addProperty("u", uuid.toString());
+            player.addProperty("n", name);
+            list.add(player);
+        });
+        message.add("players", list);
+        client.send(message);
+    }
+
+    private void reportMetrics() {
+        if (client == null || !client.connected()) {
+            return;
+        }
+        JsonObject metrics = BridgeClient.message(Protocol.METRICS);
+        try {
+            double tps = Bukkit.getServer().getTPS()[0];
+            metrics.addProperty("tps", Math.min(20.0, Math.round(tps * 100) / 100.0));
+            metrics.addProperty("mspt", Math.round(Bukkit.getServer().getAverageTickTime() * 100) / 100.0);
+        } catch (Throwable ignored) {
+            // Spigot has no TPS API
+        }
+        BridgeClient.addMemory(metrics);
+        client.send(metrics);
+    }
+
+    @Override
+    public void onWelcome(JsonObject welcome) {
+        playersDirty.set(true);
+        if (ready) {
+            sendReady();
+        }
+    }
+
+    @Override
+    public void onMessage(String type, JsonObject message) {
+        // Backends only receive pings; player management happens on the proxies.
+    }
+
+    @Override
+    public void onDisconnected() {
+        playersDirty.set(true);
+    }
+}
