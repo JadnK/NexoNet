@@ -1,0 +1,703 @@
+package de.jadenk.nexonet.node.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import de.jadenk.nexonet.node.audit.AuditLog;
+import de.jadenk.nexonet.node.cluster.ClusterServer;
+import de.jadenk.nexonet.node.cluster.NodeHandle;
+import de.jadenk.nexonet.node.cluster.NodeManager;
+import de.jadenk.nexonet.node.events.EventBus;
+import de.jadenk.nexonet.node.settings.SettingsService;
+import de.jadenk.nexonet.node.task.ServiceTask;
+import de.jadenk.nexonet.node.task.TaskService;
+import de.jadenk.nexonet.node.util.Ids;
+import de.jadenk.nexonet.node.util.Json;
+import de.jadenk.nexonet.node.util.RingBuffer;
+import de.jadenk.nexonet.protocol.Protocol;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Head-node orchestration: assigns services to nodes, tracks their live state, keeps the
+ * consoles and connects everything together – proxies are told about every backend that comes
+ * up or goes down, so sub-servers join the network without any manual configuration.
+ */
+public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandler {
+
+    private static final Logger LOG = LoggerFactory.getLogger(ServiceManager.class);
+
+    private final TaskService tasks;
+    private final NodeManager nodes;
+    private final SettingsService settings;
+    private final EventBus events;
+    private final AuditLog audit;
+    private final int consoleLines;
+    private final Map<String, ServiceInfo> services = new ConcurrentHashMap<>();
+    private final Map<String, RingBuffer<String>> consoles = new ConcurrentHashMap<>();
+    private final Set<String> restartRequests = ConcurrentHashMap.newKeySet();
+    private final Map<String, Deque<Long>> crashes = new ConcurrentHashMap<>();
+    private final Map<String, Long> backoffUntil = new ConcurrentHashMap<>();
+    private final Map<String, String> taskStatus = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "nexonet-services");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private volatile boolean dirty;
+    private final Set<String> proxyUpdates = ConcurrentHashMap.newKeySet();
+
+    public ServiceManager(TaskService tasks, NodeManager nodes, SettingsService settings, EventBus events,
+                          AuditLog audit, int consoleLines) {
+        this.tasks = tasks;
+        this.nodes = nodes;
+        this.settings = settings;
+        this.events = events;
+        this.audit = audit;
+        this.consoleLines = consoleLines;
+        tasks.onChange(this::taskChanged);
+        nodes.onDisconnect(this::nodeDisconnected);
+        scheduler.scheduleAtFixedRate(this::flush, 500, 500, TimeUnit.MILLISECONDS);
+    }
+
+    private static String key(String name) {
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    /* ---------------------------------------------------------------- queries */
+
+    public List<ServiceInfo> list() {
+        List<ServiceInfo> list = new ArrayList<>(services.values());
+        list.sort(Comparator.comparing((ServiceInfo s) -> s.task.toLowerCase(Locale.ROOT)).thenComparing(s -> naturalKey(s.name)));
+        return list;
+    }
+
+    private static String naturalKey(String name) {
+        int dash = name.lastIndexOf('-');
+        if (dash > 0 && name.substring(dash + 1).matches("\\d+")) {
+            return name.substring(0, dash).toLowerCase(Locale.ROOT) + String.format("%06d", Integer.parseInt(name.substring(dash + 1)));
+        }
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    public Optional<ServiceInfo> find(String name) {
+        return name == null ? Optional.empty() : Optional.ofNullable(services.get(key(name)));
+    }
+
+    /** Static services of a task that have saved files somewhere, mapped to their node. */
+    public Map<String, String> staticData(String task) {
+        Map<String, String> result = new java.util.TreeMap<>();
+        String prefix = key(task) + "-";
+        settings.rawWithPrefix("static.node.").forEach((service, node) -> {
+            if (service.startsWith(prefix)) {
+                result.put(service, node);
+            }
+        });
+        return result;
+    }
+
+    /** Deletes the saved files of a stopped static service on the node it last ran on. */
+    public synchronized void deleteStaticData(String name) throws IOException {
+        if (services.containsKey(key(name))) {
+            throw new IOException(name + " läuft noch – stoppe den Service zuerst");
+        }
+        String nodeName = settings.raw("static.node." + key(name)).orElse(nodes.localName());
+        NodeHandle node = nodes.handle(nodeName)
+                .orElseThrow(() -> new IOException("Node " + nodeName + " ist gerade nicht verbunden"));
+        node.deleteStaticService(name);
+        settings.remove("static.node." + key(name));
+    }
+
+    public List<ServiceInfo> byTask(String task) {
+        return services.values().stream().filter(s -> s.task.equalsIgnoreCase(task)).toList();
+    }
+
+    public List<String> console(String name, int lines) {
+        RingBuffer<String> buffer = consoles.get(key(name));
+        return buffer == null ? List.of() : buffer.tail(Math.max(1, Math.min(consoleLines, lines)));
+    }
+
+    public Map<String, String> taskStatus() {
+        return Map.copyOf(taskStatus);
+    }
+
+    public void setTaskStatus(String task, String status) {
+        if (status == null) {
+            taskStatus.remove(task);
+        } else {
+            taskStatus.put(task, status);
+        }
+    }
+
+    public int reservedOn(String node) {
+        return services.values().stream().filter(s -> s.node.equalsIgnoreCase(node)).mapToInt(s -> s.memoryMb).sum();
+    }
+
+    public int countOn(String node) {
+        return (int) services.values().stream().filter(s -> s.node.equalsIgnoreCase(node)).count();
+    }
+
+    public int onlinePlayers() {
+        return services.values().stream().filter(ServiceInfo::proxy).mapToInt(s -> s.onlinePlayers).sum();
+    }
+
+    public boolean backedOff(String task) {
+        Long until = backoffUntil.get(key(task));
+        return until != null && until > System.currentTimeMillis();
+    }
+
+    /* ---------------------------------------------------------------- lifecycle */
+
+    public ServiceInfo start(ServiceTask task) throws IOException {
+        return startNamed(task, null, null);
+    }
+
+    private synchronized ServiceInfo startNamed(ServiceTask task, String forcedName, String preferredNode) throws IOException {
+        if (!task.environment.proxy() && !settings.eulaAccepted()) {
+            throw new IOException("Die Minecraft-EULA wurde noch nicht akzeptiert (Einstellungen → Netzwerk)");
+        }
+        String name = forcedName != null ? forcedName : nextName(task);
+        if (services.containsKey(key(name))) {
+            throw new IOException("Service " + name + " läuft bereits");
+        }
+        if (task.staticServices && preferredNode == null) {
+            preferredNode = settings.raw("static.node." + key(name)).orElse(null);
+        }
+        NodeHandle node = nodes.select(task, preferredNode, this::reservedOn, this::countOn);
+
+        ServiceSpec spec = new ServiceSpec();
+        spec.name = name;
+        spec.task = task.name;
+        spec.environment = task.environment;
+        spec.version = task.version;
+        spec.build = task.build;
+        spec.customJar = task.customJar;
+        spec.memoryMb = task.memoryMb;
+        spec.preferredPort = task.startPort;
+        spec.maxPlayers = task.maxPlayers;
+        spec.staticService = task.staticServices;
+        spec.standalone = task.standalone;
+        spec.templates = new ArrayList<>(task.templates);
+        spec.jvmPreset = task.jvmPreset;
+        spec.jvmFlags = new ArrayList<>(task.jvmFlags);
+        spec.processArgs = new ArrayList<>(task.processArgs);
+        spec.javaRuntime = task.javaRuntime;
+        spec.proxyType = settings.proxyType().name();
+        spec.forwardingSecret = settings.forwardingSecret();
+        spec.guardToken = settings.guardToken();
+        spec.bridgeToken = Ids.token(32);
+        spec.eulaAccepted = settings.eulaAccepted();
+        spec.env = new java.util.LinkedHashMap<>(task.environmentVariables);
+
+        ServiceInfo info = new ServiceInfo();
+        info.name = name;
+        info.task = task.name;
+        info.node = node.name();
+        info.environment = task.environment;
+        info.memoryMb = task.memoryMb;
+        info.maxPlayers = task.maxPlayers;
+        info.staticService = task.staticServices;
+        info.standalone = task.standalone;
+        info.version = task.version;
+        info.build = task.build;
+        info.bridgeToken = spec.bridgeToken;
+        info.spec = spec;
+        info.state = ServiceState.PREPARING;
+        // Proxies reach backends through the internal address the backend's node advertises.
+        info.host = node.stats().address();
+        services.put(key(name), info);
+        consoles.put(key(name), new RingBuffer<>(consoleLines));
+        markDirty();
+        try {
+            node.startService(spec);
+        } catch (IOException | RuntimeException e) {
+            services.remove(key(name));
+            markDirty();
+            throw e instanceof IOException io ? io : new IOException(e.getMessage(), e);
+        }
+        if (task.staticServices) {
+            settings.set("static.node." + key(name), node.name());
+        }
+        LOG.info("Starte {} auf {}", name, node.name());
+        return info;
+    }
+
+    private String nextName(ServiceTask task) throws IOException {
+        Set<Integer> used = new HashSet<>();
+        for (ServiceInfo info : byTask(task.name)) {
+            int dash = info.name.lastIndexOf('-');
+            try {
+                used.add(Integer.parseInt(info.name.substring(dash + 1)));
+            } catch (NumberFormatException ignored) {
+                // custom name
+            }
+        }
+        int limit = task.maxOnline == -1 ? 10_000 : task.maxOnline;
+        for (int i = 1; i <= limit; i++) {
+            if (!used.contains(i)) {
+                return task.name + "-" + i;
+            }
+        }
+        throw new IOException("Höchstanzahl von " + task.name + " erreicht (" + task.maxOnline + ")");
+    }
+
+    private NodeHandle nodeOf(ServiceInfo info) throws IOException {
+        return nodes.handle(info.node).filter(NodeHandle::connected)
+                .orElseThrow(() -> new IOException("Node " + info.node + " ist nicht verbunden"));
+    }
+
+    private ServiceInfo require(String name) throws IOException {
+        return find(name).orElseThrow(() -> new IOException("Service " + name + " nicht gefunden"));
+    }
+
+    public void stop(String name) throws IOException {
+        ServiceInfo info = require(name);
+        nodeOf(info).stopService(info.name);
+    }
+
+    public void kill(String name) throws IOException {
+        ServiceInfo info = require(name);
+        nodeOf(info).killService(info.name);
+    }
+
+    public void restart(String name) throws IOException {
+        ServiceInfo info = require(name);
+        restartRequests.add(key(info.name));
+        nodeOf(info).stopService(info.name);
+    }
+
+    public void command(String name, String line) throws IOException {
+        ServiceInfo info = require(name);
+        if (line == null || line.isBlank()) {
+            throw new IOException("Leerer Befehl");
+        }
+        nodeOf(info).command(info.name, line.trim());
+    }
+
+    public NodeHandle nodeFor(String name) throws IOException {
+        return nodeOf(require(name));
+    }
+
+    /** Stops all services of a task, e.g. before the task is deleted. */
+    public void stopTask(String task) {
+        for (ServiceInfo info : byTask(task)) {
+            try {
+                stop(info.name);
+            } catch (IOException e) {
+                LOG.debug("Stop von {} fehlgeschlagen: {}", info.name, e.getMessage());
+            }
+        }
+    }
+
+    /* ---------------------------------------------------------------- players */
+
+    private Optional<ServiceInfo> proxyOf(String uuid) {
+        return services.values().stream()
+                .filter(ServiceInfo::proxy)
+                .filter(s -> s.players.stream().anyMatch(p -> p.uuid().equalsIgnoreCase(uuid)))
+                .findFirst();
+    }
+
+    public void sendPlayer(String uuid, String target) throws IOException {
+        ServiceInfo targetInfo = require(target);
+        if (targetInfo.proxy()) {
+            throw new IOException("Spieler können nur auf Server verschoben werden, nicht auf Proxies");
+        }
+        ServiceInfo proxy = proxyOf(uuid).orElseThrow(() -> new IOException("Spieler ist auf keinem Proxy online"));
+        nodeOf(proxy).sendBridge(proxy.name, Json.object().put("t", Protocol.CONNECT_PLAYER).put("uuid", uuid)
+                .put("target", targetInfo.name));
+    }
+
+    public void kickPlayer(String uuid, String reason) throws IOException {
+        ServiceInfo proxy = proxyOf(uuid).orElseThrow(() -> new IOException("Spieler ist auf keinem Proxy online"));
+        nodeOf(proxy).sendBridge(proxy.name, Json.object().put("t", Protocol.KICK_PLAYER).put("uuid", uuid)
+                .put("reason", reason == null || reason.isBlank() ? "Vom Server geworfen" : reason));
+    }
+
+    public int broadcast(String message) {
+        int count = 0;
+        for (ServiceInfo info : services.values()) {
+            if (info.proxy() && info.bridgeConnected) {
+                nodes.handle(info.node).ifPresent(h -> h.sendBridge(info.name,
+                        Json.object().put("t", Protocol.BROADCAST).put("message", message)));
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /* ---------------------------------------------------------------- node events */
+
+    @Override
+    public void serviceState(String node, ServiceUpdate update) {
+        ServiceInfo info = services.get(key(update.service()));
+        if (info == null || !info.node.equalsIgnoreCase(node)) {
+            return;
+        }
+        ServiceState previous = info.state;
+        info.state = update.state();
+        if (update.port() > 0) {
+            info.port = update.port();
+        }
+        if (update.pid() > 0) {
+            info.pid = update.pid();
+        }
+        info.exitCode = update.exitCode();
+        if (update.message() != null) {
+            info.message = update.message();
+        }
+        if (info.host == null) {
+            info.host = nodes.handle(node).map(h -> h.stats().address()).orElse(null);
+        }
+        if (update.state() == ServiceState.RUNNING && previous != ServiceState.RUNNING) {
+            info.startedAt = System.currentTimeMillis();
+            info.lastPlayerSeen = System.currentTimeMillis();
+            LOG.info("{} läuft auf {}:{}", info.name, node, info.port);
+            notifyProxies(info);
+        }
+        if (!update.state().alive()) {
+            services.remove(key(info.name), info);
+            removeFromProxies(info);
+            if (update.state() == ServiceState.CRASHED) {
+                recordCrash(info);
+            }
+            if (restartRequests.remove(key(info.name))) {
+                tasks.find(info.task).ifPresent(task -> scheduler.schedule(() -> {
+                    try {
+                        startNamed(task, info.name, info.staticService ? info.node : null);
+                    } catch (IOException e) {
+                        LOG.warn("Neustart von {} fehlgeschlagen: {}", info.name, e.getMessage());
+                    }
+                }, 1, TimeUnit.SECONDS));
+            }
+        }
+        markDirty();
+    }
+
+    private void recordCrash(ServiceInfo info) {
+        Deque<Long> list = crashes.computeIfAbsent(key(info.task), k -> new ArrayDeque<>());
+        long now = System.currentTimeMillis();
+        synchronized (list) {
+            list.addLast(now);
+            while (!list.isEmpty() && now - list.peekFirst() > 120_000) {
+                list.removeFirst();
+            }
+            if (list.size() >= 3) {
+                backoffUntil.put(key(info.task), now + 60_000);
+                taskStatus.put(info.task, "Mehrere Abstürze in kurzer Zeit – automatische Starts pausieren 60 Sekunden");
+                audit.system("service.crashloop", info.task, info.message);
+                list.clear();
+            }
+        }
+    }
+
+    @Override
+    public void serviceLog(String node, String service, List<String> lines) {
+        ServiceInfo info = services.get(key(service));
+        if (info != null && !info.node.equalsIgnoreCase(node)) {
+            return;
+        }
+        RingBuffer<String> buffer = consoles.computeIfAbsent(key(service), k -> new RingBuffer<>(consoleLines));
+        buffer.addAll(lines);
+        events.publish("console:" + key(service), lines);
+    }
+
+    @Override
+    public void serviceStats(String node, String service, double cpu, long rss) {
+        ServiceInfo info = services.get(key(service));
+        if (info != null && info.node.equalsIgnoreCase(node)) {
+            info.cpu = cpu;
+            info.rss = rss;
+            markDirty();
+        }
+    }
+
+    @Override
+    public void bridgeConnected(String node, String service) {
+        ServiceInfo info = services.get(key(service));
+        if (info == null) {
+            return;
+        }
+        info.bridgeConnected = true;
+        nodes.handle(node).ifPresent(handle -> {
+            ObjectNode welcome = Json.object();
+            welcome.put("t", Protocol.WELCOME);
+            welcome.put("service", info.name);
+            welcome.put("task", info.task);
+            welcome.put("node", info.node);
+            welcome.put("proxy", info.proxy());
+            welcome.set("network", network(info));
+            handle.sendBridge(info.name, welcome);
+            if (info.proxy()) {
+                handle.sendBridge(info.name, servicesMessage());
+            }
+        });
+        markDirty();
+    }
+
+    @Override
+    public void bridgeDisconnected(String node, String service) {
+        ServiceInfo info = services.get(key(service));
+        if (info != null) {
+            info.bridgeConnected = false;
+            markDirty();
+        }
+    }
+
+    @Override
+    public void bridgeMessage(String node, String service, JsonNode message) {
+        ServiceInfo info = services.get(key(service));
+        if (info == null || !info.node.equalsIgnoreCase(node)) {
+            return;
+        }
+        switch (message.path("t").asText()) {
+            case Protocol.PLAYERS -> {
+                List<ServiceInfo.PlayerInfo> players = new ArrayList<>();
+                for (JsonNode player : message.path("players")) {
+                    if (players.size() >= 5000) {
+                        break;
+                    }
+                    players.add(new ServiceInfo.PlayerInfo(player.path("u").asText(), player.path("n").asText(),
+                            player.path("s").asText(null)));
+                }
+                int before = info.onlinePlayers;
+                info.players = List.copyOf(players);
+                info.onlinePlayers = Math.max(0, message.path("online").asInt(players.size()));
+                if (message.has("max")) {
+                    info.maxPlayers = message.path("max").asInt(info.maxPlayers);
+                }
+                if (info.onlinePlayers > 0) {
+                    info.lastPlayerSeen = System.currentTimeMillis();
+                }
+                if (before != info.onlinePlayers && !info.proxy()) {
+                    proxyUpdates.add(key(info.name));
+                }
+            }
+            case Protocol.METRICS -> {
+                if (message.has("tps")) {
+                    info.tps = message.path("tps").asDouble();
+                }
+                if (message.has("mspt")) {
+                    info.mspt = message.path("mspt").asDouble();
+                }
+                info.heapUsed = message.path("heapUsed").asLong(info.heapUsed);
+                info.heapMax = message.path("heapMax").asLong(info.heapMax);
+            }
+            default -> {
+                // READY is handled by the node, PONG needs no action
+            }
+        }
+        markDirty();
+    }
+
+    /* ---------------------------------------------------------------- cluster sync */
+
+    @Override
+    public void sync(String node, List<ClusterServer.SyncedService> reported) {
+        Set<String> seen = new HashSet<>();
+        for (ClusterServer.SyncedService synced : reported) {
+            ServiceSpec spec = synced.spec();
+            if (spec == null || spec.name == null) {
+                continue;
+            }
+            seen.add(key(spec.name));
+            ServiceInfo info = services.get(key(spec.name));
+            if (info == null) {
+                info = new ServiceInfo();
+                info.name = spec.name;
+                info.task = spec.task;
+                info.node = node;
+                info.environment = spec.environment;
+                info.memoryMb = spec.memoryMb;
+                info.maxPlayers = spec.maxPlayers;
+                info.staticService = spec.staticService;
+                info.standalone = spec.standalone;
+                info.version = spec.version;
+                info.build = spec.build;
+                info.bridgeToken = spec.bridgeToken;
+                info.spec = spec;
+                info.message = "Nach Neuverbindung übernommen";
+                services.put(key(spec.name), info);
+                consoles.putIfAbsent(key(spec.name), new RingBuffer<>(consoleLines));
+                LOG.info("Service {} von Node {} übernommen", spec.name, node);
+            }
+            info.state = synced.state();
+            info.port = synced.port();
+            info.pid = synced.pid();
+            if (info.state == ServiceState.RUNNING) {
+                notifyProxies(info);
+            }
+        }
+        for (ServiceInfo info : List.copyOf(services.values())) {
+            if (info.node.equalsIgnoreCase(node) && !seen.contains(key(info.name))) {
+                info.state = ServiceState.CRASHED;
+                info.message = "Während der Trennung beendet";
+                services.remove(key(info.name), info);
+                removeFromProxies(info);
+            }
+        }
+        markDirty();
+    }
+
+    private void nodeDisconnected(String node) {
+        for (ServiceInfo info : services.values()) {
+            if (info.node.equalsIgnoreCase(node)) {
+                info.message = "Node getrennt – warte auf Neuverbindung";
+                info.bridgeConnected = false;
+            }
+        }
+        markDirty();
+        scheduler.schedule(() -> {
+            if (nodes.handle(node).map(NodeHandle::connected).orElse(false)) {
+                return;
+            }
+            for (ServiceInfo info : List.copyOf(services.values())) {
+                if (info.node.equalsIgnoreCase(node)) {
+                    services.remove(key(info.name), info);
+                    removeFromProxies(info);
+                    LOG.warn("{} gilt als verloren (Node {} getrennt)", info.name, node);
+                }
+            }
+            markDirty();
+        }, 90, TimeUnit.SECONDS);
+    }
+
+    /* ---------------------------------------------------------------- proxy updates */
+
+    private ObjectNode view(ServiceInfo info) {
+        Optional<ServiceTask> task = tasks.find(info.task);
+        ObjectNode node = Json.object();
+        node.put("name", info.name);
+        node.put("task", info.task);
+        node.put("host", info.host == null ? "127.0.0.1" : info.host);
+        node.put("port", info.port);
+        node.put("state", info.state.name());
+        node.put("environment", info.environment.name());
+        node.put("proxy", info.proxy());
+        node.put("standalone", info.standalone);
+        node.put("fallback", task.map(t -> t.fallback).orElse(false));
+        node.put("fallbackPriority", task.map(t -> t.fallbackPriority).orElse(0));
+        node.put("maintenance", task.map(t -> t.maintenance).orElse(false));
+        node.put("onlinePlayers", info.onlinePlayers);
+        node.put("maxPlayers", info.maxPlayers);
+        return node;
+    }
+
+    private ObjectNode servicesMessage() {
+        ObjectNode message = Json.object();
+        message.put("t", Protocol.SERVICES);
+        ArrayNode list = message.putArray("list");
+        for (ServiceInfo info : services.values()) {
+            if (!info.proxy() && !info.standalone && info.state == ServiceState.RUNNING) {
+                list.add(view(info));
+            }
+        }
+        message.put("onlinePlayers", onlinePlayers());
+        return message;
+    }
+
+    private ObjectNode network(ServiceInfo proxy) {
+        ObjectNode network = Json.object();
+        network.put("t", Protocol.NETWORK);
+        network.put("name", settings.get("network.name"));
+        network.put("motd", settings.get("network.motd"));
+        network.put("motd2", settings.get("network.motdSecondLine"));
+        network.put("maintenanceMotd", settings.get("network.maintenanceMotd"));
+        network.put("maintenanceKick", settings.get("network.maintenanceKick"));
+        network.put("fullKick", settings.get("network.fullKick"));
+        network.put("noFallbackKick", settings.get("network.noFallbackKick"));
+        network.put("maxPlayers", settings.integer("network.maxPlayers", 500));
+        network.put("globalPlayerCount", settings.bool("network.globalPlayerCount"));
+        network.put("hubCommand", settings.bool("network.hubCommand"));
+        network.put("onlinePlayers", onlinePlayers());
+        network.put("maintenance", proxy != null && tasks.find(proxy.task).map(t -> t.maintenance).orElse(false));
+        return network;
+    }
+
+    private void notifyProxies(ServiceInfo info) {
+        if (info.proxy() || info.standalone) {
+            return;
+        }
+        ObjectNode message = Json.object();
+        message.put("t", Protocol.SERVICE_UPDATE);
+        message.set("service", view(info));
+        message.put("onlinePlayers", onlinePlayers());
+        broadcastToProxies(message);
+    }
+
+    private void removeFromProxies(ServiceInfo info) {
+        if (info.proxy() || info.standalone) {
+            return;
+        }
+        broadcastToProxies(Json.object().put("t", Protocol.SERVICE_REMOVE).put("name", info.name));
+    }
+
+    private void broadcastToProxies(JsonNode message) {
+        for (NodeHandle handle : nodes.connected()) {
+            handle.broadcastProxies(message);
+        }
+    }
+
+    /** Sends network settings and the global player count to every proxy. Called periodically. */
+    public void refreshProxies() {
+        for (ServiceInfo info : services.values()) {
+            if (info.proxy() && info.bridgeConnected) {
+                nodes.handle(info.node).ifPresent(h -> h.sendBridge(info.name, network(info)));
+            }
+        }
+    }
+
+    private void taskChanged(ServiceTask task) {
+        for (ServiceInfo info : byTask(task.name)) {
+            if (info.proxy() && info.bridgeConnected) {
+                nodes.handle(info.node).ifPresent(h -> h.sendBridge(info.name, network(info)));
+            } else if (info.state == ServiceState.RUNNING) {
+                notifyProxies(info);
+            }
+        }
+    }
+
+    private void markDirty() {
+        dirty = true;
+    }
+
+    private void flush() {
+        try {
+            if (!proxyUpdates.isEmpty()) {
+                for (String name : List.copyOf(proxyUpdates)) {
+                    proxyUpdates.remove(name);
+                    ServiceInfo info = services.get(name);
+                    if (info != null && info.state == ServiceState.RUNNING) {
+                        notifyProxies(info);
+                    }
+                }
+            }
+            if (dirty) {
+                dirty = false;
+                events.publish(EventBus.SERVICES, list());
+            }
+        } catch (RuntimeException e) {
+            LOG.debug("Flush fehlgeschlagen", e);
+        }
+    }
+
+    public void shutdown() {
+        scheduler.shutdownNow();
+    }
+}
