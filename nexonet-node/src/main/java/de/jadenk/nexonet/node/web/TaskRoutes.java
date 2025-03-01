@@ -1,0 +1,144 @@
+package de.jadenk.nexonet.node.web;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import de.jadenk.nexonet.node.HeadServices;
+import de.jadenk.nexonet.node.auth.AccessContext;
+import de.jadenk.nexonet.node.auth.Permission;
+import de.jadenk.nexonet.node.service.ServiceInfo;
+import de.jadenk.nexonet.node.service.ServiceState;
+import de.jadenk.nexonet.node.task.Environment;
+import de.jadenk.nexonet.node.task.ServiceTask;
+import de.jadenk.nexonet.node.template.TemplateService;
+import de.jadenk.nexonet.node.util.Json;
+import io.javalin.Javalin;
+import io.javalin.http.BadRequestResponse;
+import io.javalin.http.NotFoundResponse;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** Tasks (service groups): create, configure, maintenance, delete. */
+final class TaskRoutes {
+
+    private final HeadServices s;
+
+    TaskRoutes(HeadServices services) {
+        this.s = services;
+    }
+
+    private ObjectNode view(ServiceTask task) {
+        ObjectNode node = (ObjectNode) Json.toTree(task);
+        List<ServiceInfo> services = s.services().byTask(task.name);
+        node.put("servicesTotal", services.size());
+        node.put("servicesRunning", services.stream().filter(i -> i.state == ServiceState.RUNNING).count());
+        node.put("onlinePlayers", services.stream().mapToInt(i -> i.onlinePlayers).sum());
+        node.put("status", s.services().taskStatus().get(task.name));
+        return node;
+    }
+
+    private ServiceTask task(String name) {
+        return s.tasks().find(name).orElseThrow(() -> new NotFoundResponse("Task nicht gefunden"));
+    }
+
+    void register(Javalin app) {
+        app.get("/api/environments", ctx -> ctx.json(Arrays.stream(Environment.values()).map(e -> Map.of(
+                "id", e.name(), "name", e.displayName(), "proxy", e.proxy(), "bridge", e.bridge(),
+                "software", e.software().name())).toList()));
+
+        app.get("/api/tasks", ctx -> {
+            AccessContext access = Api.access(ctx);
+            ctx.json(s.tasks().list().stream()
+                    .filter(t -> access.can(Permission.TASKS_VIEW, t.name) || access.can(Permission.SERVICES_VIEW, t.name))
+                    .map(this::view).toList());
+        });
+
+        app.get("/api/tasks/{name}", ctx -> {
+            AccessContext access = Api.access(ctx);
+            ServiceTask task = task(ctx.pathParam("name"));
+            access.require(Permission.TASKS_VIEW, task.name);
+            ctx.json(view(task));
+        });
+
+        app.post("/api/tasks", ctx -> {
+            AccessContext access = Api.access(ctx);
+            access.require(Permission.TASKS_MANAGE);
+            ServiceTask task = Api.body(ctx, ServiceTask.class);
+            if (task.templates == null || task.templates.isEmpty()) {
+                ServiceTask defaults = ServiceTask.defaults(task.name, task.environment == null ? Environment.PAPER : task.environment);
+                task.templates = defaults.templates;
+            }
+            task.validate();
+            for (String template : task.templates) {
+                if (template.equals(task.name) || template.equals(TemplateService.GLOBAL_SERVER)
+                        || template.equals(TemplateService.GLOBAL_PROXY)) {
+                    s.templates().createIfMissing(template);
+                }
+            }
+            s.tasks().create(task);
+            s.audit().log(access, "task.create", task.name, task.environment + " " + task.version);
+            ctx.status(201).json(view(task));
+        });
+
+        app.put("/api/tasks/{name}", ctx -> {
+            AccessContext access = Api.access(ctx);
+            ServiceTask existing = task(ctx.pathParam("name"));
+            access.require(Permission.TASKS_EDIT, existing.name);
+            ServiceTask update = Api.body(ctx, ServiceTask.class);
+            ServiceTask saved = s.tasks().update(existing.name, update);
+            s.audit().log(access, "task.update", saved.name);
+            ctx.json(view(saved));
+        });
+
+        app.post("/api/tasks/{name}/maintenance", ctx -> {
+            AccessContext access = Api.access(ctx);
+            ServiceTask existing = task(ctx.pathParam("name"));
+            access.require(Permission.TASKS_EDIT, existing.name);
+            boolean enabled = Api.body(ctx).path("enabled").asBoolean();
+            s.tasks().setMaintenance(existing.name, enabled);
+            s.audit().log(access, enabled ? "task.maintenance.on" : "task.maintenance.off", existing.name);
+            ctx.json(view(task(existing.name)));
+        });
+
+        app.post("/api/tasks/{name}/enabled", ctx -> {
+            AccessContext access = Api.access(ctx);
+            ServiceTask existing = task(ctx.pathParam("name"));
+            access.require(Permission.TASKS_EDIT, existing.name);
+            boolean enabled = Api.body(ctx).path("enabled").asBoolean();
+            s.tasks().setEnabled(existing.name, enabled);
+            s.audit().log(access, enabled ? "task.enable" : "task.disable", existing.name);
+            ctx.json(view(task(existing.name)));
+        });
+
+        app.get("/api/tasks/{name}/static", ctx -> {
+            AccessContext access = Api.access(ctx);
+            ServiceTask task = task(ctx.pathParam("name"));
+            access.require(Permission.SERVICES_VIEW, task.name);
+            ctx.json(s.services().staticData(task.name));
+        });
+
+        app.delete("/api/tasks/{name}/static/{service}", ctx -> {
+            AccessContext access = Api.access(ctx);
+            access.require(Permission.TASKS_MANAGE);
+            ServiceTask task = task(ctx.pathParam("name"));
+            String service = ctx.pathParam("service");
+            if (!service.toLowerCase(Locale.ROOT).startsWith(task.name.toLowerCase(Locale.ROOT) + "-")) {
+                throw new BadRequestResponse("Der Service gehört nicht zu diesem Task");
+            }
+            s.services().deleteStaticData(service);
+            s.audit().log(access, "service.deleteData", service);
+            ctx.json(Api.ok());
+        });
+
+        app.delete("/api/tasks/{name}", ctx -> {
+            AccessContext access = Api.access(ctx);
+            access.require(Permission.TASKS_MANAGE);
+            ServiceTask existing = task(ctx.pathParam("name"));
+            s.tasks().delete(existing.name);
+            s.services().stopTask(existing.name);
+            s.audit().log(access, "task.delete", existing.name);
+            ctx.json(Api.ok());
+        });
+    }
+}

@@ -1,0 +1,491 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api, enc, type EnvironmentInfo, type JavaRuntime, type NodeView, type Task, type TemplateInfo } from "../api";
+import { useCan } from "../auth";
+import VersionPicker from "../components/VersionPicker";
+import { Check, Field, Loading, Notice, PageHeader, useFeedback } from "../ui";
+
+const EMPTY: Task = {
+  name: "",
+  environment: "PAPER",
+  version: "",
+  build: "latest",
+  customJar: "",
+  memoryMb: 2048,
+  minOnline: 1,
+  maxOnline: 3,
+  maxPlayers: 50,
+  startPort: 40000,
+  staticServices: false,
+  standalone: false,
+  enabled: true,
+  maintenance: false,
+  fallback: false,
+  fallbackPriority: 0,
+  templates: [],
+  jvmPreset: "aikar",
+  jvmFlags: [],
+  processArgs: [],
+  javaRuntime: "auto",
+  nodes: [],
+  environmentVariables: {},
+  startOrder: 10,
+  autoScale: { enabled: false, playerThreshold: 80, idleStopSeconds: 300 },
+};
+
+function lines(value: string) {
+  return value.split("\n").map((l) => l.trim()).filter(Boolean);
+}
+
+export default function TaskEditor() {
+  const { name } = useParams();
+  const creating = !name;
+  const navigate = useNavigate();
+  const { can } = useCan();
+  const { toast, fail, confirm } = useFeedback();
+  const [task, setTask] = useState<Task | null>(creating ? EMPTY : null);
+  const [environments, setEnvironments] = useState<EnvironmentInfo[]>([]);
+  const [templates, setTemplates] = useState<TemplateInfo[]>([]);
+  const [nodes, setNodes] = useState<NodeView[]>([]);
+  const [java, setJava] = useState<JavaRuntime[]>([]);
+  const [customJars, setCustomJars] = useState<string[]>([]);
+  const [flags, setFlags] = useState("");
+  const [args, setArgs] = useState("");
+  const [env, setEnv] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const editable = creating ? can("tasks.manage") : can("tasks.edit", name);
+
+  useEffect(() => {
+    api.get<EnvironmentInfo[]>("/api/environments").then(setEnvironments).catch(() => undefined);
+    api.get<TemplateInfo[]>("/api/templates").then(setTemplates).catch(() => undefined);
+    api.get<NodeView[]>("/api/nodes").then(setNodes).catch(() => undefined);
+    api.get<JavaRuntime[]>("/api/java").then(setJava).catch(() => undefined);
+    api.get<string[]>("/api/software/custom").then(setCustomJars).catch(() => undefined);
+    if (name) {
+      api
+        .get<Task>(`/api/tasks/${enc(name)}`)
+        .then((t) => {
+          setTask(t);
+          setFlags(t.jvmFlags.join("\n"));
+          setArgs(t.processArgs.join("\n"));
+          setEnv(Object.entries(t.environmentVariables).map(([k, v]) => `${k}=${v}`).join("\n"));
+        })
+        .catch((e) => setError(e.message));
+    }
+  }, [name]);
+
+  if (!task) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
+
+  const set = <K extends keyof Task>(key: K, value: Task[K]) => setTask({ ...task, [key]: value });
+  const envInfo = environments.find((e) => e.id === task.environment);
+  const proxy = envInfo?.proxy ?? false;
+
+  const changeEnvironment = (id: string) => {
+    const info = environments.find((e) => e.id === id);
+    const isProxy = info?.proxy ?? false;
+    setTask({
+      ...task,
+      environment: id,
+      version: id === "BUNGEECORD" ? "latest" : "",
+      build: "latest",
+      startPort: isProxy ? 25565 : task.startPort === 25565 ? 40000 : task.startPort,
+      memoryMb: isProxy ? 512 : Math.max(task.memoryMb, 1024),
+      jvmPreset: isProxy ? "velocity" : "aikar",
+      maxPlayers: isProxy ? 500 : task.maxPlayers,
+      startOrder: isProxy ? 0 : task.startOrder,
+      fallback: isProxy ? false : task.fallback,
+      standalone: isProxy ? false : task.standalone,
+    });
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    const environmentVariables: Record<string, string> = {};
+    for (const line of lines(env)) {
+      const eq = line.indexOf("=");
+      if (eq > 0) environmentVariables[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+    }
+    const body: Task = {
+      ...task,
+      templates: creating && task.templates.length === 0 ? [] : task.templates,
+      jvmFlags: lines(flags),
+      processArgs: lines(args),
+      environmentVariables,
+    };
+    try {
+      if (creating) {
+        await api.post("/api/tasks", body);
+        toast(`Task ${body.name} angelegt – der erste Service startet gleich`);
+      } else {
+        await api.put(`/api/tasks/${enc(task.name)}`, body);
+        toast("Gespeichert. Gilt für neu gestartete Services.");
+      }
+      navigate(`/tasks/${enc(body.name)}`, { replace: true });
+      if (creating) navigate("/tasks");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    const ok = await confirm({
+      title: `${task.name} löschen?`,
+      text: "Alle Services dieses Tasks werden gestoppt. Die Templates bleiben erhalten.",
+      confirm: "Task löschen",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.del(`/api/tasks/${enc(task.name)}`);
+      toast(`${task.name} gelöscht`);
+      navigate("/tasks");
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const moveTemplate = (index: number, delta: number) => {
+    const list = [...task.templates];
+    const [item] = list.splice(index, 1);
+    list.splice(index + delta, 0, item);
+    set("templates", list);
+  };
+
+  const unusedTemplates = templates.filter((t) => !task.templates.includes(t.name));
+
+  return (
+    <>
+      <PageHeader
+        crumb={<Link to="/tasks">Tasks</Link>}
+        title={creating ? "Neuer Task" : task.name}
+        sub={creating ? "Lege fest, welche Art von Server NexoNet starten soll." : "Änderungen gelten für Services, die danach starten."}
+        actions={
+          <>
+            {!creating && can("tasks.manage") && (
+              <button className="btn danger" onClick={remove}>
+                Löschen
+              </button>
+            )}
+            {editable && (
+              <button className="btn primary" onClick={save} disabled={saving}>
+                {creating ? "Task anlegen" : "Speichern"}
+              </button>
+            )}
+          </>
+        }
+      />
+      {error && <Notice kind="error">{error}</Notice>}
+      <fieldset disabled={!editable} style={{ border: 0, padding: 0, margin: 0 }}>
+        <div className="form-block">
+          <div className="explain">
+            <h2>Software</h2>
+            <p>NexoNet lädt die Server-Jar selbst herunter und prüft die Prüfsumme.</p>
+          </div>
+          <div className="fields">
+            <div className="grid-2">
+              <Field label="Name" hint="Services heißen dann Name-1, Name-2 …">
+                <input value={task.name} disabled={!creating} onChange={(e) => set("name", e.target.value)} placeholder="Lobby" />
+              </Field>
+              <Field label="Art">
+                <select value={task.environment} onChange={(e) => changeEnvironment(e.target.value)}>
+                  {environments.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.name}
+                      {e.proxy ? " (Proxy)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            {task.environment === "CUSTOM" ? (
+              <Field label="Eigene Jar" hint="Hochladen unter Software & Java → Eigene Jars.">
+                <select value={task.customJar} onChange={(e) => setTask({ ...task, customJar: e.target.value, version: "custom" })}>
+                  <option value="">Bitte wählen</option>
+                  {customJars.map((j) => (
+                    <option key={j}>{j}</option>
+                  ))}
+                </select>
+              </Field>
+            ) : (
+              envInfo && (
+                <VersionPicker
+                  software={envInfo.software}
+                  version={task.version}
+                  build={task.build}
+                  onChange={(version, build) => setTask({ ...task, version, build })}
+                />
+              )
+            )}
+          </div>
+        </div>
+
+        <div className="form-block">
+          <div className="explain">
+            <h2>Anzahl & Ressourcen</h2>
+            <p>Der Auto-Scaler hält immer mindestens so viele Services online.</p>
+          </div>
+          <div className="fields">
+            <Field label={`Arbeitsspeicher: ${task.memoryMb} MB`}>
+              <input type="range" min={256} max={16384} step={256} value={task.memoryMb} onChange={(e) => set("memoryMb", Number(e.target.value))} />
+            </Field>
+            <div className="grid-3">
+              <Field label="Mindestens online">
+                <input type="number" min={0} value={task.minOnline} onChange={(e) => set("minOnline", Number(e.target.value))} />
+              </Field>
+              <Field label="Höchstens" hint="-1 = unbegrenzt">
+                <input type="number" min={-1} value={task.maxOnline} onChange={(e) => set("maxOnline", Number(e.target.value))} />
+              </Field>
+              <Field label="Spieler pro Service">
+                <input type="number" min={1} value={task.maxPlayers} onChange={(e) => set("maxPlayers", Number(e.target.value))} />
+              </Field>
+            </div>
+            <div className="grid-3">
+              <Field label="Start-Port" hint="Erster freier Port ab hier">
+                <input type="number" min={1024} max={65000} value={task.startPort} onChange={(e) => set("startPort", Number(e.target.value))} />
+              </Field>
+              <Field label="Startreihenfolge" hint="Kleinere Zahl startet zuerst">
+                <input type="number" value={task.startOrder} onChange={(e) => set("startOrder", Number(e.target.value))} />
+              </Field>
+              <Field label="Nodes" hint="Leer = alle Nodes">
+                <select
+                  multiple
+                  value={task.nodes}
+                  onChange={(e) => set("nodes", Array.from(e.target.selectedOptions).map((o) => o.value))}
+                  style={{ minHeight: 70 }}
+                >
+                  {nodes.map((n) => (
+                    <option key={n.name}>{n.name}</option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Check
+              checked={task.autoScale.enabled}
+              onChange={(v) => set("autoScale", { ...task.autoScale, enabled: v })}
+              label="Automatisch skalieren"
+              hint="Startet einen weiteren Service, wenn alle laufenden voll sind, und stoppt leere wieder."
+            />
+            {task.autoScale.enabled && (
+              <div className="grid-2">
+                <Field label={`Neuer Service ab ${task.autoScale.playerThreshold} % Auslastung`}>
+                  <input
+                    type="range"
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={task.autoScale.playerThreshold}
+                    onChange={(e) => set("autoScale", { ...task.autoScale, playerThreshold: Number(e.target.value) })}
+                  />
+                </Field>
+                <Field label="Leere Services stoppen nach (Sekunden)" hint="0 = nie">
+                  <input
+                    type="number"
+                    min={0}
+                    value={task.autoScale.idleStopSeconds}
+                    onChange={(e) => set("autoScale", { ...task.autoScale, idleStopSeconds: Number(e.target.value) })}
+                  />
+                </Field>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="form-block">
+          <div className="explain">
+            <h2>Verhalten</h2>
+            <p>Wie die Services im Netzwerk auftreten.</p>
+          </div>
+          <div className="fields">
+            {!proxy && (
+              <>
+                <Check
+                  checked={task.fallback}
+                  onChange={(v) => set("fallback", v)}
+                  label="Lobby (Fallback)"
+                  hint="Spieler landen beim Betreten und nach einem Kick auf diesen Servern. /hub führt hierher."
+                />
+                {task.fallback && (
+                  <Field label="Lobby-Priorität" hint="Höhere Zahl wird bevorzugt">
+                    <input type="number" value={task.fallbackPriority} onChange={(e) => set("fallbackPriority", Number(e.target.value))} style={{ maxWidth: 160 }} />
+                  </Field>
+                )}
+              </>
+            )}
+            <Check
+              checked={task.staticServices}
+              onChange={(v) => set("staticServices", v)}
+              label="Statische Services"
+              hint="Dateien bleiben nach dem Stoppen erhalten (z. B. Survival-Welten). Sonst startet jeder Service frisch aus den Templates."
+            />
+            {!proxy && (
+              <Check
+                checked={task.standalone}
+                onChange={(v) => set("standalone", v)}
+                label="Ohne Proxy erreichbar"
+                hint="Eigener öffentlicher Port mit online-mode. Nur für Server, die nicht zum Netzwerk gehören."
+              />
+            )}
+            <Check checked={task.maintenance} onChange={(v) => set("maintenance", v)} label="Wartung" hint="Nur Spieler mit nexonet.maintenance.bypass kommen hinein." />
+            <Check checked={task.enabled} onChange={(v) => set("enabled", v)} label="Automatisch starten" hint="Aus = der Auto-Scaler startet keine Services dieses Tasks." />
+          </div>
+        </div>
+
+        <div className="form-block">
+          <div className="explain">
+            <h2>Templates</h2>
+            <p>Werden in dieser Reihenfolge in jeden Service kopiert. Spätere überschreiben frühere.</p>
+          </div>
+          <div className="fields">
+            {creating && task.templates.length === 0 && (
+              <p className="muted small">
+                Leer lassen: NexoNet nimmt automatisch {proxy ? "global-proxy" : "global-server"} und ein neues Template „{task.name || "Name"}“.
+              </p>
+            )}
+            {task.templates.map((template, i) => (
+              <div className="row" key={template}>
+                <span className="mono" style={{ flex: 1 }}>
+                  {i + 1}. <Link to={`/templates/${enc(template)}`}>{template}</Link>
+                </span>
+                <button className="btn ghost small" disabled={i === 0} onClick={() => moveTemplate(i, -1)} aria-label="Nach oben">
+                  ↑
+                </button>
+                <button className="btn ghost small" disabled={i === task.templates.length - 1} onClick={() => moveTemplate(i, 1)} aria-label="Nach unten">
+                  ↓
+                </button>
+                <button className="btn ghost small" onClick={() => set("templates", task.templates.filter((t) => t !== template))}>
+                  Entfernen
+                </button>
+              </div>
+            ))}
+            {unusedTemplates.length > 0 && (
+              <select
+                value=""
+                onChange={(e) => e.target.value && set("templates", [...task.templates, e.target.value])}
+                style={{ maxWidth: 300 }}
+              >
+                <option value="">Template hinzufügen …</option>
+                {unusedTemplates.map((t) => (
+                  <option key={t.name}>{t.name}</option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+
+        {!creating && task.staticServices && <StaticData task={task.name} canDelete={can("tasks.manage")} />}
+
+        <div className="form-block">
+          <div className="explain">
+            <h2>Java & Start</h2>
+            <p>Für die meisten Server passen die Voreinstellungen.</p>
+          </div>
+          <div className="fields">
+            <div className="grid-2">
+              <Field label="Java" hint="Automatisch = kleinste passende Version, wird bei Bedarf heruntergeladen.">
+                <select value={task.javaRuntime} onChange={(e) => set("javaRuntime", e.target.value)}>
+                  <option value="auto">Automatisch</option>
+                  {java.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      Java {j.feature} ({j.version})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="JVM-Voreinstellung">
+                <select value={task.jvmPreset} onChange={(e) => set("jvmPreset", e.target.value)}>
+                  <option value="aikar">Aikar-Flags (Paper)</option>
+                  <option value="velocity">Proxy-Flags</option>
+                  <option value="none">Keine</option>
+                </select>
+              </Field>
+            </div>
+            <div className="grid-3">
+              <Field label="Zusätzliche JVM-Flags" hint="Eine pro Zeile">
+                <textarea value={flags} onChange={(e) => setFlags(e.target.value)} className="mono" />
+              </Field>
+              <Field label="Programm-Argumente" hint="Eine pro Zeile">
+                <textarea value={args} onChange={(e) => setArgs(e.target.value)} className="mono" />
+              </Field>
+              <Field label="Umgebungsvariablen" hint="NAME=wert, eine pro Zeile">
+                <textarea value={env} onChange={(e) => setEnv(e.target.value)} className="mono" />
+              </Field>
+            </div>
+          </div>
+        </div>
+      </fieldset>
+    </>
+  );
+}
+
+/** Saved folders of static services – they survive stops, so they need an explicit way out. */
+function StaticData({ task, canDelete }: { task: string; canDelete: boolean }) {
+  const { toast, fail, confirm } = useFeedback();
+  const [data, setData] = useState<Record<string, string>>({});
+
+  const load = () =>
+    api
+      .get<Record<string, string>>(`/api/tasks/${enc(task)}/static`)
+      .then(setData)
+      .catch(() => undefined);
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [task]);
+
+  const remove = async (service: string) => {
+    const ok = await confirm({
+      title: `Daten von ${service} löschen?`,
+      text: "Welt, Plugin-Daten und alle anderen Dateien dieses Servers werden endgültig gelöscht. Der Service muss gestoppt sein.",
+      confirm: "Endgültig löschen",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.del(`/api/tasks/${enc(task)}/static/${enc(service)}`);
+      toast(`Daten von ${service} gelöscht`);
+      load();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const entries = Object.entries(data);
+  return (
+    <div className="form-block">
+      <div className="explain">
+        <h2>Gespeicherte Daten</h2>
+        <p>Statische Services behalten ihre Dateien. Hier löschst du sie, z. B. für eine neue Welt.</p>
+      </div>
+      <div className="fields">
+        {entries.length === 0 ? (
+          <p className="muted">Noch keine gespeicherten Server.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <tbody>
+                {entries.map(([service, node]) => (
+                  <tr key={service}>
+                    <td className="name">{service}</td>
+                    <td className="muted">auf {node}</td>
+                    <td className="actions">
+                      {canDelete && (
+                        <button className="btn ghost small" onClick={() => remove(service)}>
+                          Daten löschen
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
