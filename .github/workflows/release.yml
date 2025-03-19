@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Vorhandener Tag, z. B. v1.0.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag
+        id: tag
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: nexonet-web/package-lock.json
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        run: ./gradlew build -Pnexonet.downloadNode=false -Pversion=${{ steps.tag.outputs.version }}
+
+      - name: Collect assets
+        run: |
+          mkdir dist
+          cp nexonet-node/build/libs/NexoNet-${{ steps.tag.outputs.version }}.jar dist/
+          cp dist/NexoNet-${{ steps.tag.outputs.version }}.jar dist/NexoNet.jar
+          cp packaging/install.sh dist/
+          cd dist && sha256sum NexoNet-*.jar NexoNet.jar install.sh > SHA256SUMS
+
+      - name: Release notes from CHANGELOG
+        run: |
+          awk -v v="${{ steps.tag.outputs.version }}" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[0-9]/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "### Installation"
+            echo
+            echo '```bash'
+            echo "curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/packaging/install.sh | sudo bash -s -- --version ${{ steps.tag.outputs.version }}"
+            echo '```'
+          } >> notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=${{ steps.tag.outputs.tag }}
+          PRE=""
+          case "$TAG" in v0.*|*-*) PRE="--prerelease" ;; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" dist/* --title "NexoNet ${TAG#v}" --notes-file notes.md $PRE
+          fi
