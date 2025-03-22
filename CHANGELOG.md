@@ -1,0 +1,18 @@
+# Changelog
+
+Alle nennenswerten Änderungen an NexoNet. Das Format folgt
+[Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
+[Semantic Versioning](https://semver.org/lang/de/).
+
+## [0.1.0] – 2025-03-22
+
+Erste Vorabversion.
+
+### Neu
+- Tasks für Paper und Velocity mit automatischem Download
+- Templates
+- Bridge-Plugins für Paper und Velocity, Server melden sich automatisch am Proxy an
+- Web-Panel mit Live-Konsole
+- Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
+
+[0.1.0]: https://github.com/JadnK/NexoNet/releases/tag/v0.1.0
