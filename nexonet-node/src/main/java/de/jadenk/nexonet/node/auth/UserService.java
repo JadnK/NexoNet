@@ -1,0 +1,324 @@
+package de.jadenk.nexonet.node.auth;
+
+import at.favre.lib.crypto.bcrypt.BCrypt;
+import com.fasterxml.jackson.core.type.TypeReference;
+import de.jadenk.nexonet.node.db.Database;
+import de.jadenk.nexonet.node.util.Json;
+
+import java.nio.charset.StandardCharsets;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/** Panel users and roles, stored in the head node database. */
+public final class UserService {
+
+    public record Role(long id, String name, String description, String color, List<String> permissions,
+                       boolean system, long createdAt) {
+    }
+
+    public record User(long id, String username, boolean totpEnabled, boolean disabled, long createdAt,
+                       Long lastLoginAt, List<Role> roles) {
+
+        public List<String> grants() {
+            List<String> grants = new ArrayList<>();
+            for (Role role : roles) {
+                grants.addAll(role.permissions());
+            }
+            return grants;
+        }
+    }
+
+    public static final String ADMIN_ROLE = "Administrator";
+    private static final int BCRYPT_COST = 12;
+    private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
+    };
+    /** Used to keep login timing identical for unknown usernames. */
+    private static final String DUMMY_HASH = BCrypt.withDefaults().hashToString(BCRYPT_COST, "nexonet".toCharArray());
+
+    private final Database db;
+
+    public UserService(Database db) {
+        this.db = db;
+    }
+
+    /* ---------------------------------------------------------------- validation */
+
+    public static void validateUsername(String username) {
+        if (username == null || !username.matches("[A-Za-z0-9_.\\-]{3,32}")) {
+            throw new IllegalArgumentException("Benutzername: 3–32 Zeichen, nur Buchstaben, Zahlen, Punkt, Unterstrich und Bindestrich");
+        }
+    }
+
+    public static void validatePassword(String password) {
+        if (password == null || password.length() < 10) {
+            throw new IllegalArgumentException("Das Passwort muss mindestens 10 Zeichen lang sein");
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Das Passwort darf höchstens 72 Byte lang sein");
+        }
+    }
+
+    private static String hash(String password) {
+        return BCrypt.withDefaults().hashToString(BCRYPT_COST, password.toCharArray());
+    }
+
+    private static boolean matches(String password, String hash) {
+        if (password == null || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            BCrypt.verifyer().verify("x".toCharArray(), DUMMY_HASH);
+            return false;
+        }
+        return BCrypt.verifyer().verify(password.toCharArray(), hash).verified;
+    }
+
+    /* ---------------------------------------------------------------- users */
+
+    public long countUsers() {
+        return db.one("SELECT COUNT(*) FROM users", rs -> rs.getLong(1)).orElse(0L);
+    }
+
+    public List<User> listUsers() {
+        Map<Long, List<Role>> roles = rolesByUser();
+        return db.query("SELECT * FROM users ORDER BY username COLLATE NOCASE",
+                rs -> mapUser(rs, roles.getOrDefault(rs.getLong("id"), List.of())));
+    }
+
+    public Optional<User> findUser(long id) {
+        Map<Long, List<Role>> roles = rolesByUser();
+        return db.one("SELECT * FROM users WHERE id = ?",
+                rs -> mapUser(rs, roles.getOrDefault(rs.getLong("id"), List.of())), id);
+    }
+
+    public Optional<User> findUser(String username) {
+        Map<Long, List<Role>> roles = rolesByUser();
+        return db.one("SELECT * FROM users WHERE username = ?",
+                rs -> mapUser(rs, roles.getOrDefault(rs.getLong("id"), List.of())), username);
+    }
+
+    /** Returns the user when the password is correct. Runs in constant time for unknown users. */
+    public Optional<User> verifyPassword(String username, String password) {
+        Optional<String[]> row = db.one("SELECT id, password_hash FROM users WHERE username = ?",
+                rs -> new String[]{String.valueOf(rs.getLong(1)), rs.getString(2)}, username);
+        if (row.isEmpty()) {
+            matches(password == null ? "" : password, DUMMY_HASH);
+            return Optional.empty();
+        }
+        if (!matches(password, row.get()[1])) {
+            return Optional.empty();
+        }
+        return findUser(Long.parseLong(row.get()[0]));
+    }
+
+    public boolean checkPassword(long userId, String password) {
+        return db.one("SELECT password_hash FROM users WHERE id = ?", rs -> rs.getString(1), userId)
+                .map(hash -> matches(password, hash))
+                .orElse(false);
+    }
+
+    public User createUser(String username, String password, Collection<Long> roleIds) {
+        validateUsername(username);
+        validatePassword(password);
+        if (findUser(username).isPresent()) {
+            throw new IllegalArgumentException("Benutzername ist bereits vergeben");
+        }
+        long now = System.currentTimeMillis();
+        String hash = hash(password);
+        long id = db.transaction(c -> {
+            long newId = Database.insert(c,
+                    "INSERT INTO users (username, password_hash, created_at, password_changed_at) VALUES (?, ?, ?, ?)",
+                    username, hash, now, now);
+            for (Long roleId : new LinkedHashSet<>(roleIds)) {
+                Database.update(c, "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", newId, roleId);
+            }
+            return newId;
+        });
+        return findUser(id).orElseThrow();
+    }
+
+    public void setRoles(long userId, Collection<Long> roleIds) {
+        db.transaction(c -> {
+            Database.update(c, "DELETE FROM user_roles WHERE user_id = ?", userId);
+            for (Long roleId : new LinkedHashSet<>(roleIds)) {
+                Database.update(c, "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", userId, roleId);
+            }
+            return null;
+        });
+    }
+
+    public void setDisabled(long userId, boolean disabled) {
+        db.update("UPDATE users SET disabled = ? WHERE id = ?", disabled, userId);
+    }
+
+    public void setPassword(long userId, String password) {
+        validatePassword(password);
+        db.update("UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
+                hash(password), System.currentTimeMillis(), userId);
+    }
+
+    public void deleteUser(long userId) {
+        db.update("DELETE FROM users WHERE id = ?", userId);
+    }
+
+    public void touchLogin(long userId) {
+        db.update("UPDATE users SET last_login_at = ? WHERE id = ?", System.currentTimeMillis(), userId);
+    }
+
+    public Optional<String> totpSecret(long userId) {
+        return db.one("SELECT totp_secret FROM users WHERE id = ?", rs -> rs.getString(1), userId);
+    }
+
+    public void setTotp(long userId, String secret, boolean enabled) {
+        db.update("UPDATE users SET totp_secret = ?, totp_enabled = ? WHERE id = ?", secret, enabled, userId);
+    }
+
+    public PermissionSet permissions(User user) {
+        if (user == null || user.disabled()) {
+            return PermissionSet.EMPTY;
+        }
+        return PermissionSet.of(user.grants());
+    }
+
+    /** Number of enabled users that hold the wildcard permission. */
+    public long activeAdminCount() {
+        return listUsers().stream()
+                .filter(u -> !u.disabled())
+                .filter(u -> permissions(u).isAdmin())
+                .count();
+    }
+
+    private User mapUser(ResultSet rs, List<Role> roles) throws SQLException {
+        return new User(
+                rs.getLong("id"),
+                rs.getString("username"),
+                rs.getInt("totp_enabled") == 1,
+                rs.getInt("disabled") == 1,
+                rs.getLong("created_at"),
+                Database.nullableLong(rs, "last_login_at"),
+                roles);
+    }
+
+    /* ---------------------------------------------------------------- roles */
+
+    private Map<Long, List<Role>> rolesByUser() {
+        Map<Long, Role> roles = new LinkedHashMap<>();
+        for (Role role : listRoles()) {
+            roles.put(role.id(), role);
+        }
+        Map<Long, List<Role>> result = new LinkedHashMap<>();
+        db.query("SELECT user_id, role_id FROM user_roles", rs -> {
+            Role role = roles.get(rs.getLong(2));
+            if (role != null) {
+                result.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(role);
+            }
+            return null;
+        });
+        return result;
+    }
+
+    public List<Role> listRoles() {
+        return db.query("SELECT * FROM roles ORDER BY system DESC, name COLLATE NOCASE", UserService::mapRole);
+    }
+
+    public Optional<Role> findRole(long id) {
+        return db.one("SELECT * FROM roles WHERE id = ?", UserService::mapRole, id);
+    }
+
+    public Optional<Role> findRole(String name) {
+        return db.one("SELECT * FROM roles WHERE name = ?", UserService::mapRole, name);
+    }
+
+    public Role createRole(String name, String description, String color, List<String> permissions) {
+        validateRoleName(name);
+        if (findRole(name).isPresent()) {
+            throw new IllegalArgumentException("Eine Rolle mit diesem Namen existiert bereits");
+        }
+        List<String> clean = cleanGrants(permissions);
+        long id = db.insert("INSERT INTO roles (name, description, color, permissions, created_at) VALUES (?, ?, ?, ?, ?)",
+                name.trim(), description == null ? "" : description.trim(), cleanColor(color), Json.write(clean),
+                System.currentTimeMillis());
+        return findRole(id).orElseThrow();
+    }
+
+    public Role updateRole(long id, String name, String description, String color, List<String> permissions) {
+        Role existing = findRole(id).orElseThrow(() -> new IllegalArgumentException("Rolle nicht gefunden"));
+        validateRoleName(name);
+        Optional<Role> clash = findRole(name);
+        if (clash.isPresent() && clash.get().id() != id) {
+            throw new IllegalArgumentException("Eine Rolle mit diesem Namen existiert bereits");
+        }
+        List<String> clean = existing.system() ? existing.permissions() : cleanGrants(permissions);
+        String finalName = existing.system() ? existing.name() : name.trim();
+        db.update("UPDATE roles SET name = ?, description = ?, color = ?, permissions = ? WHERE id = ?",
+                finalName, description == null ? "" : description.trim(), cleanColor(color), Json.write(clean), id);
+        return findRole(id).orElseThrow();
+    }
+
+    public void deleteRole(long id) {
+        Role role = findRole(id).orElseThrow(() -> new IllegalArgumentException("Rolle nicht gefunden"));
+        if (role.system()) {
+            throw new IllegalArgumentException("Systemrollen können nicht gelöscht werden");
+        }
+        db.update("DELETE FROM roles WHERE id = ?", id);
+    }
+
+    public void ensureDefaultRoles() {
+        long now = System.currentTimeMillis();
+        if (findRole(ADMIN_ROLE).isEmpty()) {
+            db.insert("INSERT INTO roles (name, description, color, permissions, system, created_at) VALUES (?, ?, ?, ?, 1, ?)",
+                    ADMIN_ROLE, "Voller Zugriff auf alles", "#e3b23c", Json.write(List.of("*")), now);
+        }
+        if (listRoles().size() == 1) {
+            db.insert("INSERT INTO roles (name, description, color, permissions, created_at) VALUES (?, ?, ?, ?, ?)",
+                    "Moderator", "Konsole und Spieler aller Server, ohne Dateien", "#58b56f",
+                    Json.write(List.of("services.view", "services.console", "services.command", "services.players",
+                            "services.power", "tasks.view")), now);
+            db.insert("INSERT INTO roles (name, description, color, permissions, created_at) VALUES (?, ?, ?, ?, ?)",
+                    "Beobachter", "Nur lesender Zugriff auf Services und Nodes", "#8fa39a",
+                    Json.write(List.of("services.view", "tasks.view", "nodes.view")), now);
+        }
+    }
+
+    private static void validateRoleName(String name) {
+        if (name == null || name.isBlank() || name.trim().length() > 40) {
+            throw new IllegalArgumentException("Rollenname: 1–40 Zeichen");
+        }
+    }
+
+    private static String cleanColor(String color) {
+        return color != null && color.matches("#[0-9a-fA-F]{6}") ? color.toLowerCase() : "#8fa39a";
+    }
+
+    private static List<String> cleanGrants(List<String> permissions) {
+        List<String> clean = new ArrayList<>();
+        if (permissions == null) {
+            return clean;
+        }
+        for (String grant : permissions) {
+            String normalized = PermissionSet.normalize(grant);
+            if (normalized == null) {
+                throw new IllegalArgumentException("Ungültige Berechtigung: " + grant);
+            }
+            if (!clean.contains(normalized)) {
+                clean.add(normalized);
+            }
+        }
+        return clean;
+    }
+
+    private static Role mapRole(ResultSet rs) throws SQLException {
+        return new Role(
+                rs.getLong("id"),
+                rs.getString("name"),
+                rs.getString("description"),
+                rs.getString("color"),
+                Json.read(rs.getString("permissions"), STRING_LIST),
+                rs.getInt("system") == 1,
+                rs.getLong("created_at"));
+    }
+}
