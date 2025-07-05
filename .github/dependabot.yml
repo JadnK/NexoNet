@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: saturday
+    groups:
+      jackson:
+        patterns: ["com.fasterxml.jackson*"]
+      server-apis:
+        patterns: ["io.papermc*", "com.velocitypowered*", "net.md-5*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directory: /nexonet-web
+    schedule:
+      interval: weekly
+      day: saturday
+    groups:
+      codemirror:
+        patterns: ["@codemirror/*", "codemirror", "@lezer/*"]
+      react:
+        patterns: ["react", "react-dom", "@types/react*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
