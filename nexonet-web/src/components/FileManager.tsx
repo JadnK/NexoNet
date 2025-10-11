@@ -1,0 +1,338 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { api, enc, type FileEntry } from "../api";
+import { bytes, dateTime } from "../format";
+import { Empty, Modal, Field, useFeedback } from "../ui";
+
+const CodeEditor = lazy(() => import("./CodeEditor"));
+
+interface Props {
+  /** API base, e.g. /api/services/Lobby-1 or /api/templates/Lobby */
+  base: string;
+  canWrite: boolean;
+  canPlugins: boolean;
+  archive?: boolean;
+  label: string;
+}
+
+function parent(path: string) {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "" : path.slice(0, i);
+}
+
+function isJar(name: string) {
+  return /\.jar(\.disabled)?$/i.test(name);
+}
+
+/** Browse, edit, upload, rename and delete files of a template or service. */
+export default function FileManager({ base, canWrite, canPlugins, archive, label }: Props) {
+  const [path, setPath] = useState("");
+  const [entries, setEntries] = useState<FileEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ path: string; content: string; original: string; binary: boolean } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [prompt, setPrompt] = useState<{ kind: "mkdir" | "file" | "rename"; entry?: FileEntry } | null>(null);
+  const [promptValue, setPromptValue] = useState("");
+  const uploadRef = useRef<HTMLInputElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+  const { toast, fail, confirm } = useFeedback();
+
+  const load = useCallback(async () => {
+    try {
+      setEntries(await api.get<FileEntry[]>(`${base}/files?path=${enc(path)}`));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setEntries([]);
+    }
+  }, [base, path]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    setPath("");
+    setOpen(null);
+  }, [base]);
+
+  const openFile = async (entry: FileEntry) => {
+    if (open && open.content !== open.original) {
+      const ok = await confirm({ title: "Änderungen verwerfen?", text: `${open.path} wurde noch nicht gespeichert.`, confirm: "Verwerfen", danger: true });
+      if (!ok) return;
+    }
+    try {
+      const file = await api.get<{ path: string; content?: string; binary: boolean }>(`${base}/files/content?path=${enc(entry.path)}`);
+      setOpen({ path: file.path, content: file.content ?? "", original: file.content ?? "", binary: file.binary });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const save = async () => {
+    if (!open) return;
+    try {
+      await api.putText(`${base}/files/content?path=${enc(open.path)}`, open.content);
+      setOpen({ ...open, original: open.content });
+      toast(`${open.path} gespeichert`);
+      load();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const upload = async (files: FileList | File[]) => {
+    const list = Array.from(files);
+    if (!list.length) return;
+    if (list.some((f) => isJar(f.name)) && !canPlugins) {
+      fail(new Error("Für .jar-Dateien fehlt die Plugin-Berechtigung"));
+      return;
+    }
+    try {
+      await api.upload(`${base}/files/upload?path=${enc(path)}`, list);
+      toast(`${list.length} Datei${list.length === 1 ? "" : "en"} hochgeladen`);
+      load();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const remove = async (entry: FileEntry) => {
+    const ok = await confirm({
+      title: `${entry.directory ? "Ordner" : "Datei"} löschen?`,
+      text: (
+        <>
+          <code>{entry.path}</code> wird endgültig gelöscht{entry.directory ? " – mit allem Inhalt" : ""}.
+        </>
+      ),
+      confirm: "Löschen",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.del(`${base}/files?path=${enc(entry.path)}`);
+      if (open?.path === entry.path) setOpen(null);
+      toast(`${entry.name} gelöscht`);
+      load();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const submitPrompt = async () => {
+    if (!prompt) return;
+    const name = promptValue.trim();
+    if (!name) return;
+    try {
+      if (prompt.kind === "mkdir") {
+        await api.post(`${base}/files/mkdir`, { path: path ? `${path}/${name}` : name });
+      } else if (prompt.kind === "file") {
+        const target = path ? `${path}/${name}` : name;
+        await api.putText(`${base}/files/content?path=${enc(target)}`, "");
+        setOpen({ path: target, content: "", original: "", binary: false });
+      } else if (prompt.entry) {
+        const to = parent(prompt.entry.path) ? `${parent(prompt.entry.path)}/${name}` : name;
+        await api.post(`${base}/files/rename`, { from: prompt.entry.path, to });
+      }
+      setPrompt(null);
+      load();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    if (canWrite && e.dataTransfer.files.length) upload(e.dataTransfer.files);
+  };
+
+  const parts = path ? path.split("/") : [];
+  const dirty = open && open.content !== open.original;
+
+  return (
+    <div className={`files${open ? " editing" : ""}`}>
+      <div
+        className={dragging ? "dropzone" : ""}
+        onDragOver={(e) => {
+          if (!canWrite) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+      >
+        <div className="row" style={{ marginBottom: 10 }}>
+          <div className="path">
+            <button onClick={() => setPath("")}>{label}</button>
+            {parts.map((part, i) => (
+              <span key={i}>
+                <span className="sep">/</span>
+                <button onClick={() => setPath(parts.slice(0, i + 1).join("/"))}>{part}</button>
+              </span>
+            ))}
+          </div>
+          <span className="spacer" />
+          {canWrite && (
+            <>
+              <button className="btn small" onClick={() => { setPrompt({ kind: "file" }); setPromptValue(""); }}>
+                Neue Datei
+              </button>
+              <button className="btn small" onClick={() => { setPrompt({ kind: "mkdir" }); setPromptValue(""); }}>
+                Neuer Ordner
+              </button>
+              <button className="btn small" onClick={() => uploadRef.current?.click()}>
+                Hochladen
+              </button>
+              <input ref={uploadRef} type="file" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
+            </>
+          )}
+          {archive && (
+            <a className="btn small" href={`${base}/archive`} download>
+              Als Zip
+            </a>
+          )}
+          {archive && canPlugins && (
+            <>
+              <button className="btn small" onClick={() => importRef.current?.click()}>
+                Zip importieren
+              </button>
+              <input
+                ref={importRef}
+                type="file"
+                accept=".zip"
+                hidden
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    await api.upload(`${base}/archive?path=${enc(path)}`, [file], "file");
+                    toast("Archiv entpackt");
+                    load();
+                  } catch (err) {
+                    fail(err);
+                  }
+                }}
+              />
+            </>
+          )}
+        </div>
+        {error && <p className="muted">{error}</p>}
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th className="right">Größe</th>
+                <th>Geändert</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {path && (
+                <tr className="clickable" onClick={() => setPath(parent(path))}>
+                  <td colSpan={4}>
+                    <span className="file-row">
+                      <span className="ico">↰</span> Eine Ebene höher
+                    </span>
+                  </td>
+                </tr>
+              )}
+              {entries?.map((entry) => (
+                <tr
+                  key={entry.path}
+                  className="clickable"
+                  onClick={() => (entry.directory ? setPath(entry.path) : openFile(entry))}
+                  style={open?.path === entry.path ? { background: "var(--raise)" } : undefined}
+                >
+                  <td>
+                    <span className="file-row">
+                      <span className="ico">{entry.directory ? "▸" : isJar(entry.name) ? "◆" : "·"}</span>
+                      <span style={{ fontWeight: entry.directory ? 600 : 400 }}>{entry.name}</span>
+                    </span>
+                  </td>
+                  <td className="right muted nowrap">{entry.directory ? "" : bytes(entry.size)}</td>
+                  <td className="muted nowrap">{dateTime(entry.modified)}</td>
+                  <td className="actions" onClick={(e) => e.stopPropagation()}>
+                    {!entry.directory && (
+                      <a className="btn ghost small" href={`${base}/files/download?path=${enc(entry.path)}`}>
+                        Laden
+                      </a>
+                    )}
+                    {canWrite && (!isJar(entry.name) || canPlugins) && (
+                      <>
+                        <button className="btn ghost small" onClick={() => { setPrompt({ kind: "rename", entry }); setPromptValue(entry.name); }}>
+                          Umbenennen
+                        </button>
+                        <button className="btn ghost small" onClick={() => remove(entry)}>
+                          Löschen
+                        </button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {entries && entries.length === 0 && !error && (
+            <Empty title="Dieser Ordner ist leer">
+              {canWrite ? "Dateien hierher ziehen oder hochladen." : undefined}
+            </Empty>
+          )}
+        </div>
+      </div>
+
+      {open && (
+        <div className="editor">
+          <div className="editor-head">
+            <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
+              {open.path}
+              {dirty ? " ●" : ""}
+            </span>
+            {canWrite && !open.binary && (
+              <button className="btn primary small" onClick={save} disabled={!dirty}>
+                Speichern
+              </button>
+            )}
+            <button className="btn ghost small" onClick={() => setOpen(null)}>
+              Schließen
+            </button>
+          </div>
+          {open.binary ? (
+            <Empty title="Binärdatei">Diese Datei kann nicht im Editor angezeigt werden. Lade sie herunter.</Empty>
+          ) : (
+            <Suspense fallback={<div className="editor-body" />}>
+              <CodeEditor
+                path={open.path}
+                value={open.content}
+                readOnly={!canWrite}
+                onChange={(content) => setOpen((o) => (o ? { ...o, content } : o))}
+                onSave={save}
+              />
+            </Suspense>
+          )}
+        </div>
+      )}
+
+      {prompt && (
+        <Modal
+          title={prompt.kind === "mkdir" ? "Neuer Ordner" : prompt.kind === "file" ? "Neue Datei" : "Umbenennen"}
+          onClose={() => setPrompt(null)}
+          footer={
+            <>
+              <button className="btn ghost" onClick={() => setPrompt(null)}>
+                Abbrechen
+              </button>
+              <button className="btn primary" onClick={submitPrompt}>
+                {prompt.kind === "rename" ? "Umbenennen" : "Anlegen"}
+              </button>
+            </>
+          }
+        >
+          <Field label="Name" hint={path ? `In ${label}/${path}` : `In ${label}`}>
+            <input value={promptValue} onChange={(e) => setPromptValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submitPrompt()} />
+          </Field>
+        </Modal>
+      )}
+    </div>
+  );
+}
