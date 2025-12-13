@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.4.0] – 2025-12-13
+
+### Neu
+- Plugin-Marktplatz: Modrinth, Hangar und SpigotMC
+- Dateimanager mit Editor, Upload und ZIP-Download
+- Plugin-Liste pro Server und Template
+
 ## [0.3.0] – 2025-09-27
 
 ### Neu
@@ -29,6 +36,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[0.4.0]: https://github.com/JadnK/NexoNet/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/JadnK/NexoNet/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/JadnK/NexoNet/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/JadnK/NexoNet/releases/tag/v0.1.0
