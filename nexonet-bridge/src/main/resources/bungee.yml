@@ -1,0 +1,5 @@
+name: NexoNetBridge
+version: '${version}'
+main: de.jadenk.nexonet.bridge.bungee.BungeeBridge
+author: JadnK
+description: Verbindet diesen Proxy mit NexoNet (automatische Server, Lobby-Fallback, Wartung, Guard).

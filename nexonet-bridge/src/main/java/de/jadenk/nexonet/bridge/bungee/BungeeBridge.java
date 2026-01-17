@@ -1,0 +1,313 @@
+package de.jadenk.nexonet.bridge.bungee;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import de.jadenk.nexonet.bridge.BridgeClient;
+import de.jadenk.nexonet.bridge.ServiceDirectory;
+import de.jadenk.nexonet.bridge.Text;
+import de.jadenk.nexonet.protocol.Protocol;
+import net.md_5.bungee.api.CommandSender;
+import net.md_5.bungee.api.ProxyServer;
+import net.md_5.bungee.api.ServerPing;
+import net.md_5.bungee.api.chat.BaseComponent;
+import net.md_5.bungee.api.chat.TextComponent;
+import net.md_5.bungee.api.config.ServerInfo;
+import net.md_5.bungee.api.connection.ProxiedPlayer;
+import net.md_5.bungee.api.event.LoginEvent;
+import net.md_5.bungee.api.event.PostLoginEvent;
+import net.md_5.bungee.api.event.ProxyPingEvent;
+import net.md_5.bungee.api.event.ServerConnectEvent;
+import net.md_5.bungee.api.event.ServerKickEvent;
+import net.md_5.bungee.api.plugin.Command;
+import net.md_5.bungee.api.plugin.Listener;
+import net.md_5.bungee.api.plugin.Plugin;
+import net.md_5.bungee.event.EventHandler;
+import net.md_5.bungee.event.EventPriority;
+
+import java.lang.reflect.Array;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.net.InetSocketAddress;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * BungeeCord side of the bridge. Besides registering servers it attaches the NexoNet guard
+ * token to every login, so backends can tell real proxy connections from spoofed ones.
+ */
+public final class BungeeBridge extends Plugin implements Listener, BridgeClient.Handler, ServiceDirectory.Registry {
+
+    private final Set<String> registered = ConcurrentHashMap.newKeySet();
+    private final ServiceDirectory directory = new ServiceDirectory(this);
+    private BridgeClient client;
+    private String guardToken;
+    private volatile boolean guardWarned;
+
+    private static BaseComponent text(String mini) {
+        return TextComponent.fromLegacy(Text.legacy(mini));
+    }
+
+    @Override
+    public void onEnable() {
+        guardToken = Protocol.env(Protocol.ENV_GUARD_TOKEN);
+        client = BridgeClient.fromEnvironment(new BridgeClient.Log() {
+            @Override
+            public void info(String message) {
+                getLogger().info(message);
+            }
+
+            @Override
+            public void warn(String message) {
+                getLogger().warning(message);
+            }
+        }, this);
+        if (client == null) {
+            getLogger().info("Nicht von NexoNet gestartet – Bridge bleibt inaktiv.");
+            return;
+        }
+        getProxy().getPluginManager().registerListener(this, this);
+        getProxy().getPluginManager().registerCommand(this, new Command("hub", null, "lobby", "l") {
+            @Override
+            public void execute(CommandSender sender, String[] args) {
+                if (!(sender instanceof ProxiedPlayer player)) {
+                    return;
+                }
+                String current = player.getServer() == null ? "" : player.getServer().getInfo().getName();
+                if (directory.get(current).map(ServiceDirectory.Entry::fallback).orElse(false)) {
+                    player.sendMessage(text("<gray>Du bist bereits in einer Lobby."));
+                    return;
+                }
+                Optional<ServerInfo> lobby = fallback(player, Set.of(current));
+                if (lobby.isPresent()) {
+                    player.connect(lobby.get());
+                } else {
+                    player.sendMessage(text(directory.text("noFallbackKick", "<red>Keine Lobby erreichbar.")));
+                }
+            }
+        });
+        client.start();
+        client.scheduler().scheduleAtFixedRate(this::reportPlayers, 2, 3, TimeUnit.SECONDS);
+        client.scheduler().scheduleAtFixedRate(this::reportMetrics, 5, 10, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public void onDisable() {
+        if (client != null) {
+            client.stop();
+        }
+    }
+
+    /* ---------------------------------------------------------------- registry */
+
+    @Override
+    public void register(ServiceDirectory.Entry entry) {
+        ProxyServer bungee = getProxy();
+        ServerInfo info = bungee.constructServerInfo(entry.name(), new InetSocketAddress(entry.host(), entry.port()),
+                entry.name(), false);
+        // The server map of BungeeCord's config is live; this is how proxies add servers at runtime.
+        bungee.getServers().put(entry.name(), info);
+        registered.add(entry.name());
+        getLogger().info("Server " + entry.name() + " angemeldet (" + entry.host() + ":" + entry.port() + ")");
+    }
+
+    @Override
+    public void unregister(String name) {
+        if (registered.remove(name)) {
+            getProxy().getServers().remove(name);
+            getLogger().info("Server " + name + " abgemeldet");
+        }
+    }
+
+    private Optional<ServerInfo> fallback(ProxiedPlayer player, Set<String> exclude) {
+        boolean bypass = player != null && player.hasPermission(Protocol.PERM_MAINTENANCE_BYPASS);
+        return directory.fallback(exclude, bypass, entry -> getProxy().getServerInfo(entry.name()) != null)
+                .map(entry -> getProxy().getServerInfo(entry.name()));
+    }
+
+    /* ---------------------------------------------------------------- events */
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onLogin(LoginEvent event) {
+        if (guardToken != null && !event.isCancelled()) {
+            attachGuardToken(event);
+        }
+    }
+
+    /** Adds the guard token as a profile property. Uses reflection because LoginResult is internal API. */
+    private void attachGuardToken(LoginEvent event) {
+        try {
+            Object connection = event.getConnection();
+            Method getProfile = connection.getClass().getMethod("getLoginProfile");
+            Object profile = getProfile.invoke(connection);
+            Method getProperties;
+            if (profile == null) {
+                Class<?> resultClass = Class.forName("net.md_5.bungee.connection.LoginResult");
+                getProperties = resultClass.getMethod("getProperties");
+                Object empty = Array.newInstance(getProperties.getReturnType().getComponentType(), 0);
+                UUID uuid = event.getConnection().getUniqueId();
+                profile = resultClass.getConstructor(String.class, String.class, getProperties.getReturnType())
+                        .newInstance(uuid.toString().replace("-", ""), event.getConnection().getName(), empty);
+                Field field = connection.getClass().getDeclaredField("loginProfile");
+                field.setAccessible(true);
+                field.set(connection, profile);
+            } else {
+                getProperties = profile.getClass().getMethod("getProperties");
+            }
+            Object[] properties = (Object[]) getProperties.invoke(profile);
+            Class<?> propertyClass = getProperties.getReturnType().getComponentType();
+            Object guard = propertyClass.getConstructor(String.class, String.class, String.class)
+                    .newInstance(Protocol.GUARD_PROPERTY, guardToken, "");
+            Object updated = Array.newInstance(propertyClass, (properties == null ? 0 : properties.length) + 1);
+            if (properties != null) {
+                System.arraycopy(properties, 0, updated, 0, properties.length);
+            }
+            Array.set(updated, Array.getLength(updated) - 1, guard);
+            profile.getClass().getMethod("setProperties", getProperties.getReturnType()).invoke(profile, updated);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            if (!guardWarned) {
+                guardWarned = true;
+                getLogger().warning("Guard-Token konnte nicht angehängt werden (" + e + "). Backends lehnen Spieler ab – "
+                        + "bitte BungeeCord aktualisieren oder Velocity nutzen.");
+            }
+        }
+    }
+
+    @EventHandler
+    public void onPostLogin(PostLoginEvent event) {
+        ProxiedPlayer player = event.getPlayer();
+        if (directory.maintenance() && !player.hasPermission(Protocol.PERM_MAINTENANCE_BYPASS)) {
+            player.disconnect(text(directory.text("maintenanceKick", "<red>Wartungsarbeiten")));
+            return;
+        }
+        int max = directory.number("maxPlayers", Integer.MAX_VALUE);
+        if (directory.flag("globalPlayerCount", true) && directory.onlinePlayers() > max
+                && !player.hasPermission(Protocol.PERM_FULL_BYPASS)) {
+            player.disconnect(text(directory.text("fullKick", "<red>Das Netzwerk ist voll.")));
+        }
+    }
+
+    @EventHandler
+    public void onServerConnect(ServerConnectEvent event) {
+        ProxiedPlayer player = event.getPlayer();
+        if (event.getReason() == ServerConnectEvent.Reason.JOIN_PROXY || event.getTarget().getName().equals("nexonet-fallback")) {
+            Optional<ServerInfo> lobby = fallback(player, Set.of());
+            if (lobby.isPresent()) {
+                event.setTarget(lobby.get());
+            } else {
+                event.setCancelled(true);
+                player.disconnect(text(directory.text("noFallbackKick", "<red>Keine Lobby erreichbar.")));
+            }
+            return;
+        }
+        Optional<ServiceDirectory.Entry> entry = directory.get(event.getTarget().getName());
+        if (entry.isPresent() && entry.get().maintenance() && !player.hasPermission(Protocol.PERM_MAINTENANCE_BYPASS)) {
+            event.setCancelled(true);
+            player.sendMessage(text("<red>" + entry.get().name() + " ist gerade in Wartung."));
+        }
+    }
+
+    @EventHandler
+    public void onKick(ServerKickEvent event) {
+        String from = event.getKickedFrom().getName();
+        Optional<ServerInfo> lobby = fallback(event.getPlayer(), Set.of(from));
+        if (lobby.isPresent()) {
+            event.setCancelServer(lobby.get());
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onPing(ProxyPingEvent event) {
+        if (client == null || !client.connected()) {
+            return;
+        }
+        ServerPing ping = event.getResponse();
+        boolean maintenance = directory.maintenance();
+        String motd = maintenance ? directory.text("maintenanceMotd", "<red>Wartung")
+                : directory.text("motd", "") + (directory.text("motd2", "").isBlank() ? "" : "\n" + directory.text("motd2", ""));
+        if (!motd.isBlank()) {
+            ping.setDescriptionComponent(text(motd));
+        }
+        if (directory.flag("globalPlayerCount", true) && ping.getPlayers() != null) {
+            ping.getPlayers().setOnline(directory.onlinePlayers());
+            ping.getPlayers().setMax(directory.number("maxPlayers", ping.getPlayers().getMax()));
+        }
+        if (maintenance) {
+            ping.setVersion(new ServerPing.Protocol("Wartung", -1));
+        }
+        event.setResponse(ping);
+    }
+
+    /* ---------------------------------------------------------------- reports */
+
+    private void reportPlayers() {
+        if (client == null || !client.connected()) {
+            return;
+        }
+        JsonObject message = BridgeClient.message(Protocol.PLAYERS);
+        message.addProperty("online", getProxy().getOnlineCount());
+        JsonArray list = new JsonArray();
+        for (ProxiedPlayer player : getProxy().getPlayers()) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("u", player.getUniqueId().toString());
+            entry.addProperty("n", player.getName());
+            if (player.getServer() != null) {
+                entry.addProperty("s", player.getServer().getInfo().getName());
+            }
+            list.add(entry);
+        }
+        message.add("players", list);
+        client.send(message);
+    }
+
+    private void reportMetrics() {
+        if (client != null && client.connected()) {
+            JsonObject metrics = BridgeClient.message(Protocol.METRICS);
+            BridgeClient.addMemory(metrics);
+            client.send(metrics);
+        }
+    }
+
+    /* ---------------------------------------------------------------- node messages */
+
+    @Override
+    public void onWelcome(JsonObject welcome) {
+        if (welcome.has("network")) {
+            directory.setNetwork(welcome.getAsJsonObject("network"));
+        }
+        client.send(BridgeClient.message(Protocol.READY));
+    }
+
+    @Override
+    public void onMessage(String type, JsonObject message) {
+        switch (type) {
+            case Protocol.CONNECT_PLAYER -> player(message).ifPresent(player -> {
+                ServerInfo target = getProxy().getServerInfo(BridgeClient.string(message, "target", ""));
+                if (target != null) {
+                    player.connect(target);
+                }
+            });
+            case Protocol.KICK_PLAYER -> player(message).ifPresent(player ->
+                    player.disconnect(text("<red>" + BridgeClient.string(message, "reason", "Vom Server geworfen"))));
+            case Protocol.BROADCAST -> getProxy().broadcast(text("<gold>[" + directory.text("name", "Netzwerk") + "] <white>"
+                    + BridgeClient.string(message, "message", "")));
+            default -> directory.handle(type, message);
+        }
+    }
+
+    private Optional<ProxiedPlayer> player(JsonObject message) {
+        try {
+            return Optional.ofNullable(getProxy().getPlayer(UUID.fromString(BridgeClient.string(message, "uuid", ""))));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public void onDisconnected() {
+        // servers keep running; the next services list syncs the state
+    }
+}
