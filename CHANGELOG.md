@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.5.0] – 2026-03-21
+
+### Neu
+- Auto-Scaler: Mindestanzahl, Hochskalieren bei vollen Servern, Stoppen leerer Server
+- BungeeCord mit NexoNet-Guard gegen direkte Verbindungen auf Unterserver
+- Purpur, Folia und Fabric als Server-Software
+- Spigot über BuildTools
+- `/hub` und `/lobby` auf den Proxies
+
 ## [0.4.0] – 2025-12-13
 
 ### Neu
@@ -36,6 +45,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[0.5.0]: https://github.com/JadnK/NexoNet/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/JadnK/NexoNet/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/JadnK/NexoNet/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/JadnK/NexoNet/compare/v0.1.0...v0.2.0
