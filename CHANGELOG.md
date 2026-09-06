@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.7.0] – 2026-09-06
+
+### Neu
+- Automatischer Download von Eclipse Temurin, wenn ein Server eine fehlende Java-Version braucht
+- Unterstützung für Minecraft 26.x (Java 25)
+- Java-Verwaltung im Panel: erkannte Installationen, eigene Pfade, Downloads
+
+### Geändert
+- PaperMC, Folia und Velocity werden über die Fill-API v3 geladen
+
 ## [0.6.0] – 2026-06-13
 
 ### Neu
@@ -53,6 +63,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[0.7.0]: https://github.com/JadnK/NexoNet/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JadnK/NexoNet/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/JadnK/NexoNet/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/JadnK/NexoNet/compare/v0.3.0...v0.4.0
