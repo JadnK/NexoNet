@@ -1,0 +1,23 @@
+[Unit]
+Description=NexoNet – Minecraft-Netzwerk
+Documentation=https://github.com/JadnK/NexoNet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=nexonet
+Group=nexonet
+WorkingDirectory=/opt/nexonet
+# Files NexoNet creates stay readable for the server user (group), but never writable.
+UMask=0027
+ExecStart=/usr/bin/java -Xms256m -Xmx768m -jar /opt/nexonet/NexoNet.jar --data /opt/nexonet
+SuccessExitStatus=143
+# NexoNet stops its servers itself; systemd only signals the main process first.
+KillMode=mixed
+TimeoutStopSec=180
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
