@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.8.0] – 2026-10-18
+
+### Neu
+- Neues Panel-Design mit Gleisbild auf der Übersicht
+- Server als eigener Systembenutzer (`services.runAsUser`)
+- Bereinigte Umgebungsvariablen für Server-Prozesse
+
+### Geändert
+- `.jar`-Uploads brauchen das eigene Recht `services.plugins` bzw. `templates.plugins`
+
 ## [0.7.0] – 2026-09-06
 
 ### Neu
@@ -63,6 +73,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[0.8.0]: https://github.com/JadnK/NexoNet/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JadnK/NexoNet/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JadnK/NexoNet/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/JadnK/NexoNet/compare/v0.4.0...v0.5.0
