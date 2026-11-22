@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.9.0] – 2026-11-22
+
+### Neu
+- Konto-Seite mit Sitzungsverwaltung, 2FA per QR-Code und API-Tokens
+- Einstellungen: MOTD-Vorschau mit MiniMessage-Farben, Auto-Scaler pausieren
+- Rollen-Editor mit Rechten pro Task und Template, inklusive Muster wie `BedWars*`
+
+### Behoben
+- Konsole und Jobs blieben auf Maschinen mit wenigen Kernen hängen. NexoNet nutzt für
+  Prozess-Pipes keine virtuellen Threads mehr
+- Auto-Scaler startete nach einem Absturz in schneller Folge neu; jetzt mit Backoff
+
 ## [0.8.0] – 2026-10-18
 
 ### Neu
@@ -73,6 +85,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[0.9.0]: https://github.com/JadnK/NexoNet/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/JadnK/NexoNet/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JadnK/NexoNet/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/JadnK/NexoNet/compare/v0.5.0...v0.6.0
