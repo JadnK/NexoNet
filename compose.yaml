@@ -1,0 +1,15 @@
+services:
+  nexonet:
+    build: .
+    image: nexonet:latest
+    restart: unless-stopped
+    stop_grace_period: 3m
+    ports:
+      - "8080:8080"     # Web-Panel
+      - "25565:25565"   # Proxy
+      # - "2560:2560"   # nur für weitere Nodes
+    volumes:
+      - nexonet-data:/data
+
+volumes:
+  nexonet-data:
