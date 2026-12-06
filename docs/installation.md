@@ -1,0 +1,246 @@
+# Installation
+
+NexoNet ist eine einzelne Jar. Sie enthält das Web-Panel, die Bridge-Plugins für die Server
+und alles, was zum Laden der Server-Software nötig ist.
+
+**Voraussetzungen**
+
+- Java 21 oder neuer für NexoNet selbst. Für Server, die eine andere Java-Version brauchen,
+  lädt NexoNet Eclipse Temurin automatisch herunter.
+- Linux empfohlen (Debian, Ubuntu, Rocky, Arch …). Windows funktioniert für Tests und kleine Netzwerke.
+- Pro Minecraft-Server etwa 1–2 GB RAM, NexoNet selbst braucht rund 300 MB.
+
+## Linux mit Installationsskript
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JadnK/NexoNet/main/packaging/install.sh | sudo bash
+```
+
+Das Skript
+
+1. installiert Java 21, falls keins da ist (apt, dnf oder pacman),
+2. legt die Systembenutzer `nexonet` (NexoNet selbst) und `nexonet-mc` (die Minecraft-Server) an,
+3. lädt die aktuelle Jar nach `/opt/nexonet`,
+4. richtet sudo so ein, dass NexoNet Server als `nexonet-mc` starten darf – und sonst nichts,
+5. installiert und startet den systemd-Dienst `nexonet`,
+6. zeigt den Setup-Code.
+
+Optionen (dafür das Skript erst herunterladen):
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/JadnK/NexoNet/main/packaging/install.sh
+sudo bash install.sh --version 1.0.0       # bestimmte Version statt der neuesten
+sudo bash install.sh --jar ./NexoNet.jar # lokale Jar statt Download
+sudo bash install.sh --port 8090           # anderer Panel-Port
+sudo bash install.sh --no-runas            # Server laufen als nexonet (nicht empfohlen)
+```
+
+Danach `http://<server-ip>:8080` öffnen, den Setup-Code eingeben und das Admin-Konto anlegen.
+Bis die Einrichtung abgeschlossen ist, steht der Code auch in `/opt/nexonet/setup-token.txt`;
+danach löscht NexoNet die Datei.
+
+## Linux von Hand
+
+```bash
+sudo groupadd --system nexonet
+sudo useradd --system --gid nexonet --home-dir /opt/nexonet --shell /usr/sbin/nologin nexonet
+sudo mkdir -p /opt/nexonet
+sudo curl -fL -o /opt/nexonet/NexoNet.jar \
+  https://github.com/JadnK/NexoNet/releases/latest/download/NexoNet.jar
+sudo chown -R nexonet:nexonet /opt/nexonet
+sudo chmod 750 /opt/nexonet
+sudo cp packaging/nexonet.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nexonet
+journalctl -u nexonet -f    # zeigt den Setup-Code
+```
+
+Damit laufen die Server als derselbe Benutzer wie NexoNet. Für Netzwerke, auf denen andere Leute
+Plugins hochladen, richte zusätzlich den getrennten Server-Benutzer ein: [Härtung](hardening.md).
+
+## Zum Ausprobieren
+
+```bash
+mkdir nexonet && cd nexonet
+curl -fLO https://github.com/JadnK/NexoNet/releases/latest/download/NexoNet.jar
+java -jar NexoNet.jar
+```
+
+NexoNet legt seine Dateien im aktuellen Ordner an. Beenden mit `stop` oder Strg+C – laufende
+Server werden sauber heruntergefahren.
+
+## Windows
+
+1. Java 21 installieren, z. B. [Temurin](https://adoptium.net/).
+2. `NexoNet.jar` in einen eigenen Ordner legen, z. B. `C:\NexoNet`.
+3. Eine `start.bat` daneben anlegen:
+
+   ```bat
+   @echo off
+   java -jar NexoNet.jar
+   pause
+   ```
+
+4. Doppelklick, Panel unter `http://localhost:8080` öffnen.
+
+Die Windows-Firewall fragt beim ersten Start nach Java. Erlaube nur „Private Netzwerke“, solange
+du nur im LAN testest. `services.runAsUser` gibt es unter Windows nicht.
+
+## Docker
+
+```bash
+git clone https://github.com/JadnK/NexoNet.git
+cd NexoNet
+docker compose up -d
+docker compose logs -f   # zeigt den Setup-Code
+```
+
+Die Daten liegen im Volume `nexonet-data`. In Docker laufen alle Server im selben Container und
+als derselbe Benutzer; die Trennung aus der Härtungsanleitung gibt es dort nicht. Für Netzwerke mit
+fremden Plugins ist die systemd-Installation die bessere Wahl.
+
+## Hinter Nginx oder Nginx Proxy Manager
+
+Das Panel sollte im Internet nur per HTTPS erreichbar sein. Beispiel für Nginx:
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name panel.example.de;
+
+    ssl_certificate     /etc/letsencrypt/live/panel.example.de/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/panel.example.de/privkey.pem;
+
+    client_max_body_size 512m;   # Plugin- und Welt-Uploads
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;     # Live-Konsole (WebSocket)
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+In Nginx Proxy Manager: Proxy-Host auf `127.0.0.1:8080`, „Websockets Support“ einschalten,
+SSL-Zertifikat anfordern und „Force SSL“ aktivieren.
+
+Dann in `/opt/nexonet/config.json`:
+
+```json
+"web": {
+  "host": "127.0.0.1",
+  "port": 8080,
+  "trustForwardedHeaders": true,
+  "secureCookies": true
+}
+```
+
+`host: 127.0.0.1` sorgt dafür, dass das Panel nur noch über den Reverse-Proxy erreichbar ist.
+`trustForwardedHeaders` lässt NexoNet die echte IP im Protokoll und bei der Login-Sperre sehen –
+schalte es nur ein, wenn wirklich ein Reverse-Proxy davor sitzt.
+
+## Firewall
+
+Mit ufw auf einer einzelnen Maschine:
+
+```bash
+sudo ufw allow 22/tcp
+sudo ufw allow 25565/tcp   # Spieler
+sudo ufw allow 443/tcp     # Panel über Reverse-Proxy (oder 8080 ohne)
+sudo ufw enable
+```
+
+Die Ports der Unterserver (ab 40000) und der Bridge (2550) gehören nicht in die Firewall –
+sie lauschen ohnehin nur auf `127.0.0.1`. Den Cluster-Port 2560 öffnest du nur für deine
+eigenen Nodes, siehe [Cluster](cluster.md).
+
+## config.json
+
+Liegt im Datenordner und wird beim ersten Start angelegt. Änderungen gelten nach einem Neustart.
+Netzwerk-Einstellungen wie MOTD oder Spielerlimit stehen nicht hier, sondern im Panel.
+
+| Schlüssel | Standard | Bedeutung |
+| --- | --- | --- |
+| `name` | `node-1` | Name dieser Node |
+| `web.host` / `web.port` | `0.0.0.0` / `8080` | Adresse des Panels |
+| `web.trustForwardedHeaders` | `false` | `X-Forwarded-For` eines Reverse-Proxys auswerten |
+| `web.secureCookies` | `false` | Sitzungs-Cookie nur über HTTPS senden |
+| `network.publicHost` | `0.0.0.0` | Adresse, an die Proxies binden |
+| `network.internalHost` | `127.0.0.1` | Adresse der Unterserver. Im Cluster die private IP dieser Node, nie eine öffentliche |
+| `network.bridgePort` | `2550` | Interner Port, an den sich die Bridge-Plugins melden |
+| `cluster.port` | `2560` | Port für weitere Nodes (nur Head-Node) |
+| `resources.maxMemoryMb` | RAM − 1,5 GB | Arbeitsspeicher, den Server auf dieser Node zusammen nutzen dürfen |
+| `resources.maxServices` | `64` | Höchstzahl Server auf dieser Node |
+| `resources.hostServices` | `true` | `false` = diese Node startet selbst keine Server |
+| `services.runAsUser` | leer | Linux: Server als dieser Benutzer starten, siehe [Härtung](hardening.md) |
+| `services.stopTimeoutSeconds` | `30` | Wartezeit, bevor ein Server beim Stoppen hart beendet wird |
+| `services.consoleBufferLines` | `2000` | Konsolenzeilen pro Server im Speicher |
+| `services.keepCrashLogs` | `true` | Logs abgestürzter Server unter `services/crashes` aufheben |
+| `services.autoDownloadJava` | `true` | Fehlende Java-Versionen automatisch laden |
+
+## Befehle auf der Konsole
+
+Für Notfälle, wenn das Panel nicht erreichbar ist. Dienst stoppen und NexoNet im Vordergrund starten:
+
+```bash
+sudo systemctl stop nexonet
+sudo -u nexonet sh -c 'umask 0027; java -jar /opt/nexonet/NexoNet.jar --data /opt/nexonet'
+```
+
+```
+status                       Übersicht
+stop                         Node beenden (stoppt alle Server)
+reset-password <benutzer>    Neues Zufallspasswort setzen
+reset-2fa <benutzer>         Zwei-Faktor-Anmeldung entfernen
+enable-user <benutzer>       Deaktiviertes Konto wieder aktivieren
+setup-code                   Setup-Code erneut anzeigen
+version                      Version anzeigen
+```
+
+## Update
+
+Das Installationsskript erneut ausführen – es behält Konfiguration und Daten, tauscht nur die Jar
+und startet den Dienst neu. Von Hand:
+
+```bash
+sudo systemctl stop nexonet
+sudo curl -fL -o /opt/nexonet/NexoNet.jar \
+  https://github.com/JadnK/NexoNet/releases/latest/download/NexoNet.jar
+sudo chown nexonet:nexonet /opt/nexonet/NexoNet.jar
+sudo systemctl start nexonet
+```
+
+Die Datenbank wird beim Start automatisch auf den neuen Stand gebracht. Weitere Nodes müssen
+dieselbe Version haben; aktualisiere sie direkt danach genauso.
+
+## Backup
+
+Wichtig sind:
+
+| Pfad | Inhalt |
+| --- | --- |
+| `nexonet.db` | Benutzer, Rollen, Tasks, Einstellungen, Protokoll |
+| `config.json` | Node-Konfiguration inklusive Cluster-Secret |
+| `templates/` | Deine Templates und Plugins |
+| `services/static/` | Welten und Daten statischer Server |
+
+`software/`, `java/` und `cache/` lädt NexoNet bei Bedarf neu. Für ein konsistentes Backup der
+Datenbank im laufenden Betrieb:
+
+```bash
+sudo -u nexonet sqlite3 /opt/nexonet/nexonet.db ".backup '/opt/nexonet/backup.db'"
+```
+
+## Deinstallieren
+
+```bash
+sudo systemctl disable --now nexonet
+sudo rm /etc/systemd/system/nexonet.service /etc/sudoers.d/nexonet
+sudo userdel nexonet-mc; sudo userdel nexonet; sudo groupdel nexonet
+sudo rm -r /opt/nexonet    # löscht auch alle Welten und Templates
+```
