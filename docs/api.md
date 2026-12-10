@@ -1,0 +1,101 @@
+# HTTP-API
+
+Alles, was das Panel kann, geht auch per API – das Panel nutzt selbst nur diese Schnittstelle.
+
+## Anmeldung
+
+Erstelle unter **Konto → API-Tokens** einen Token. Er hat dieselben Rechte wie dein Konto und wird
+nur einmal angezeigt.
+
+```bash
+curl -H "Authorization: Bearer nxt_..." https://panel.example.de/api/services
+```
+
+Anfragen mit Token brauchen keinen CSRF-Header. Antworten sind JSON; Fehler kommen mit passendem
+Statuscode und `{"error": "…"}`.
+
+## Wichtige Endpunkte
+
+**Services**
+
+| Methode | Pfad | Beschreibung |
+| --- | --- | --- |
+| GET | `/api/services` | Alle sichtbaren Services mit Status, Spielern, Messwerten |
+| GET | `/api/services/{name}` | Ein Service |
+| POST | `/api/services` | Services starten: `{"task": "BedWars", "count": 2}` |
+| POST | `/api/services/{name}/stop` | Stoppen (genauso `restart` und `kill`) |
+| POST | `/api/services/{name}/command` | Befehl senden: `{"line": "say Hallo"}` |
+| GET | `/api/services/{name}/console?lines=200` | Letzte Konsolenzeilen |
+| GET | `/api/services/{name}/files?path=plugins` | Ordnerinhalt |
+| GET | `/api/services/{name}/files/content?path=server.properties` | Dateiinhalt |
+| GET | `/api/services/{name}/plugins` | Installierte Plugins mit Name und Version |
+
+**Tasks**
+
+| Methode | Pfad | Beschreibung |
+| --- | --- | --- |
+| GET | `/api/tasks` | Alle Tasks |
+| POST | `/api/tasks` | Task anlegen |
+| PUT | `/api/tasks/{name}` | Task ändern |
+| POST | `/api/tasks/{name}/maintenance` | Wartung: `{"enabled": true}` |
+| GET | `/api/tasks/{name}/static` | Gespeicherte Daten statischer Services |
+| DELETE | `/api/tasks/{name}` | Task löschen (stoppt seine Services) |
+
+**Netzwerk und Spieler**
+
+| Methode | Pfad | Beschreibung |
+| --- | --- | --- |
+| GET | `/api/overview` | Zahlen für die Übersicht |
+| GET | `/api/players` | Alle Spieler im Netzwerk |
+| POST | `/api/players/{uuid}/send` | Auf einen Server schicken: `{"target": "Lobby-2"}` |
+| POST | `/api/players/{uuid}/kick` | Kicken: `{"reason": "…"}` |
+| POST | `/api/network/broadcast` | Nachricht an alle: `{"message": "<yellow>Neustart in 5 Minuten"}` |
+
+**Software und Marktplatz**
+
+| Methode | Pfad | Beschreibung |
+| --- | --- | --- |
+| GET | `/api/software/{type}/versions` | Versionen, z. B. `paper`, `velocity` |
+| GET | `/api/marketplace/search?source=modrinth&q=luckperms` | Plugins suchen (`modrinth`, `hangar`, `spigot`) |
+| POST | `/api/marketplace/install` | Installieren, siehe unten |
+| GET | `/api/jobs/{id}` | Status eines Downloads |
+
+```json
+{
+  "source": "modrinth",
+  "projectId": "Vebnzrzj",
+  "targetType": "template",
+  "targetName": "Lobby"
+}
+```
+
+`targetType` ist `template` oder `service`. Ohne `versionId` nimmt NexoNet die neueste passende Version.
+
+## Beispiel: Wartung per Skript
+
+```bash
+#!/usr/bin/env bash
+API=https://panel.example.de/api
+AUTH="Authorization: Bearer $NEXONET_TOKEN"
+
+curl -fsS -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"message":"<red>Das Netzwerk geht in 5 Minuten in Wartung"}' $API/network/broadcast
+sleep 300
+for task in Lobby BedWars; do
+  curl -fsS -H "$AUTH" -H "Content-Type: application/json" \
+    -d '{"enabled":true}' $API/tasks/$task/maintenance
+done
+```
+
+## Live-Updates
+
+Das Panel bekommt Änderungen über einen WebSocket auf `/api/ws`. Nach dem Verbinden abonniert
+der Client Themen:
+
+```json
+{"type": "sub", "topic": "services"}
+{"type": "sub", "topic": "console:Lobby-1"}
+```
+
+Themen: `services`, `nodes`, `jobs`, `tasks`, `audit`, `console:<service>`. Für jedes Thema gelten
+dieselben Rechte wie bei den HTTP-Endpunkten.
