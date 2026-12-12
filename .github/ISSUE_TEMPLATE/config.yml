@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Sicherheitslücke melden
+    url: https://github.com/JadnK/NexoNet/security/advisories/new
+    about: Bitte nicht öffentlich – hier vertraulich melden.
+  - name: Dokumentation
+    url: https://github.com/JadnK/NexoNet/tree/main/docs
+    about: Installation, Härtung, Cluster, Rechte und API.

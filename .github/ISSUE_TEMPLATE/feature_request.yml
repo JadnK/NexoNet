@@ -1,0 +1,19 @@
+name: Idee vorschlagen
+description: Eine neue Funktion oder Verbesserung
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Worum geht es?
+      description: Welches Problem hast du heute im Netzwerk? Beschreib die Situation, nicht gleich die Lösung.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Wie könnte NexoNet helfen?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Wie löst du es bisher?

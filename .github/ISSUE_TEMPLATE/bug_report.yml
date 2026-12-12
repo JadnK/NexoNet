@@ -1,0 +1,53 @@
+name: Fehler melden
+description: Etwas funktioniert nicht wie erwartet
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sicherheitslücken bitte nicht hier, sondern über den Security-Tab melden.
+  - type: textarea
+    id: what
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du gemacht, was hast du erwartet, was kam stattdessen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Schritte zum Nachstellen
+      placeholder: |
+        1. Task mit Paper 1.21.4 anlegen
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: NexoNet-Version
+      description: Steht unter dem Netzwerknamen im Login und auf der Übersicht
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Installation
+      options:
+        - Linux mit Installationsskript
+        - Linux von Hand
+        - Docker
+        - Windows
+        - Andere
+  - type: dropdown
+    id: proxy
+    attributes:
+      label: Proxy
+      options:
+        - Velocity
+        - BungeeCord
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log-Ausschnitt
+      description: "`journalctl -u nexonet -n 100` oder die Konsole des betroffenen Servers"
+      render: text
