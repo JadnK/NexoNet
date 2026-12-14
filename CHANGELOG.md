@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.0] – 2026-12-14
+
+Erste stabile Version. Konfiguration, Datenbank und API bleiben ab hier innerhalb von 1.x kompatibel.
+
+### Neu
+- Statische Server: gespeicherte Daten lassen sich im Task-Editor gezielt löschen
+- Installationsskript für Linux mit systemd-Dienst und getrenntem Server-Benutzer
+- Docker-Image und `compose.yaml`
+- Vollständige Dokumentation: Installation, Härtung, Cluster, Rechte, API
+
+### Geändert
+- `services.runAsUser`: Dateien, die ein Server privat anlegt, werden vor dem Löschen zurückgeholt
+- Statusmeldungen beim Starten erscheinen nicht mehr doppelt auf der Service-Seite
+
 ## [0.9.0] – 2026-11-22
 
 ### Neu
@@ -85,6 +99,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.0.0]: https://github.com/JadnK/NexoNet/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/JadnK/NexoNet/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/JadnK/NexoNet/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/JadnK/NexoNet/compare/v0.6.0...v0.7.0
