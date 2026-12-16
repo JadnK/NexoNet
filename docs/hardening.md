@@ -59,6 +59,7 @@ an, alles andere höchstens gruppenlesbar.
 ```
 Defaults:nexonet umask=0007, umask_override
 Defaults:nexonet env_keep += "NEXONET_SERVICE NEXONET_TASK NEXONET_TOKEN NEXONET_BRIDGE_URL NEXONET_GUARD_TOKEN NEXONET_NODE"
+Defaults:nexonet !requiretty
 nexonet ALL=(nexonet-mc) NOPASSWD: ALL
 ```
 
