@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.4] – 2026-12-17
+
+### Geändert
+- Statische Server: Templates werden nur beim ersten Start komplett kopiert. Danach kommen nur noch fehlende Dateien dazu, und Plugin-Jars in `plugins/` werden aktualisiert – Welten, im Spiel geänderte Configs und die `server.properties` bleiben
+- Whitelist bei statischen Servern: Die eigene Einstellung des Servers (`/whitelist on|off`) bleibt erhalten; nur wenn im Task „Whitelist“ an ist, erzwingt NexoNet sie
+
 ## [1.0.3] – 2026-12-17
 
 ### Neu
@@ -120,6 +126,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.0.4]: https://github.com/JadnK/NexoNet/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/JadnK/NexoNet/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/JadnK/NexoNet/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/JadnK/NexoNet/compare/v1.0.0...v1.0.1
