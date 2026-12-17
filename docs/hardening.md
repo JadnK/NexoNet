@@ -89,6 +89,28 @@ Dann `sudo systemctl restart nexonet`. Die Warnung auf der Übersicht verschwind
 Willst du einzelne Server stärker trennen – etwa eine Spielwiese, auf der Fremde Plugins hochladen
 dürfen –, lass sie auf einer eigenen Node laufen, siehe [Cluster](cluster.md).
 
+## Dateien per SFTP (z. B. WinSCP)
+
+Mit `services.runAsUser` gehören die Dateien `nexonet`, die Server laufen als `nexonet-mc`. Lädst du
+mit deinem eigenen SSH-Benutzer Dateien hoch, gehören sie dir – ohne die folgenden Rechte kann der
+Server sie nicht lesen („no permission to read config“), und NexoNet kann das nicht selbst ändern.
+Einmalig einrichten (`jaden` durch deinen SSH-Benutzer ersetzen):
+
+```bash
+sudo apt install -y acl
+sudo setfacl -m u:jaden:x /opt/nexonet /opt/nexonet/services
+
+# Templates: du schreibst, NexoNet liest – die Server selbst können Templates nicht ändern
+sudo setfacl -R -m u:jaden:rwX -m d:u:jaden:rwX -m u:nexonet:rwX -m d:u:nexonet:rwX /opt/nexonet/templates
+
+# Statische Server: du, NexoNet und der Server-Benutzer lesen und schreiben
+sudo setfacl -R -m u:jaden:rwX -m d:u:jaden:rwX -m g:nexonet:rwX -m d:g:nexonet:rwX /opt/nexonet/services/static
+```
+
+Die `d:`-Einträge gelten für alles, was später hochgeladen wird. Findet NexoNet beim Start eines
+Servers trotzdem Dateien, die es nicht freigeben kann, steht eine Warnung mit dem passenden
+`chown`-Befehl in der Konsole des Servers.
+
 ## Rechte bewusst vergeben
 
 Einige Rechte bedeuten in der Praxis Code-Ausführung auf dem Server:
