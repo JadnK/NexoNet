@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.5] – 2026-12-17
+
+### Neu
+- Update-Prüfung: NexoNet sucht alle 6 Stunden nach einer neuen Version und fragt Admins im Panel, ob sie installiert werden soll
+- Installation aus dem Panel: Download, Prüfung gegen `SHA256SUMS`, sauberes Herunterfahren und Neustart – mit systemd oder direkt im Terminal
+- Worker-Nodes aktualisieren sich selbst auf die Version der Head-Node
+- Einstellungen → Updates: Version, letzte Prüfung, „Jetzt prüfen“ und automatische Suche abschalten
+
 ## [1.0.4] – 2026-12-17
 
 ### Geändert
@@ -126,6 +134,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.0.5]: https://github.com/JadnK/NexoNet/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/JadnK/NexoNet/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/JadnK/NexoNet/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/JadnK/NexoNet/compare/v1.0.1...v1.0.2
