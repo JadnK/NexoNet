@@ -26,6 +26,7 @@ Für Plugins in Java gibt es eine fertige Bibliothek: [Java-API für Plugins](pl
 | GET | `/api/services/{name}` | Ein Service |
 | POST | `/api/services` | Services starten: `{"task": "BedWars", "count": 2}` |
 | POST | `/api/services/{name}/stop` | Stoppen (genauso `restart` und `kill`) |
+| POST | `/api/services/{name}/start` | Gestoppten statischen Service wieder starten |
 | POST | `/api/services/{name}/command` | Befehl senden: `{"line": "say Hallo"}` |
 | GET | `/api/services/{name}/console?lines=200` | Letzte Konsolenzeilen |
 | GET | `/api/services/{name}/files?path=plugins` | Ordnerinhalt |
@@ -50,6 +51,7 @@ Für Plugins in Java gibt es eine fertige Bibliothek: [Java-API für Plugins](pl
 | --- | --- | --- |
 | GET | `/api/overview` | Zahlen für die Übersicht |
 | GET | `/api/players` | Alle Spieler im Netzwerk |
+| GET | `/api/players/known?q=Name` | Spieler, die schon einmal online waren (auch offline) |
 | POST | `/api/players/{uuid}/send` | Auf einen Server schicken: `{"target": "Lobby-2"}` |
 | POST | `/api/players/{uuid}/kick` | Kicken: `{"reason": "…"}` |
 | POST | `/api/network/broadcast` | Nachricht an alle: `{"message": "<yellow>Neustart in 5 Minuten"}` |

@@ -31,7 +31,7 @@ Rechte vergeben.
 - Fehlt die passende Java-Version, lädt NexoNet Eclipse Temurin nach – Minecraft 26.x mit Java 25 läuft ohne Handarbeit
 - Auto-Scaler: Mindestanzahl online halten, bei vollen Servern hochskalieren, leere wieder stoppen
 - Templates, die in Reihenfolge in jeden Server kopiert werden
-- Statische Server (Survival-Welten) und dynamische (Minigames, frisch bei jedem Start)
+- Statische Server (Survival-Welten) und dynamische (Minigames, frisch bei jedem Start) – mit dauerhaften Ordnern auch für dynamische, siehe [Server](docs/servers.md)
 - Automatischer Neustart nach Abstürzen, Crash-Logs werden aufgehoben
 
 **Im Browser**
@@ -104,6 +104,7 @@ Alle Wege (systemd, Windows, Docker, hinter Nginx) stehen in der [Installationsa
 - [Cluster](docs/cluster.md) – weitere Nodes anbinden
 - [Rechte](docs/permissions.md) – alle Berechtigungen und Beispiele
 - [Ränge](docs/ranks.md) – Ränge im Spiel mit LuckPerms
+- [Server](docs/servers.md) – statisch und dynamisch, Welten tauschen, dauerhafte Ordner
 - [API](docs/api.md) – HTTP-API mit API-Tokens
 - [Java-API für Plugins](docs/plugin-api.md) – Server aus einem Plugin starten und stoppen, z. B. für BedWars
 - [Entwicklung](CONTRIBUTING.md) – selbst bauen und mitarbeiten

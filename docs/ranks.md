@@ -13,8 +13,8 @@ Messaging-Dienst für LuckPerms ist nicht nötig: Die NexoNet-Bridge, die ohnehi
 2. Server und Proxies neu starten. Oben auf der Seite steht danach, auf welchen Servern LuckPerms läuft.
 
 Tasks, die das globale Template nicht benutzen, bekommen LuckPerms nicht automatisch. Leg die Jar dann
-in das Template des Tasks – über den Marktplatz oder per Upload. Statische Server bekommen neue
-Plugin-Jars aus ihren Templates beim nächsten Start.
+in das Template des Tasks – über den Marktplatz oder per Upload. Statische Server bekommen LuckPerms aus
+`global-server` beim nächsten Start.
 
 ## Ränge
 
@@ -48,6 +48,19 @@ Unter **Spieler** gibst du einen Spielernamen ein. NexoNet sucht ihn zuerst auf 
 dann bei Mojang – der Spieler muss also nicht online sein. Ränge lassen sich dauerhaft oder für
 1, 7, 30 oder 90 Tage vergeben; LuckPerms nimmt sie nach Ablauf selbst wieder weg.
 **Zurücksetzen** lässt dem Spieler nur noch `default`.
+
+## Spieler verwalten
+
+Unter **Spieler** öffnet ein Klick ein Fenster pro Spieler – online wie offline:
+
+- **Übersicht**: wo er gerade ist (oder wann er zuletzt da war), UUID, verschieben und kicken.
+- **Ränge**: Ränge geben oder nehmen, auch befristet.
+- **Eigene Rechte**: Rechte nur für diesen Spieler, erlaubt oder verboten, überall oder nur auf einem Task,
+  auch befristet. Ein verbotenes eigenes Recht schlägt ein Recht aus einem Rang.
+
+Spieler mit eigenen Rechten tragen in allen Listen die Markierung „eigene Rechte“; unter
+*Alle Spieler* filtert „Nur mit eigenen Rechten“ danach. *Alle Spieler* zeigt jeden, der schon einmal im
+Netzwerk war. Wer noch nie da war, findest du über „… bei Mojang suchen“.
 
 ## Änderungen aus dem Spiel
 
