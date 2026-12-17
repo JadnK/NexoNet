@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.2] – 2026-12-17
+
+### Behoben
+- In Dialogen (Template, Benutzer, Node, Datei …) sprang der Fokus nach jedem Buchstaben aus dem Eingabefeld
+
 ## [1.0.1] – 2026-12-17
 
 ### Behoben
@@ -106,6 +111,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.0.2]: https://github.com/JadnK/NexoNet/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/JadnK/NexoNet/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/JadnK/NexoNet/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/JadnK/NexoNet/compare/v0.8.0...v0.9.0
