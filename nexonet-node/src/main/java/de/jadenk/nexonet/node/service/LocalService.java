@@ -195,7 +195,16 @@ public final class LocalService {
                     .redirectErrorStream(true);
             prepareEnvironment(builder.environment());
             if (host.runAsUser() != null) {
-                makeGroupWritable(dir);
+                List<Path> foreign = makeGroupWritable(dir, host.runAsUser());
+                if (!foreign.isEmpty()) {
+                    // Typically uploaded over SFTP by another login: NexoNet cannot change their permissions,
+                    // and the server user may not be able to read them.
+                    String self = System.getProperty("user.name");
+                    system("Achtung: " + foreign.size() + " Datei(en) gehören einem anderen Benutzer, z. B. "
+                            + dir.relativize(foreign.get(0)).toString().replace('\\', '/')
+                            + ". Der Server darf sie womöglich nicht lesen. Einmalig reparieren mit: sudo chown -R "
+                            + self + ":" + self + " " + dir + " – danach neu starten. SFTP richtig einrichten: docs/hardening.md");
+                }
             }
 
             synchronized (processLock) {
@@ -289,7 +298,10 @@ public final class LocalService {
         }
     }
 
-    private static void makeGroupWritable(Path dir) throws IOException {
+    /** Opens the service directory for the shared group; returns files owned by someone else than us or the server user. */
+    private static List<Path> makeGroupWritable(Path dir, String serverUser) throws IOException {
+        String self = System.getProperty("user.name");
+        List<Path> foreign = new java.util.ArrayList<>();
         try {
             Files.walkFileTree(dir, new SimpleFileVisitor<>() {
                 @Override
@@ -310,14 +322,22 @@ public final class LocalService {
                 private void chmod(Path p, String mode) {
                     try {
                         Files.setPosixFilePermissions(p, PosixFilePermissions.fromString(mode));
-                    } catch (IOException ignored) {
-                        // not ours
+                    } catch (IOException e) {
+                        try {
+                            String owner = Files.getOwner(p).getName();
+                            if (!owner.equals(self) && !owner.equals(serverUser)) {
+                                foreign.add(p);
+                            }
+                        } catch (IOException ignored) {
+                            // cannot tell
+                        }
                     }
                 }
             });
         } catch (UnsupportedOperationException ignored) {
             // not POSIX
         }
+        return foreign;
     }
 
     private void pumpOutput() {
