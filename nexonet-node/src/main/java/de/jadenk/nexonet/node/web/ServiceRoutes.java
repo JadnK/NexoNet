@@ -12,6 +12,7 @@ import de.jadenk.nexonet.node.task.ServiceTask;
 import de.jadenk.nexonet.node.util.Json;
 import de.jadenk.nexonet.node.util.SafeFs;
 import io.javalin.Javalin;
+import de.jadenk.nexonet.node.service.ServiceManager;
 import de.jadenk.nexonet.node.service.ServiceState;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
@@ -54,9 +55,10 @@ final class ServiceRoutes {
                     .orElseThrow(() -> new NotFoundResponse("Task nicht gefunden"));
             access.require(Permission.SERVICES_POWER, task.name);
             int count = Math.max(1, Math.min(20, body.path("count").asInt(1)));
+            ServiceManager.Overrides overrides = overrides(body);
             List<String> started = new ArrayList<>();
             for (int i = 0; i < count; i++) {
-                started.add(s.services().start(task).name);
+                started.add(s.services().start(task, overrides).name);
             }
             s.audit().log(access, "service.start", task.name, String.join(", ", started));
             ctx.status(201).json(Map.of("started", started));
@@ -210,6 +212,20 @@ final class ServiceRoutes {
             s.audit().log(access, "network.broadcast", null, message);
             ctx.json(Map.of("ok", true, "proxies", proxies));
         });
+    }
+
+    /** Optional extra settings for new services: templates, env, memoryMb, maxPlayers, properties. */
+    static ServiceManager.Overrides overrides(JsonNode body) {
+        try {
+            return new ServiceManager.Overrides(
+                    body.has("templates") ? Json.mapper().convertValue(body.get("templates"), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() { }) : null,
+                    body.has("env") ? Json.mapper().convertValue(body.get("env"), new com.fasterxml.jackson.core.type.TypeReference<Map<String, String>>() { }) : null,
+                    body.hasNonNull("memoryMb") ? body.get("memoryMb").asInt() : null,
+                    body.hasNonNull("maxPlayers") ? body.get("maxPlayers").asInt() : null,
+                    body.has("properties") ? Json.mapper().convertValue(body.get("properties"), new com.fasterxml.jackson.core.type.TypeReference<Map<String, String>>() { }) : null);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestResponse(e.getMessage());
+        }
     }
 
     private static String uuid(Context ctx) {

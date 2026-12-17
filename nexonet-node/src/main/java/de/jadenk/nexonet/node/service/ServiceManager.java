@@ -51,6 +51,42 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
 
     private volatile de.jadenk.nexonet.node.ranks.PlayerHistory playerHistory;
     private volatile de.jadenk.nexonet.node.moderation.PunishmentService punishments;
+    private volatile de.jadenk.nexonet.node.pluginapi.PluginApi pluginApi;
+    private volatile long lastApiPush;
+    private volatile boolean apiDirty;
+
+    public void setPluginApi(de.jadenk.nexonet.node.pluginapi.PluginApi api) {
+        this.pluginApi = api;
+    }
+
+    /** Plugins listening to events get the current services, at most every 1.5 seconds. */
+    private void pushApiEvents() {
+        List<ServiceInfo> listeners = services.values().stream().filter(s -> s.apiSubscribed && s.bridgeConnected).toList();
+        if (listeners.isEmpty()) {
+            apiDirty = false;
+            return;
+        }
+        ObjectNode event = Json.object();
+        event.put("t", Protocol.API_EVENT);
+        event.set("services", Json.toTree(listWithStopped()));
+        for (ServiceInfo listener : listeners) {
+            try {
+                nodeOf(listener).sendBridge(listener.name, event);
+            } catch (IOException | RuntimeException e) {
+                LOG.debug("API-Event an {} nicht zugestellt", listener.name);
+            }
+        }
+        apiDirty = false;
+        lastApiPush = System.currentTimeMillis();
+    }
+
+    /** A plugin on {@code info} starts listening to events: it gets the services right away and on every change. */
+    public void subscribe(ServiceInfo info) {
+        info.apiSubscribed = true;
+        apiDirty = true;
+        lastApiPush = 0;
+        pushApiEvents();
+    }
     private volatile de.jadenk.nexonet.node.notify.Notifier notifier;
 
     public void setPunishments(de.jadenk.nexonet.node.moderation.PunishmentService punishments) {
@@ -314,10 +350,78 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     /* ---------------------------------------------------------------- lifecycle */
 
     public ServiceInfo start(ServiceTask task) throws IOException {
-        return startNamed(task, null, null);
+        return startNamed(task, null, null, null);
     }
 
-    private synchronized ServiceInfo startNamed(ServiceTask task, String forcedName, String preferredNode) throws IOException {
+    /** Extra settings for one new service – from the plugin API or the REST API. */
+    public record Overrides(List<String> templates, Map<String, String> env, Integer memoryMb, Integer maxPlayers,
+                            Map<String, String> properties) {
+
+        public Overrides {
+            templates = templates == null ? List.of() : List.copyOf(templates);
+            env = env == null ? Map.of() : Map.copyOf(env);
+            properties = properties == null ? Map.of() : Map.copyOf(properties);
+            if (templates.size() > 10 || templates.stream().anyMatch(t -> !t.matches("[A-Za-z0-9_\\-]{1,32}"))) {
+                throw new IllegalArgumentException("Ungültige Templates (höchstens 10)");
+            }
+            if (env.size() > 30) {
+                throw new IllegalArgumentException("Höchstens 30 Umgebungsvariablen");
+            }
+            env.forEach((key, value) -> {
+                if (!key.matches("[A-Z_][A-Z0-9_]{0,63}") || key.startsWith("NEXONET_") || value == null || value.length() > 500) {
+                    throw new IllegalArgumentException("Ungültige Umgebungsvariable: " + key);
+                }
+            });
+            if (memoryMb != null && (memoryMb < 256 || memoryMb > 65536)) {
+                throw new IllegalArgumentException("Speicher muss zwischen 256 und 65536 MB liegen");
+            }
+            if (maxPlayers != null && (maxPlayers < 1 || maxPlayers > 10000)) {
+                throw new IllegalArgumentException("Spielerlimit muss zwischen 1 und 10000 liegen");
+            }
+            properties.forEach(ServiceManager::checkProperty);
+        }
+
+        public boolean empty() {
+            return templates.isEmpty() && env.isEmpty() && memoryMb == null && maxPlayers == null && properties.isEmpty();
+        }
+    }
+
+    public ServiceInfo start(ServiceTask task, Overrides overrides) throws IOException {
+        if (overrides != null && !overrides.empty() && task.staticServices) {
+            throw new IOException("Eigene Einstellungen pro Start gibt es nur für dynamische Tasks");
+        }
+        return startNamed(task, null, null, overrides);
+    }
+
+    static void checkProperty(String key, String value) {
+        if (key == null || !key.matches("[A-Za-z0-9_.\\-]{1,32}")) {
+            throw new IllegalArgumentException("Ungültiger Eigenschaftsname: " + key);
+        }
+        if (value != null && (value.length() > 256 || value.chars().anyMatch(c -> c < 32))) {
+            throw new IllegalArgumentException("Wert für " + key + " ist zu lang (höchstens 256 Zeichen)");
+        }
+    }
+
+    /** A plugin sets a property of its own service (null removes it). */
+    public void setProperty(ServiceInfo info, String key, String value) {
+        checkProperty(key, value);
+        if (value == null) {
+            info.properties.remove(key);
+        } else {
+            if (!info.properties.containsKey(key) && info.properties.size() >= 32) {
+                throw new IllegalArgumentException("Höchstens 32 Eigenschaften pro Service");
+            }
+            info.properties.put(key, value);
+        }
+        markDirty();
+    }
+
+    private ServiceInfo startNamed(ServiceTask task, String forcedName, String preferredNode) throws IOException {
+        return startNamed(task, forcedName, preferredNode, null);
+    }
+
+    private synchronized ServiceInfo startNamed(ServiceTask task, String forcedName, String preferredNode, Overrides overrides)
+            throws IOException {
         if (!task.environment.proxy() && !settings.eulaAccepted()) {
             throw new IOException("Die Minecraft-EULA wurde noch nicht akzeptiert (Einstellungen → Netzwerk)");
         }
@@ -348,6 +452,16 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         spec.whitelist = task.whitelist;
         spec.templates = new ArrayList<>(task.effectiveTemplates());
         spec.persistentPaths = new ArrayList<>(task.persistentPaths);
+        if (overrides != null) {
+            spec.templates.addAll(overrides.templates());
+            spec.env.putAll(overrides.env());
+            if (overrides.memoryMb() != null) {
+                spec.memoryMb = overrides.memoryMb();
+            }
+            if (overrides.maxPlayers() != null) {
+                spec.maxPlayers = overrides.maxPlayers();
+            }
+        }
         spec.jvmPreset = task.jvmPreset;
         spec.jvmFlags = new ArrayList<>(task.jvmFlags);
         spec.processArgs = new ArrayList<>(task.processArgs);
@@ -364,13 +478,17 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         info.task = task.name;
         info.node = node.name();
         info.environment = task.environment;
-        info.memoryMb = task.memoryMb;
-        info.maxPlayers = task.maxPlayers;
+        info.memoryMb = spec.memoryMb;
+        info.maxPlayers = spec.maxPlayers;
         info.staticService = task.staticServices;
         info.standalone = task.standalone;
         info.version = task.version;
         info.build = task.build;
         info.bridgeToken = spec.bridgeToken;
+        if (overrides != null) {
+            info.properties.putAll(overrides.properties());
+            info.overrides = overrides;
+        }
         info.spec = spec;
         info.state = ServiceState.PREPARING;
         // Proxies reach backends through the internal address the backend's node advertises.
@@ -537,7 +655,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             if (restartRequests.remove(key(info.name))) {
                 tasks.find(info.task).ifPresent(task -> scheduler.schedule(() -> {
                     try {
-                        startNamed(task, info.name, info.staticService ? info.node : null);
+                        startNamed(task, info.name, info.staticService ? info.node : null, info.overrides);
                     } catch (IOException e) {
                         LOG.warn("Neustart von {} fehlgeschlagen: {}", info.name, e.getMessage());
                     }
@@ -667,6 +785,19 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 if (before != info.onlinePlayers && !info.proxy()) {
                     proxyUpdates.add(key(info.name));
                 }
+            }
+            case Protocol.API_REQUEST -> {
+                var api = pluginApi;
+                if (api != null) {
+                    api.handle(info, message, reply -> {
+                        try {
+                            nodeOf(info).sendBridge(info.name, reply);
+                        } catch (IOException e) {
+                            LOG.debug("API-Antwort an {} nicht zugestellt", info.name);
+                        }
+                    });
+                }
+                return;
             }
             case Protocol.PROXY_COMMANDS -> {
                 {
@@ -914,7 +1045,11 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             }
             if (dirty) {
                 dirty = false;
+                apiDirty = true;
                 events.publish(EventBus.SERVICES, listWithStopped());
+            }
+            if (apiDirty && System.currentTimeMillis() - lastApiPush >= 1500) {
+                pushApiEvents();
             }
         } catch (RuntimeException e) {
             LOG.debug("Flush fehlgeschlagen", e);

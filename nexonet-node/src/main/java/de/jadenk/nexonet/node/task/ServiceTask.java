@@ -47,6 +47,8 @@ public final class ServiceTask {
     public List<String> templates = new ArrayList<>();
     /** Dynamic tasks: files and folders kept between starts, e.g. "plugins/LuckPerms" or "world". */
     public List<String> persistentPaths = new ArrayList<>();
+    /** What plugins on this task's servers may do through the plugin API, as panel grants (e.g. services.power@BedWars). */
+    public List<String> apiPermissions = new ArrayList<>();
     /** {@code aikar}, {@code velocity} or {@code none}. */
     public String jvmPreset = "aikar";
     public List<String> jvmFlags = new ArrayList<>();
@@ -88,6 +90,10 @@ public final class ServiceTask {
         task.templates.add(name);
         return task;
     }
+
+    /** Panel permissions a task may hand to its plugins. */
+    public static final java.util.Set<String> API_GRANTS = java.util.Set.of("services.power", "services.command",
+            "services.console", "services.players", "tasks.edit", "tasks.manage", "players.punish");
 
     static boolean isGlobalTemplate(String name) {
         return name.equals("global-server") || name.equals("global-proxy");
@@ -143,6 +149,19 @@ public final class ServiceTask {
         }
         if (templates == null) templates = new ArrayList<>();
         if (persistentPaths == null) persistentPaths = new ArrayList<>();
+        if (apiPermissions == null) apiPermissions = new ArrayList<>();
+        List<String> grants = new ArrayList<>();
+        for (String grant : apiPermissions) {
+            String normalized = de.jadenk.nexonet.node.auth.PermissionSet.normalize(grant == null ? "" : grant.trim());
+            String key = normalized == null ? "" : normalized.split("@", 2)[0];
+            if (normalized == null || !API_GRANTS.contains(key)) {
+                throw new IllegalArgumentException("Dieses Recht gibt es für die Plugin-API nicht: " + grant);
+            }
+            if (!grants.contains(normalized)) {
+                grants.add(normalized);
+            }
+        }
+        apiPermissions = grants;
         List<String> cleanPaths = new ArrayList<>();
         for (String path : persistentPaths) {
             String clean = path == null ? "" : path.replace('\\', '/').trim();

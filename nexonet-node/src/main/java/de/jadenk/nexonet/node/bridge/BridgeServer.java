@@ -34,7 +34,7 @@ public final class BridgeServer {
 
     private static final Logger LOG = LoggerFactory.getLogger(BridgeServer.class);
     private static final Set<String> ALLOWED = Set.of(Protocol.READY, Protocol.PLAYERS, Protocol.METRICS, Protocol.PONG,
-            Protocol.PERM_CHANGE, Protocol.PERM_STATUS, Protocol.PROXY_COMMANDS);
+            Protocol.PERM_CHANGE, Protocol.PERM_STATUS, Protocol.PROXY_COMMANDS, Protocol.API_REQUEST);
     private static final int MAX_MESSAGES_PER_10S = 120;
 
     private static final class Connection {

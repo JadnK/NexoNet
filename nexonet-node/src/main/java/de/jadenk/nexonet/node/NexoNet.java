@@ -221,6 +221,8 @@ public final class NexoNet {
                 tasks, templates, software, java, jobs, nodes, services, marketplace, cluster, autoScaler, updater, ranks,
                 playerHistory, notifier, punishments, setup, System.currentTimeMillis());
 
+        // Plugins on the servers call the network through their bridge – checked against the task's API grants.
+        services.setPluginApi(new de.jadenk.nexonet.node.pluginapi.PluginApi(head));
         WebServer web = new WebServer(head);
         web.start();
 

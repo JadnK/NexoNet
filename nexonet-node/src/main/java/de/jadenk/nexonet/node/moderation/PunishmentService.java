@@ -99,6 +99,14 @@ public final class PunishmentService {
         return existing;
     }
 
+    /** Lifts the active ban or mute of a player, if there is one. */
+    public java.util.Optional<Punishment> revokeActive(String uuid, String kind, String by) {
+        long now = System.currentTimeMillis();
+        java.util.Optional<Punishment> active = history(uuid).stream().filter(p -> p.kind().equals(kind) && p.active(now)).findFirst();
+        active.ifPresent(p -> revoke(p.id(), by));
+        return active;
+    }
+
     /** What the bridges enforce: active bans for the proxies, active mutes for the servers. */
     public ObjectNode snapshot() {
         ObjectNode message = Json.object();

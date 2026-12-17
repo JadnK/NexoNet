@@ -44,6 +44,12 @@ public final class Protocol {
     public static final String PROXY_COMMANDS = "proxy_commands";
     /** Head → bridges: active bans (enforced by proxies) and mutes (enforced by servers). */
     public static final String PUNISHMENTS = "punishments";
+    /** Bridge → head: a call of the plugin API ({@code id}, {@code op}, {@code args}). */
+    public static final String API_REQUEST = "api";
+    /** Head → bridge: answer to {@link #API_REQUEST} ({@code id}, {@code ok}, {@code data} or {@code error}). */
+    public static final String API_RESULT = "api_result";
+    /** Head → bridge: current services for plugins that listen to events ({@code services}). */
+    public static final String API_EVENT = "api_event";
 
     /* Ranks: node -> bridge, full state of all ranks and player ranks. */
     public static final String PERM_SYNC = "perm_sync";

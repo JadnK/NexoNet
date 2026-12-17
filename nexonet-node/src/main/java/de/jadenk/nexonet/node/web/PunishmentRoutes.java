@@ -54,6 +54,15 @@ final class PunishmentRoutes {
             ctx.json(Api.ok());
         });
 
+        app.post("/api/punishments/revoke-active", ctx -> {
+            AccessContext access = Api.access(ctx);
+            access.require(Permission.PLAYERS_PUNISH);
+            var body = Api.body(ctx);
+            var lifted = valid(() -> s.punishments().revokeActive(body.path("uuid").asText(), body.path("kind").asText(), access.username()));
+            lifted.ifPresent(p -> s.audit().log(access, "player.un" + p.kind(), p.name()));
+            ctx.json(Map.of("lifted", lifted.isPresent()));
+        });
+
         app.post("/api/settings/notify/test", ctx -> {
             AccessContext access = Api.access(ctx);
             access.require(Permission.SETTINGS_MANAGE);

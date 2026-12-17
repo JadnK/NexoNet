@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.jadenk.nexonet.node.task.Environment;
 
 import java.util.List;
+import java.util.Map;
 
 /** The head node's live view of one service, as shown in the panel. */
 public final class ServiceInfo {
@@ -44,6 +45,14 @@ public final class ServiceInfo {
 
     @JsonIgnore
     public volatile String bridgeToken;
+    /** Set by plugins through the API (e.g. state=WAITING, map=Castle); visible to all plugins and the panel. */
+    public final Map<String, String> properties = new java.util.concurrent.ConcurrentHashMap<>();
+    /** A plugin on this server listens to API events. */
+    @JsonIgnore
+    public volatile boolean apiSubscribed;
+    /** Extra settings this service was started with – kept for a restart. */
+    @JsonIgnore
+    public volatile ServiceManager.Overrides overrides;
     /** A stopped static service that waits for a manual start. */
     public volatile boolean held;
     /** Version of the NexoNet bridge on this server; empty for bridges older than 1.3.0. */
