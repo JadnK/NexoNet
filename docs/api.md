@@ -71,6 +71,14 @@ Für Plugins in Java gibt es eine fertige Bibliothek: [Java-API für Plugins](pl
 Einträge sind LuckPerms-Nodes. `contexts` darf `nexonet-task`, `nexonet-service`, `server` und `world`
 enthalten, `expiry` ist ein Unix-Zeitstempel in Sekunden. Siehe [Ränge](ranks.md).
 
+**Strafen**
+
+| Methode | Pfad | Beschreibung |
+| --- | --- | --- |
+| GET | `/api/punishments` | Alle aktiven Bans und Mutes (`?uuid=` = Verlauf eines Spielers) |
+| POST | `/api/punishments` | `{"kind": "ban", "uuid": "…", "name": "Notch", "reason": "Cheating", "duration": 86400}` – Dauer in Sekunden, 0 = dauerhaft |
+| POST | `/api/punishments/{id}/revoke` | Strafe aufheben |
+
 **Software und Marktplatz**
 
 | Methode | Pfad | Beschreibung |

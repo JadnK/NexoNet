@@ -62,6 +62,18 @@ Spieler mit eigenen Rechten tragen in allen Listen die Markierung „eigene Rech
 *Alle Spieler* filtert „Nur mit eigenen Rechten“ danach. *Alle Spieler* zeigt jeden, der schon einmal im
 Netzwerk war. Wer noch nie da war, findest du über „… bei Mojang suchen“.
 
+## Bans und Mutes
+
+Im Fenster eines Spielers unter **Strafen** bannst oder mutest du ihn netzwerkweit – für 1 Stunde, 1 Tag,
+7 oder 30 Tage oder dauerhaft, immer mit Grund. Der Spieler sieht den Grund und wie lange die Strafe gilt.
+
+- **Ban**: Der Proxy lässt ihn nicht mehr rein. Ist er online, fliegt er sofort raus.
+- **Mute**: Er kann nicht chatten und keine Privatnachrichten schreiben (`/msg`, `/tell`, `/r`, `/me`, …).
+  Das prüft der Server, auf dem er ist, weil Velocity signierte Chatnachrichten nicht abfangen kann.
+
+Eine neue Strafe derselben Art ersetzt die alte. **Aufheben** beendet sie sofort; der Verlauf bleibt
+stehen. *Spieler → Gebannt & gemutet* zeigt alles, was gerade gilt. Dafür braucht man `players.punish`.
+
 ## Änderungen aus dem Spiel
 
 NexoNet ist die Quelle der Ränge. Ändert jemand im Spiel etwas mit `/lp` (oder ein Plugin über die
