@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.5.0] – 2026-12-17
+
+### Neu
+- Bans und Mutes: netzwerkweit, befristet oder dauerhaft, mit Grund und Verlauf im Spieler-Fenster unter „Strafen“; gebannte Spieler fliegen sofort raus, gemutete können weder chatten noch Privatnachrichten schreiben
+- Spieler → „Gebannt & gemutet“ zeigt alles, was gerade gilt; gebannte und gemutete Spieler sind in den Listen markiert
+- Neues Recht `players.punish`
+- Discord-Benachrichtigungen: Absturz, mehrere Abstürze, Node getrennt, Wartung, Bans und Mutes, wartende Rang-Änderungen, neue Version – einzeln abschaltbar, mit Testnachricht
+- API: `/api/punishments`
+
 ## [1.4.0] – 2026-12-17
 
 ### Neu
@@ -193,6 +202,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.5.0]: https://github.com/JadnK/NexoNet/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/JadnK/NexoNet/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/JadnK/NexoNet/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/JadnK/NexoNet/compare/v1.1.1...v1.2.0
