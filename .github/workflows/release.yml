@@ -38,7 +38,7 @@ jobs:
           cache: npm
           cache-dependency-path: nexonet-web/package-lock.json
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Build
         run: ./gradlew build -Pnexonet.downloadNode=false -Pversion=${{ steps.tag.outputs.version }}
