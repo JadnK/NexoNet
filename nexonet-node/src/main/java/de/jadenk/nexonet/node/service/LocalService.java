@@ -1,5 +1,6 @@
 package de.jadenk.nexonet.node.service;
 
+import de.jadenk.nexonet.node.util.SafeFs;
 import de.jadenk.nexonet.node.util.Threads;
 import de.jadenk.nexonet.node.jobs.JobManager;
 import de.jadenk.nexonet.node.software.JavaRuntimes;
@@ -152,6 +153,7 @@ public final class LocalService {
                 system(keepExisting ? "Ergänze aus Template " + template + " (vorhandene Dateien bleiben)" : "Kopiere Template " + template);
                 host.resources().copyTemplate(template, dir, keepExisting);
             }
+            restorePersistent();
 
             JobManager.Reporter reporter = new JobManager.Reporter() {
                 @Override
@@ -454,6 +456,7 @@ public final class LocalService {
         if (!spec.staticService) {
             try {
                 waitForExit();
+                savePersistent();
                 host.deleteServiceDir(dir);
             } catch (IOException e) {
                 LOG.debug("Konnte {} nicht löschen: {}", dir, e.getMessage());
@@ -461,6 +464,64 @@ public final class LocalService {
         }
         setState(finalState, exitCode, message);
         host.removed(this);
+    }
+
+    /** Copies the task's kept files and folders over the fresh service directory (they win over templates). */
+    private void restorePersistent() throws IOException {
+        if (spec.staticService || spec.persistentPaths == null || spec.persistentPaths.isEmpty()) {
+            return;
+        }
+        SafeFs store = new SafeFs(host.persistentDir(spec.task));
+        SafeFs target = new SafeFs(dir);
+        for (String path : spec.persistentPaths) {
+            Path from = store.resolve(path);
+            if (!Files.exists(from)) {
+                continue;
+            }
+            Path to = target.resolve(path);
+            SafeFs.deleteRecursively(to);
+            if (Files.isDirectory(from)) {
+                SafeFs.copyRecursively(from, to);
+            } else {
+                Files.createDirectories(to.getParent());
+                Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
+            }
+            system("Dauerhaft: " + path + " wiederhergestellt");
+        }
+    }
+
+    /** Saves the task's kept files and folders before the directory of a dynamic service is deleted. */
+    private void savePersistent() {
+        if (spec.persistentPaths == null || spec.persistentPaths.isEmpty() || !Files.isDirectory(dir)) {
+            return;
+        }
+        host.reclaim(dir);
+        for (String path : spec.persistentPaths) {
+            try {
+                SafeFs source = new SafeFs(dir);
+                Path from = source.resolve(path);
+                if (!Files.exists(from)) {
+                    continue; // never wipe a saved copy because this run did not have the path
+                }
+                Path storeRoot = host.persistentDir(spec.task);
+                Files.createDirectories(storeRoot);
+                Path to = new SafeFs(storeRoot).resolve(path);
+                Path temp = to.resolveSibling(to.getFileName() + ".nexonet-tmp");
+                SafeFs.deleteRecursively(temp);
+                if (Files.isDirectory(from)) {
+                    SafeFs.copyRecursively(from, temp);
+                } else {
+                    Files.createDirectories(temp.getParent());
+                    Files.copy(from, temp, StandardCopyOption.REPLACE_EXISTING);
+                }
+                // Swap in only after the copy is complete – a failed copy keeps the old state.
+                SafeFs.deleteRecursively(to);
+                Files.move(temp, to);
+                system("Dauerhaft: " + path + " gesichert");
+            } catch (IOException | RuntimeException e) {
+                LOG.warn("{}: {} konnte nicht gesichert werden: {}", spec.name, path, e.getMessage());
+            }
+        }
     }
 
     private void waitForExit() {

@@ -87,6 +87,7 @@ final class TaskRoutes {
             access.require(Permission.TASKS_EDIT, existing.name);
             ServiceTask update = Api.body(ctx, ServiceTask.class);
             ServiceTask saved = s.tasks().update(existing.name, update);
+            s.services().updatePersistentPaths(saved);
             s.audit().log(access, "task.update", saved.name);
             ctx.json(view(saved));
         });

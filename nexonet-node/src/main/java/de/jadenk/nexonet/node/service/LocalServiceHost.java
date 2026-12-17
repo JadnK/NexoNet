@@ -111,6 +111,11 @@ public final class LocalServiceHost {
         return dataDir.resolve("services").resolve("static");
     }
 
+    /** Kept files and folders of a dynamic task ("Dauerhafte Dateien"). */
+    Path persistentDir(String task) {
+        return dataDir.resolve("services").resolve("persistent").resolve(task.toLowerCase(Locale.ROOT));
+    }
+
     Path crashDir() {
         return dataDir.resolve("services").resolve("crashes");
     }
@@ -212,6 +217,15 @@ public final class LocalServiceHost {
 
     public boolean command(String name, String line) {
         return find(name).map(s -> s.command(line)).orElse(false);
+    }
+
+    /** A running dynamic service takes over the task's new kept paths for its next stop. */
+    public void updatePersistentPaths(String name, List<String> paths) {
+        find(name).ifPresent(service -> {
+            if (!service.spec().staticService) {
+                service.spec().persistentPaths = List.copyOf(paths);
+            }
+        });
     }
 
     public Optional<LocalService> find(String name) {

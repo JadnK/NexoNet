@@ -34,6 +34,9 @@ public interface NodeHandle {
 
     void killService(String service) throws IOException;
 
+    /** New "Dauerhafte Dateien" of the task – a running dynamic service saves these when it stops. */
+    void updatePersistentPaths(String service, java.util.List<String> paths) throws IOException;
+
     void command(String service, String line) throws IOException;
 
     void sendBridge(String service, JsonNode message);

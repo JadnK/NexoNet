@@ -292,6 +292,11 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
             case "service.start" -> h.start(Json.convert(params.path("spec"), ServiceSpec.class));
             case "service.stop" -> h.stop(service);
             case "service.kill" -> h.kill(service);
+            case "service.persistent" -> {
+                java.util.List<String> paths = new java.util.ArrayList<>();
+                params.path("paths").forEach(p -> paths.add(p.asText()));
+                h.updatePersistentPaths(service, paths);
+            }
             case "service.command" -> {
                 if (!h.command(service, params.path("line").asText())) {
                     throw new IOException("Service nimmt gerade keine Befehle an");

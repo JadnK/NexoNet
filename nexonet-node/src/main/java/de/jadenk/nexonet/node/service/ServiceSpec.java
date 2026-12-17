@@ -26,6 +26,8 @@ public final class ServiceSpec {
     public boolean standalone;
     public boolean whitelist;
     public List<String> templates = new ArrayList<>();
+    /** Dynamic services: paths restored before start and saved after stop. */
+    public volatile List<String> persistentPaths = new ArrayList<>();
     public String jvmPreset;
     public List<String> jvmFlags = new ArrayList<>();
     public List<String> processArgs = new ArrayList<>();

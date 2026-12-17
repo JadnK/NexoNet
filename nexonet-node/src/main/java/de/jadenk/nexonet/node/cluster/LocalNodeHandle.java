@@ -65,6 +65,11 @@ public final class LocalNodeHandle implements NodeHandle {
     }
 
     @Override
+    public void updatePersistentPaths(String service, java.util.List<String> paths) {
+        host.updatePersistentPaths(service, paths);
+    }
+
+    @Override
     public void command(String service, String line) throws IOException {
         if (!host.command(service, line)) {
             throw new IOException("Service nimmt gerade keine Befehle an");

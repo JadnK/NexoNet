@@ -151,6 +151,13 @@ public final class RemoteNodeHandle implements NodeHandle {
     }
 
     @Override
+    public void updatePersistentPaths(String service, java.util.List<String> paths) throws IOException {
+        ObjectNode params = params(service);
+        params.set("paths", Json.tree(Json.write(paths)));
+        call("service.persistent", params, 15);
+    }
+
+    @Override
     public void command(String service, String line) throws IOException {
         ObjectNode params = params(service);
         params.put("line", line);
