@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.3.0] – 2026-12-17
+
+### Neu
+- Spieler: Klick auf einen Spieler öffnet ein Fenster mit Server, Proxy, UUID und Rängen – verschieben, mit eigenem Grund kicken, Ränge direkt bearbeiten
+- Konsole: Tab vervollständigt Befehle des Servers, Spielernamen und Servernamen (mehrfach Tab blättert, Shift+Tab zurück)
+- Ränge: Beim Eintippen einer Berechtigung schlägt das Panel alle Permissions vor, die LuckPerms auf den Servern kennt
+- Wartung: Wird ein Task in Wartung gesetzt, landen Spieler ohne `nexonet.maintenance.bypass` sofort in einer anderen Lobby; bei Wartung des Proxys (ganzes Netzwerk) werden sie gekickt
+- Services zeigen „Bridge veraltet – neu starten“, wenn ein Server noch mit der Bridge einer älteren Version läuft
+
+### Behoben
+- Proxy: Server-Einträge aus einer eigenen `velocity.toml` (z. B. `lobby`, `citybuild`) tauchten neben `Lobby-1` und `CityBuild-1` doppelt auf – NexoNet entfernt sie jetzt, auch aus der BungeeCord-`config.yml`
+- Proxy: Nach einem Neustart bekam der Proxy manchmal Port 25566 statt 25565, weil der alte Port noch kurz belegt war; NexoNet wartet jetzt auf den Port
+
 ## [1.2.0] – 2026-12-17
 
 ### Neu
@@ -168,6 +181,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.3.0]: https://github.com/JadnK/NexoNet/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/JadnK/NexoNet/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/JadnK/NexoNet/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/JadnK/NexoNet/compare/v1.0.6...v1.1.0
