@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.6.1] – 2026-12-18
+
+### Behoben
+- Umgebungsvariablen aus `startService(ServiceRequest…env(…))` und `POST /api/services` kamen nicht beim Server an – die Werte des Tasks haben sie überschrieben
+
 ## [1.6.0] – 2026-12-17
 
 ### Neu
@@ -216,6 +221,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.6.1]: https://github.com/JadnK/NexoNet/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/JadnK/NexoNet/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/JadnK/NexoNet/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/JadnK/NexoNet/compare/v1.3.0...v1.4.0
