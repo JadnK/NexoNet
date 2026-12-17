@@ -55,6 +55,7 @@ export default function TaskEditor() {
   const [args, setArgs] = useState("");
   const [env, setEnv] = useState("");
   const [kept, setKept] = useState("");
+  const [allTasks, setAllTasks] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const editable = creating ? can("tasks.manage") : can("tasks.edit", name);
@@ -65,6 +66,10 @@ export default function TaskEditor() {
     api.get<NodeView[]>("/api/nodes").then(setNodes).catch(() => undefined);
     api.get<JavaRuntime[]>("/api/java").then(setJava).catch(() => undefined);
     api.get<string[]>("/api/software/custom").then(setCustomJars).catch(() => undefined);
+    api
+      .get<Task[]>("/api/tasks")
+      .then((list) => setAllTasks(list.map((t) => t.name)))
+      .catch(() => undefined);
     if (name) {
       api
         .get<Task>(`/api/tasks/${enc(name)}`)
@@ -417,6 +422,24 @@ export default function TaskEditor() {
 
         <div className="form-block">
           <div className="explain">
+            <h2>Plugin-API</h2>
+            <p>
+              Plugins auf den Servern dieses Tasks erreichen NexoNet mit <code>NexoNetApi.get()</code> – ohne Panel-Adresse
+              oder Token. Lesen (Services, Tasks, Spieler) dürfen sie immer, ebenso Eigenschaften ihres eigenen Servers setzen.
+            </p>
+            <p>Alles andere gibst du hier frei, z. B. „Lobby darf BedWars-Server starten“. Plugins können diese Rechte nicht selbst ändern.</p>
+          </div>
+          <div className="fields">
+            <ApiGrants
+              value={task.apiPermissions ?? []}
+              onChange={(grants) => set("apiPermissions", grants)}
+              tasks={allTasks.filter((t) => t !== task.name).concat(task.name ? [task.name] : [])}
+            />
+          </div>
+        </div>
+
+        <div className="form-block">
+          <div className="explain">
             <h2>Java & Start</h2>
             <p>Für die meisten Server passen die Voreinstellungen.</p>
           </div>
@@ -523,6 +546,70 @@ function StaticData({ task, canDelete }: { task: string; canDelete: boolean }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const API_GRANTS: { key: string; label: string; scoped: boolean }[] = [
+  { key: "services.power", label: "Services starten und stoppen", scoped: true },
+  { key: "services.command", label: "Konsolenbefehle senden", scoped: true },
+  { key: "services.console", label: "Konsole lesen", scoped: true },
+  { key: "services.players", label: "Spieler verschieben und kicken", scoped: true },
+  { key: "tasks.edit", label: "Task-Einstellungen und Wartung ändern", scoped: true },
+  { key: "tasks.manage", label: "Tasks anlegen und löschen", scoped: false },
+  { key: "players.punish", label: "Spieler bannen und muten", scoped: false },
+];
+
+/** Which panel rights the plugins of a task get – "nein", for all tasks, or only for some. */
+function ApiGrants({ value, onChange, tasks }: { value: string[]; onChange: (grants: string[]) => void; tasks: string[] }) {
+  const scopesOf = (key: string) => value.filter((g) => g === key || g.startsWith(key + "@"));
+  const modeOf = (key: string) => {
+    const scopes = scopesOf(key);
+    if (scopes.includes(key)) return "all";
+    return scopes.length ? "some" : "none";
+  };
+  const setGrants = (key: string, grants: string[]) => onChange([...value.filter((g) => g !== key && !g.startsWith(key + "@")), ...grants]);
+
+  return (
+    <div className="api-grants">
+      {API_GRANTS.map(({ key, label, scoped }) => {
+        const mode = modeOf(key);
+        const chosen = scopesOf(key).filter((g) => g.includes("@")).map((g) => g.split("@")[1]);
+        return (
+          <div className="api-grant" key={key}>
+            <div className="api-grant-head">
+              <span>{label}</span>
+              <select
+                value={mode}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setGrants(key, next === "all" ? [key] : next === "some" ? (tasks[0] ? [`${key}@${tasks[0]}`] : []) : []);
+                }}
+              >
+                <option value="none">Nein</option>
+                <option value="all">{scoped ? "Für alle Tasks" : "Ja"}</option>
+                {scoped && <option value="some">Nur für bestimmte Tasks</option>}
+              </select>
+            </div>
+            {scoped && mode === "some" && (
+              <div className="chip-select">
+                {tasks.map((t) => (
+                  <label key={t} className={`chip${chosen.includes(t) ? " on" : ""}`}>
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(t)}
+                      onChange={(e) =>
+                        setGrants(key, (e.target.checked ? [...chosen, t] : chosen.filter((c) => c !== t)).map((c) => `${key}@${c}`))
+                      }
+                    />
+                    {t}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

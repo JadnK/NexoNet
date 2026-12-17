@@ -174,6 +174,15 @@ export default function ServiceDetail() {
           )
         }
       />
+      {service.properties && Object.keys(service.properties).length > 0 && (
+        <p className="tags" title="Von Plugins über die NexoNet-API gesetzt">
+          {Object.entries(service.properties).map(([key, value]) => (
+            <span className="tag mono" key={key}>
+              {key}={value}
+            </span>
+          ))}
+        </p>
+      )}
       {stopped ? (
         <p className="muted">
           {service.name} ist gestoppt{service.held ? " und startet erst, wenn du auf „Starten“ klickst" : ""}. Dateien und

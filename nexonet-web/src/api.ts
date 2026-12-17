@@ -182,7 +182,7 @@ export interface Service {
   host?: string; port: number; pid: number; memoryMb: number; staticService: boolean; standalone: boolean;
   version: string; build?: string; onlinePlayers: number; maxPlayers: number; players: PlayerInfo[];
   tps?: number | null; mspt?: number | null; heapUsed: number; heapMax: number; cpu: number; rss: number;
-  bridgeConnected: boolean; held?: boolean; bridgeOutdated?: boolean; bridgeVersion?: string | null; createdAt: number; startedAt: number; message?: string | null; exitCode?: number | null;
+  bridgeConnected: boolean; held?: boolean; properties?: Record<string, string>; bridgeOutdated?: boolean; bridgeVersion?: string | null; createdAt: number; startedAt: number; message?: string | null; exitCode?: number | null;
 }
 
 export interface Task {
@@ -194,6 +194,8 @@ export interface Task {
   environmentVariables: Record<string, string>; startOrder: number;
   /** Dynamic tasks: files/folders kept between starts. */
   persistentPaths?: string[];
+  /** What plugins on this task's servers may do through the plugin API (panel grants, e.g. services.power@BedWars). */
+  apiPermissions?: string[];
   autoScale: { enabled: boolean; playerThreshold: number; idleStopSeconds: number };
   servicesTotal?: number; servicesRunning?: number; onlinePlayers?: number; status?: string | null;
 }

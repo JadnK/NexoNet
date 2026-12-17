@@ -889,3 +889,25 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--s-13); }
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
+
+/* ------------------------------------------------------------------ plugin api grants */
+
+.api-grants {
+  display: grid;
+  gap: 10px;
+}
+
+.api-grant-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.api-grant-head select {
+  width: 230px;
+}
+
+.api-grant .chip-select {
+  margin-top: 6px;
+}

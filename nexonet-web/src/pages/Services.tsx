@@ -109,6 +109,14 @@ export default function Services() {
                 <td>
                   <StateLabel state={s.state} />
                   {s.message && s.state !== "RUNNING" && <div className="faint small">{s.message}</div>}
+                  {s.properties && Object.keys(s.properties).length > 0 && (
+                    <div className="faint small mono">
+                      {Object.entries(s.properties)
+                        .slice(0, 3)
+                        .map(([k, v]) => `${k}=${v}`)
+                        .join(" · ")}
+                    </div>
+                  )}
                   {s.bridgeOutdated && s.state === "RUNNING" && (
                     <div className="small" style={{ color: "var(--yellow)" }} title="Die NexoNet-Bridge auf diesem Server stammt von einer älteren Version. Neue Funktionen wie Proxy-Befehle greifen erst nach einem Neustart.">
                       Bridge veraltet – neu starten
