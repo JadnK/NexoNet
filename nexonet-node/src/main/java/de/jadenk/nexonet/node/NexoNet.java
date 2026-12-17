@@ -27,6 +27,7 @@ import de.jadenk.nexonet.node.template.TemplateService;
 import de.jadenk.nexonet.node.util.Ids;
 import de.jadenk.nexonet.node.util.SafeFs;
 import de.jadenk.nexonet.node.update.Updater;
+import de.jadenk.nexonet.node.ranks.RankService;
 import de.jadenk.nexonet.node.web.WebServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -198,10 +199,14 @@ public final class NexoNet {
 
         AutoScaler autoScaler = new AutoScaler(tasks, services);
         Updater updater = new Updater(programArgs, NexoNet::exitAsync);
+        // In-game ranks: NexoNet keeps them and pushes them to LuckPerms on every server and proxy.
+        RankService ranks = new RankService(db, audit, settings);
+        ranks.setBroadcaster(services::broadcastToBridges);
+        services.setRanks(ranks);
         HeadServices.SetupState setup = new HeadServices.SetupState(null);
         HeadServices head = new HeadServices(dataDir, config, configFile, db, events, settings, users, sessions, audit,
-                tasks, templates, software, java, jobs, nodes, services, marketplace, cluster, autoScaler, updater, setup,
-                System.currentTimeMillis());
+                tasks, templates, software, java, jobs, nodes, services, marketplace, cluster, autoScaler, updater, ranks,
+                setup, System.currentTimeMillis());
 
         WebServer web = new WebServer(head);
         web.start();

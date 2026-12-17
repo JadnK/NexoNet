@@ -110,6 +110,31 @@ public final class Database implements AutoCloseable {
                 last_used_at INTEGER
             );
             """,
+            // 4: in-game ranks (LuckPerms groups), player ranks and changes made in game
+            """
+            CREATE TABLE rank_groups (
+                name TEXT PRIMARY KEY,
+                nodes TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE rank_users (
+                uuid TEXT PRIMARY KEY,
+                name TEXT,
+                nodes TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE rank_pending (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                target TEXT NOT NULL,
+                label TEXT,
+                nodes TEXT,
+                deleted INTEGER NOT NULL DEFAULT 0,
+                service TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                UNIQUE (kind, target)
+            );
+            """,
     };
 
     private final Connection connection;

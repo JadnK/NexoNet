@@ -107,6 +107,7 @@ public final class WebServer {
         new NodeRoutes(s).register(app);
         new UserRoutes(s).register(app);
         new SystemRoutes(s).register(app);
+        new RankRoutes(s).register(app);
         new LiveSocket(s, this).register(app);
 
         app.start(s.config().web.host, s.config().web.port);

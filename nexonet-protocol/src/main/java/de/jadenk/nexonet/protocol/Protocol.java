@@ -34,6 +34,16 @@ public final class Protocol {
     public static final String PLAYERS = "players";
     public static final String METRICS = "metrics";
     public static final String PONG = "pong";
+    /** A rank or player rank was changed in game (/lp) – only ever becomes a pending change. */
+    public static final String PERM_CHANGE = "perm_change";
+    /** Whether LuckPerms runs on this service, and which version. */
+    public static final String PERM_STATUS = "perm_status";
+
+    /* Ranks: node -> bridge, full state of all ranks and player ranks. */
+    public static final String PERM_SYNC = "perm_sync";
+    /** LuckPerms contexts the bridge provides, so permissions can be limited to a task or service. */
+    public static final String CONTEXT_TASK = "nexonet-task";
+    public static final String CONTEXT_SERVICE = "nexonet-service";
 
     /* Message types: node -> bridge */
     public static final String WELCOME = "welcome";

@@ -31,6 +31,9 @@ public enum Permission {
     SOFTWARE_MANAGE("software.manage", Scope.GLOBAL, "Software", "Server-Software und Java herunterladen oder löschen"),
     MARKETPLACE_USE("marketplace.use", Scope.GLOBAL, "Software", "Plugin-Marktplatz durchsuchen"),
 
+    RANKS_VIEW("ranks.view", Scope.GLOBAL, "Spiel", "Ränge, ihre Rechte und Spieler-Ränge im Spiel sehen"),
+    RANKS_MANAGE("ranks.manage", Scope.GLOBAL, "Spiel", "Ränge und Rechte im Spiel ändern und Spielern Ränge geben"),
+
     NODES_VIEW("nodes.view", Scope.GLOBAL, "System", "Nodes und Auslastung sehen"),
     NODES_MANAGE("nodes.manage", Scope.GLOBAL, "System", "Nodes hinzufügen und entfernen"),
     USERS_MANAGE("users.manage", Scope.GLOBAL, "System", "Benutzer verwalten"),

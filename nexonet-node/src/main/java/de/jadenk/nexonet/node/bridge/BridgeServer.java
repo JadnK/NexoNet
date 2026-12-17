@@ -33,7 +33,8 @@ import java.util.concurrent.TimeUnit;
 public final class BridgeServer {
 
     private static final Logger LOG = LoggerFactory.getLogger(BridgeServer.class);
-    private static final Set<String> ALLOWED = Set.of(Protocol.READY, Protocol.PLAYERS, Protocol.METRICS, Protocol.PONG);
+    private static final Set<String> ALLOWED = Set.of(Protocol.READY, Protocol.PLAYERS, Protocol.METRICS, Protocol.PONG,
+            Protocol.PERM_CHANGE, Protocol.PERM_STATUS);
     private static final int MAX_MESSAGES_PER_10S = 120;
 
     private static final class Connection {

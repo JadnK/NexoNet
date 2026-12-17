@@ -46,6 +46,21 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     private final TaskService tasks;
     private final NodeManager nodes;
     private final SettingsService settings;
+    /** In-game ranks; set after construction because the rank service broadcasts through this manager. */
+    private volatile de.jadenk.nexonet.node.ranks.RankService ranks;
+
+    public void setRanks(de.jadenk.nexonet.node.ranks.RankService ranks) {
+        this.ranks = ranks;
+    }
+
+    /** Sends a message to the bridge of every running server and proxy. */
+    public void broadcastToBridges(JsonNode message) {
+        for (ServiceInfo info : services.values()) {
+            if (info.bridgeConnected) {
+                nodes.handle(info.node).ifPresent(handle -> handle.sendBridge(info.name, message));
+            }
+        }
+    }
     private final EventBus events;
     private final AuditLog audit;
     private final int consoleLines;
@@ -448,6 +463,10 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             if (info.proxy()) {
                 handle.sendBridge(info.name, servicesMessage());
             }
+            de.jadenk.nexonet.node.ranks.RankService r = ranks;
+            if (r != null) {
+                handle.sendBridge(info.name, r.snapshot());
+            }
         });
         markDirty();
     }
@@ -458,6 +477,10 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         if (info != null) {
             info.bridgeConnected = false;
             markDirty();
+        }
+        de.jadenk.nexonet.node.ranks.RankService r = ranks;
+        if (r != null) {
+            r.bridgeDisconnected(service);
         }
     }
 
@@ -488,6 +511,12 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 }
                 if (before != info.onlinePlayers && !info.proxy()) {
                     proxyUpdates.add(key(info.name));
+                }
+            }
+            case Protocol.PERM_CHANGE, Protocol.PERM_STATUS -> {
+                de.jadenk.nexonet.node.ranks.RankService r = ranks;
+                if (r != null) {
+                    r.onBridgeMessage(info, message);
                 }
             }
             case Protocol.METRICS -> {

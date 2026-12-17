@@ -42,6 +42,7 @@ public record HeadServices(
         ClusterServer cluster,
         AutoScaler autoScaler,
         de.jadenk.nexonet.node.update.Updater updater,
+        de.jadenk.nexonet.node.ranks.RankService ranks,
         SetupState setup,
         long startedAt) {
 

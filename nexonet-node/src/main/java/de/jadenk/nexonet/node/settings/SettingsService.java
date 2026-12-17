@@ -32,6 +32,7 @@ public final class SettingsService {
         EDITABLE.put("security.sessionHours", "12");
         EDITABLE.put("security.require2fa", "false");
         EDITABLE.put("updates.check", "true");
+        EDITABLE.put("ranks.acceptGameChanges", "false");
     }
 
     private final Database db;
