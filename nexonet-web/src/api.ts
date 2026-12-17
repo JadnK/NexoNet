@@ -39,6 +39,40 @@ async function request<T>(method: string, path: string, body?: unknown, raw = fa
   return data as T;
 }
 
+/** Upload with progress events – fetch cannot report upload progress, XMLHttpRequest can. */
+function uploadRequest<T>(path: string, form: FormData, onProgress?: (loaded: number, total: number) => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", path);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("X-Requested-With", "nexonet");
+    if (onProgress) {
+      xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : 0);
+    }
+    xhr.onerror = () => reject(new ApiError("Verbindung zum Panel unterbrochen", 0));
+    xhr.onabort = () => reject(new ApiError("Upload abgebrochen", 0));
+    xhr.onload = () => {
+      let data: unknown = undefined;
+      if (xhr.responseText) {
+        try {
+          data = JSON.parse(xhr.responseText);
+        } catch {
+          data = xhr.responseText;
+        }
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(data as T);
+        return;
+      }
+      const obj = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+      const message = (obj.error as string) || (typeof data === "string" && data) || `Fehler ${xhr.status}`;
+      if (xhr.status === 401) window.dispatchEvent(new CustomEvent("nexonet:unauthorized"));
+      reject(new ApiError(message, xhr.status, obj));
+    };
+    xhr.send(form);
+  });
+}
+
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
@@ -46,13 +80,19 @@ export const api = {
   putText: <T>(path: string, text: string) => request<T>("PUT", path, text, true),
   del: <T>(path: string) => request<T>("DELETE", path),
   /** `paths`: relative path per file (folder uploads), in the same order as `files`. */
-  upload: <T>(path: string, files: File[] | FileList, field = "files", paths?: string[]) => {
+  upload: <T>(
+    path: string,
+    files: File[] | FileList,
+    field = "files",
+    paths?: string[],
+    onProgress?: (loaded: number, total: number) => void,
+  ) => {
     const form = new FormData();
     Array.from(files).forEach((file, i) => {
       form.append(field, file);
       if (paths) form.append("paths", paths[i]);
     });
-    return request<T>("POST", path, form);
+    return uploadRequest<T>(path, form, onProgress);
   },
 };
 
@@ -128,7 +168,7 @@ export interface Service {
   host?: string; port: number; pid: number; memoryMb: number; staticService: boolean; standalone: boolean;
   version: string; build?: string; onlinePlayers: number; maxPlayers: number; players: PlayerInfo[];
   tps?: number | null; mspt?: number | null; heapUsed: number; heapMax: number; cpu: number; rss: number;
-  bridgeConnected: boolean; bridgeOutdated?: boolean; bridgeVersion?: string | null; createdAt: number; startedAt: number; message?: string | null; exitCode?: number | null;
+  bridgeConnected: boolean; held?: boolean; bridgeOutdated?: boolean; bridgeVersion?: string | null; createdAt: number; startedAt: number; message?: string | null; exitCode?: number | null;
 }
 
 export interface Task {
@@ -138,6 +178,8 @@ export interface Task {
   fallback: boolean; fallbackPriority: number; templates: string[]; jvmPreset: string;
   jvmFlags: string[]; processArgs: string[]; javaRuntime: string; nodes: string[];
   environmentVariables: Record<string, string>; startOrder: number;
+  /** Dynamic tasks: files/folders kept between starts. */
+  persistentPaths?: string[];
   autoScale: { enabled: boolean; playerThreshold: number; idleStopSeconds: number };
   servicesTotal?: number; servicesRunning?: number; onlinePlayers?: number; status?: string | null;
 }

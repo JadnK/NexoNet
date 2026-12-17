@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import UploadProgress, { type Progress } from "./UploadProgress";
 import { api, enc, type FileEntry } from "../api";
 import { bytes, dateTime } from "../format";
 import { Empty, Modal, Field, useFeedback } from "../ui";
@@ -82,6 +83,7 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
   const importRef = useRef<HTMLInputElement>(null);
   const { toast, fail, confirm } = useFeedback();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
 
   const deletable = (entry: FileEntry) => canWrite && (!isJar(entry.name) || canPlugins);
@@ -191,15 +193,30 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
       fail(new Error("Für .jar-Dateien fehlt die Plugin-Berechtigung"));
       return;
     }
+    const total = items.reduce((sum, item) => sum + item.file.size, 0);
+    const folder = items.find((item) => item.path.includes("/"))?.path.split("/")[0];
+    const label = folder ? `${folder} wird hochgeladen` : items.length === 1 ? `${items[0].file.name} wird hochgeladen` : `${items.length} Dateien werden hochgeladen`;
+    let done = 0;
+    let doneFiles = 0;
+    setProgress({ label, loaded: 0, total, files: [0, items.length] });
     try {
       // Large folders go up in several requests (the server accepts up to 80 MB per request).
       for (const batch of batches(items)) {
+        const batchBytes = batch.reduce((sum, item) => sum + item.file.size, 0);
         await api.upload(
           `${base}/files/upload?path=${enc(path)}`,
           batch.map((item) => item.file),
           "files",
           batch.map((item) => item.path),
+          (loaded, sent) => {
+            // The request also carries form overhead – scale it to the file bytes of this batch.
+            const part = sent > 0 ? (loaded / sent) * batchBytes : 0;
+            setProgress({ label, loaded: done + part, total, files: [doneFiles, items.length], finishing: sent > 0 && loaded >= sent });
+          },
         );
+        done += batchBytes;
+        doneFiles += batch.length;
+        setProgress({ label, loaded: done, total, files: [doneFiles, items.length] });
       }
       const folders = new Set(items.filter((item) => item.path.includes("/")).map((item) => item.path.split("/")[0]));
       toast(
@@ -210,6 +227,8 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
       load();
     } catch (e) {
       fail(e);
+    } finally {
+      setProgress(null);
     }
   };
 
@@ -266,9 +285,14 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
       .map((item) => item.webkitGetAsEntry?.())
       .filter((entry): entry is FileSystemEntry => !!entry);
     if (entries.length) {
+      // Reading a big folder from disk takes a moment – show that something happens.
+      setProgress({ label: "Dateien werden gelesen", loaded: 0, total: 0 });
       Promise.all(entries.map((entry) => walk(entry, "")))
         .then((nested) => upload(nested.flat()))
-        .catch(fail);
+        .catch((err) => {
+          setProgress(null);
+          fail(err);
+        });
     } else if (e.dataTransfer.files.length) {
       upload(fromFileList(e.dataTransfer.files));
     }
@@ -356,18 +380,29 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
                 onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
+                  const label = `${file.name} wird hochgeladen`;
+                  setProgress({ label, loaded: 0, total: file.size });
                   try {
-                    await api.upload(`${base}/archive?path=${enc(path)}`, [file], "file");
+                    await api.upload(`${base}/archive?path=${enc(path)}`, [file], "file", undefined, (loaded, sent) =>
+                      setProgress(
+                        sent > 0 && loaded >= sent
+                          ? { label: `${file.name} wird entpackt`, loaded: file.size, total: file.size, finishing: true }
+                          : { label, loaded: sent > 0 ? (loaded / sent) * file.size : 0, total: file.size },
+                      ),
+                    );
                     toast("Archiv entpackt");
                     load();
                   } catch (err) {
                     fail(err);
+                  } finally {
+                    setProgress(null);
                   }
                 }}
               />
             </>
           )}
         </div>
+        <UploadProgress progress={progress} />
         {error && <p className="muted">{error}</p>}
         {selected.size > 0 && (
           <div className="selection-bar">

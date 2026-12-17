@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import UploadProgress, { type Progress } from "./UploadProgress";
 import { api, enc, type PluginInfo } from "../api";
 import { bytes } from "../format";
 import { Empty, Loading, useFeedback, useLoad } from "../ui";
@@ -21,6 +22,7 @@ export default function PluginList({
   const { toast, fail, confirm } = useFeedback();
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
   const selectable = (data ?? []).filter((p) => canManage && !p.managed);
 
@@ -95,7 +97,23 @@ export default function PluginList({
               accept=".jar"
               multiple
               hidden
-              onChange={(e) => e.target.files && run(() => api.upload(`${base}/plugins/upload`, e.target.files!), "Plugin hochgeladen")}
+              onChange={(e) => {
+                const files = e.target.files ? Array.from(e.target.files) : [];
+                if (!files.length) return;
+                const total = files.reduce((sum, f) => sum + f.size, 0);
+                const label = files.length === 1 ? `${files[0].name} wird hochgeladen` : `${files.length} Plugins werden hochgeladen`;
+                setProgress({ label, loaded: 0, total });
+                run(
+                  () =>
+                    api
+                      .upload(`${base}/plugins/upload`, files, "files", undefined, (loaded, sent) =>
+                        setProgress({ label, loaded: sent > 0 ? (loaded / sent) * total : 0, total, finishing: sent > 0 && loaded >= sent }),
+                      )
+                      .finally(() => setProgress(null)),
+                  files.length === 1 ? "Plugin hochgeladen" : `${files.length} Plugins hochgeladen`,
+                );
+                e.target.value = "";
+              }}
             />
           </>
         )}
@@ -107,6 +125,7 @@ export default function PluginList({
           <Empty title="Noch keine Plugins">Lade eine Jar hoch oder installiere eins aus dem Marktplatz.</Empty>
         </div>
       )}
+      <UploadProgress progress={progress} />
       {selected.size > 0 && (
         <div className="selection-bar">
           <span>{selected.size} ausgewählt</span>

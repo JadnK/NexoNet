@@ -4,6 +4,7 @@ import { useCan } from "../auth";
 import { useLiveEvents } from "../live";
 import { bytes, dateTime } from "../format";
 import { Empty, Field, Lamp, PageHeader, Tabs, useFeedback, useLoad } from "../ui";
+import UploadProgress, { type Progress } from "../components/UploadProgress";
 
 type Tab = "download" | "cache" | "custom" | "java";
 
@@ -180,6 +181,7 @@ function Custom() {
   const { can } = useCan();
   const { toast, fail } = useFeedback();
   const ref = useRef<HTMLInputElement>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
 
   return (
     <>
@@ -199,17 +201,25 @@ function Custom() {
             onChange={async (e) => {
               const file = e.target.files?.[0];
               if (!file) return;
+              const label = `${file.name} wird hochgeladen`;
+              setProgress({ label, loaded: 0, total: file.size });
               try {
-                await api.upload("/api/software/custom", [file], "file");
+                await api.upload("/api/software/custom", [file], "file", undefined, (loaded, sent) =>
+                  setProgress({ label, loaded: sent > 0 ? (loaded / sent) * file.size : 0, total: file.size, finishing: sent > 0 && loaded >= sent }),
+                );
                 toast(`${file.name} hochgeladen`);
                 reload();
               } catch (err) {
                 fail(err);
+              } finally {
+                setProgress(null);
+                e.target.value = "";
               }
             }}
           />
         </div>
       )}
+      <UploadProgress progress={progress} />
       <div className="table-wrap">
         <table className="table">
           <tbody>
