@@ -732,3 +732,128 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--s-13); }
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* ------------------------------------------------------------------ upload progress */
+
+.upload-progress {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raise);
+}
+
+.upload-progress-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--s-13);
+  margin-bottom: 8px;
+}
+
+.upload-progress-text .mono {
+  color: var(--muted);
+}
+
+.upload-progress-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.upload-progress-bar span {
+  display: block;
+  height: 100%;
+  background: var(--yellow);
+  transition: width 0.2s linear;
+}
+
+.upload-progress-bar.busy span {
+  width: 30%;
+  animation: upload-busy 1.2s ease-in-out infinite;
+}
+
+@keyframes upload-busy {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(340%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upload-progress-bar span { transition: none; }
+  .upload-progress-bar.busy span { animation: none; width: 100%; opacity: 0.5; }
+}
+
+/* ------------------------------------------------------------------ player window */
+
+.player-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.player-status {
+  font-size: var(--s-13);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.player-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line);
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.player-dot.on {
+  background: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent);
+}
+
+.player-title .player-dot {
+  margin-right: 0;
+}
+
+.player-overview .facts {
+  grid-template-columns: 120px 1fr;
+}
+
+.player-actions {
+  display: grid;
+  gap: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.tag.tag-own {
+  border-color: var(--yellow);
+  color: var(--yellow);
+}
+
+.plain-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.member-group {
+  display: contents;
+}
+
+.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--link);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.linklike:hover {
+  text-decoration: underline;
+}

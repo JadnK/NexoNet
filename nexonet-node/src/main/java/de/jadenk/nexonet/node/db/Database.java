@@ -144,6 +144,16 @@ public final class Database implements AutoCloseable {
                 PRIMARY KEY (kind, target)
             );
             """,
+            // 6: players that were online once, to manage them while offline
+            """
+            CREATE TABLE players_seen (
+                uuid TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                last_seen INTEGER NOT NULL,
+                last_server TEXT
+            );
+            CREATE INDEX players_seen_name ON players_seen (name);
+            """,
     };
 
     private final Connection connection;

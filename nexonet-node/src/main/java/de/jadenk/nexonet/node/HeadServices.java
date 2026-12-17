@@ -43,6 +43,7 @@ public record HeadServices(
         AutoScaler autoScaler,
         de.jadenk.nexonet.node.update.Updater updater,
         de.jadenk.nexonet.node.ranks.RankService ranks,
+        de.jadenk.nexonet.node.ranks.PlayerHistory playerHistory,
         SetupState setup,
         long startedAt) {
 

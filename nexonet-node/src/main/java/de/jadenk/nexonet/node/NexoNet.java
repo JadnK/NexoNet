@@ -203,10 +203,12 @@ public final class NexoNet {
         RankService ranks = new RankService(db, audit, settings);
         ranks.setBroadcaster(services::broadcastToBridges);
         services.setRanks(ranks);
+        de.jadenk.nexonet.node.ranks.PlayerHistory playerHistory = new de.jadenk.nexonet.node.ranks.PlayerHistory(db);
+        services.setPlayerHistory(playerHistory);
         HeadServices.SetupState setup = new HeadServices.SetupState(null);
         HeadServices head = new HeadServices(dataDir, config, configFile, db, events, settings, users, sessions, audit,
                 tasks, templates, software, java, jobs, nodes, services, marketplace, cluster, autoScaler, updater, ranks,
-                setup, System.currentTimeMillis());
+                playerHistory, setup, System.currentTimeMillis());
 
         WebServer web = new WebServer(head);
         web.start();

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
+import PlayerDialog, { OwnPermissionsTag, type PlayerRef } from "../components/PlayerDialog";
 import { api, enc, type RankGroup, type RankMember, type RankNode, type RankPending, type RanksOverview } from "../api";
 import { useCan } from "../auth";
 import { dateTime, relTime } from "../format";
@@ -591,12 +592,12 @@ function PlayerTab({ data, canManage, reload }: { data: RanksOverview; canManage
   const { toast, fail, confirm } = useFeedback();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
-  const [editing, setEditing] = useState<RankMember | null>(null);
+  const [editing, setEditing] = useState<PlayerRef | null>(null);
 
   const lookup = async () => {
     try {
       const player = await api.get<{ uuid: string; name: string }>(`/api/ranks/lookup?name=${enc(search.trim())}`);
-      setEditing(data.users.find((u) => u.uuid === player.uuid) ?? { uuid: player.uuid, name: player.name, nodes: [], updatedAt: 0 });
+      setEditing({ uuid: player.uuid, name: player.name });
       setSearch("");
     } catch (e) {
       fail(e);
@@ -660,7 +661,7 @@ function PlayerTab({ data, canManage, reload }: { data: RanksOverview; canManage
               {visible.map((member) => (
                 <tr key={member.uuid}>
                   <td>
-                    <span className="name">{member.name ?? "Unbekannt"}</span>
+                    <span className="name">{member.name ?? "Unbekannt"}</span> <OwnPermissionsTag member={member} />
                     <div className="faint small mono">{member.uuid}</div>
                   </td>
                   <td>
@@ -678,7 +679,7 @@ function PlayerTab({ data, canManage, reload }: { data: RanksOverview; canManage
                   <td className="actions">
                     {canManage && (
                       <>
-                        <button className="btn ghost small" onClick={() => setEditing(member)}>
+                        <button className="btn ghost small" onClick={() => setEditing({ uuid: member.uuid, name: member.name ?? member.uuid })}>
                           Bearbeiten
                         </button>
                         <button className="btn ghost small" onClick={() => reset(member)}>
@@ -694,15 +695,7 @@ function PlayerTab({ data, canManage, reload }: { data: RanksOverview; canManage
         </div>
       )}
       {editing && (
-        <MemberDialog
-          member={editing}
-          groups={data.groups}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            reload();
-          }}
-        />
+        <PlayerDialog player={editing} initialTab="ranks" onClose={() => setEditing(null)} onChanged={reload} />
       )}
     </>
   );
