@@ -62,6 +62,8 @@ das **Template**.
 | `users.manage` | Benutzer verwalten |
 | `roles.manage` | Rollen und Berechtigungen verwalten |
 | `audit.view` | Protokoll aller Aktionen sehen |
+| `ranks.view` | Ränge im Spiel und Änderungen aus dem Spiel sehen |
+| `ranks.manage` | Ränge und Spieler-Ränge ändern (praktisch Operator-Rechte im Spiel, siehe [Ränge](ranks.md)) |
 | `settings.manage` | Netzwerk- und Sicherheitseinstellungen ändern |
 
 Installieren aus dem Marktplatz braucht zusätzlich `templates.plugins` oder `services.plugins`

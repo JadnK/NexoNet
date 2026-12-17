@@ -52,6 +52,21 @@ Statuscode und `{"error": "…"}`.
 | POST | `/api/players/{uuid}/kick` | Kicken: `{"reason": "…"}` |
 | POST | `/api/network/broadcast` | Nachricht an alle: `{"message": "<yellow>Neustart in 5 Minuten"}` |
 
+**Ränge (LuckPerms)**
+
+| Methode | Pfad | Beschreibung |
+| --- | --- | --- |
+| GET | `/api/ranks` | Ränge, Spieler mit Rang, offene Änderungen aus dem Spiel, LuckPerms je Server |
+| PUT | `/api/ranks/groups/{name}` | Rang anlegen oder ersetzen: `{"nodes": [{"key": "essentials.fly", "value": true, "contexts": {}}]}` |
+| DELETE | `/api/ranks/groups/{name}` | Rang löschen |
+| PUT | `/api/ranks/users/{uuid}` | Ränge eines Spielers setzen: `{"name": "Notch", "nodes": [{"key": "group.vip", "value": true, "contexts": {}, "expiry": 1798000000}]}` |
+| DELETE | `/api/ranks/users/{uuid}` | Spieler auf `default` zurücksetzen |
+| GET | `/api/ranks/lookup?name=Notch` | UUID zu einem Spielernamen |
+| POST | `/api/ranks/pending/{id}/accept` | Änderung aus dem Spiel übernehmen (`reject` verwirft sie) |
+
+Einträge sind LuckPerms-Nodes. `contexts` darf `nexonet-task`, `nexonet-service`, `server` und `world`
+enthalten, `expiry` ist ein Unix-Zeitstempel in Sekunden. Siehe [Ränge](ranks.md).
+
 **Software und Marktplatz**
 
 | Methode | Pfad | Beschreibung |

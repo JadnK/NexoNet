@@ -35,9 +35,10 @@ Rechte vergeben.
 - Automatischer Neustart nach Abstürzen, Crash-Logs werden aufgehoben
 
 **Im Browser**
-- Live-Konsole mit Befehlseingabe, Dateimanager mit Editor, Upload per Drag & Drop
+- Live-Konsole mit Befehlseingabe, Dateimanager mit Editor, Upload per Drag & Drop, mehrere Dateien auf einmal löschen
 - Plugin-Marktplatz: Modrinth, Hangar und SpigotMC durchsuchen und mit einem Klick in ein Template oder einen laufenden Server installieren
 - Spielerliste über das ganze Netzwerk, Spieler kicken oder auf einen anderen Server schicken
+- Ränge und Rechte im Spiel: im Panel anlegen, Spielern geben (auch befristet), per LuckPerms auf allen Servern und Proxies – siehe [Ränge](docs/ranks.md)
 - MOTD, Wartungsmodus, Spielerlimit, `/hub` – direkt im Panel, ohne Proxy-Neustart
 - Das Gleisbild zeigt, welcher Proxy auf welche Server verteilt und was gerade läuft
 
@@ -100,6 +101,7 @@ Alle Wege (systemd, Windows, Docker, hinter Nginx) stehen in der [Installationsa
 - [Härtung](docs/hardening.md) – Server als eigener Benutzer, Firewall, HTTPS
 - [Cluster](docs/cluster.md) – weitere Nodes anbinden
 - [Rechte](docs/permissions.md) – alle Berechtigungen und Beispiele
+- [Ränge](docs/ranks.md) – Ränge im Spiel mit LuckPerms
 - [API](docs/api.md) – HTTP-API mit API-Tokens
 - [Entwicklung](CONTRIBUTING.md) – selbst bauen und mitarbeiten
 
