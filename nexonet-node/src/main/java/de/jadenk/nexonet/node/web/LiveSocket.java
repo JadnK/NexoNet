@@ -94,21 +94,44 @@ final class LiveSocket {
         return null;
     }
 
+    /**
+     * Blocks cross-site WebSocket connections. Default ports are ignored, and behind a
+     * trusted reverse proxy the forwarded host counts as well.
+     */
+    private boolean sameOrigin(String origin, String host, String forwardedHost) {
+        String originHost;
+        try {
+            URI uri = URI.create(origin);
+            if (uri.getHost() == null) {
+                return false;
+            }
+            int port = uri.getPort();
+            boolean defaultPort = port == -1 || (port == 80 && "http".equals(uri.getScheme()))
+                    || (port == 443 && "https".equals(uri.getScheme()));
+            originHost = defaultPort ? uri.getHost() : uri.getHost() + ":" + port;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        if (stripDefaultPort(host).equalsIgnoreCase(originHost)) {
+            return true;
+        }
+        return forwardedHost != null && s.config().web.trustForwardedHeaders
+                && stripDefaultPort(forwardedHost.split(",")[0].trim()).equalsIgnoreCase(originHost);
+    }
+
+    private static String stripDefaultPort(String host) {
+        return host.endsWith(":80") || host.endsWith(":443") ? host.substring(0, host.lastIndexOf(':')) : host;
+    }
+
     private void connect(WsContext ctx) {
         // Reject cross-site WebSocket connections.
         String origin = ctx.header("Origin");
         String host = ctx.header("Host");
-        if (origin != null && host != null) {
-            try {
-                String originHost = URI.create(origin).getAuthority();
-                if (originHost == null || !originHost.equalsIgnoreCase(host)) {
-                    ctx.closeSession(4003, "origin");
-                    return;
-                }
-            } catch (IllegalArgumentException e) {
-                ctx.closeSession(4003, "origin");
-                return;
-            }
+        if (origin != null && host != null && !sameOrigin(origin, host, ctx.header("X-Forwarded-Host"))) {
+            LOG.warn("Live-Verbindung abgelehnt: Origin {} passt nicht zu Host {}. Hinter einem Reverse-Proxy "
+                    + "den Host-Header weitergeben oder web.trustForwardedHeaders aktivieren.", origin, host);
+            ctx.closeSession(4003, "origin");
+            return;
         }
         String token = cookie(ctx, SessionService.COOKIE);
         String ip = String.valueOf(ctx.session.getRemoteAddress());

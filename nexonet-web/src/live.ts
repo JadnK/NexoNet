@@ -1,6 +1,22 @@
 import { useEffect, useRef, useState } from "react";
+import { api, enc } from "./api";
 
 type Listener = (data: unknown, backlog: boolean) => void;
+
+/**
+ * HTTP equivalents of live topics. While the WebSocket is down (blocked by a proxy,
+ * firewall or antivirus), the panel polls these so lists and consoles keep working.
+ */
+function fallbackUrl(topic: string): { url: string; backlog: boolean } | null {
+  if (topic === "services") return { url: "/api/services", backlog: false };
+  if (topic === "nodes") return { url: "/api/nodes", backlog: false };
+  if (topic.startsWith("console:")) {
+    return { url: `/api/services/${enc(topic.slice("console:".length))}/console?lines=1000`, backlog: true };
+  }
+  return null;
+}
+
+const POLL_MS = 3000;
 
 /**
  * One WebSocket per tab for live updates. Components subscribe to topics; the socket
@@ -13,17 +29,44 @@ class LiveClient {
   private retry = 1000;
   private connected = false;
   private stopped = true;
+  private failedOnce = false;
+  private pollTimer: number | null = null;
+  private lastPolled = new Map<string, string>();
+  /** Last full state of state topics, so a second subscriber does not wait for the next change. */
+  private lastState = new Map<string, unknown>();
 
   start() {
     if (!this.stopped) return;
     this.stopped = false;
     this.connect();
+    this.pollTimer = window.setInterval(() => this.poll(), POLL_MS);
   }
 
   stop() {
     this.stopped = true;
     this.socket?.close();
     this.socket = null;
+    if (this.pollTimer !== null) window.clearInterval(this.pollTimer);
+    this.pollTimer = null;
+  }
+
+  /** Fetches subscribed topics over HTTP – only while the WebSocket is not connected. */
+  private poll(only?: string) {
+    if (this.connected || this.stopped) return;
+    for (const topic of only ? [only] : [...this.listeners.keys()]) {
+      const fallback = fallbackUrl(topic);
+      if (!fallback) continue;
+      api
+        .get<unknown>(fallback.url)
+        .then((data) => {
+          if (this.connected) return;
+          const json = JSON.stringify(data);
+          if (this.lastPolled.get(topic) === json) return;
+          this.lastPolled.set(topic, json);
+          this.deliver(topic, data, fallback.backlog);
+        })
+        .catch(() => undefined);
+    }
   }
 
   private connect() {
@@ -41,13 +84,17 @@ class LiveClient {
     socket.onmessage = (event) => {
       try {
         const message = JSON.parse(event.data as string) as { topic: string; data: unknown; backlog?: boolean };
-        this.listeners.get(message.topic.toLowerCase())?.forEach((listener) => listener(message.data, !!message.backlog));
+        this.deliver(message.topic.toLowerCase(), message.data, !!message.backlog);
       } catch {
         /* ignore malformed messages */
       }
     };
     socket.onclose = () => {
       this.setConnected(false);
+      if (!this.failedOnce) {
+        this.failedOnce = true;
+        this.poll();
+      }
       if (this.socket === socket && !this.stopped) {
         setTimeout(() => this.connect(), this.retry);
         this.retry = Math.min(15000, this.retry * 2);
@@ -55,8 +102,14 @@ class LiveClient {
     };
   }
 
+  private deliver(topic: string, data: unknown, backlog: boolean) {
+    if (topic === "services" || topic === "nodes") this.lastState.set(topic, data);
+    this.listeners.get(topic)?.forEach((listener) => listener(data, backlog));
+  }
+
   private setConnected(value: boolean) {
     this.connected = value;
+    if (value) this.lastPolled.clear();
     this.statusListeners.forEach((l) => l(value));
   }
 
@@ -82,6 +135,12 @@ class LiveClient {
       }
     }
     set.add(listener);
+    if (this.lastState.has(key)) listener(this.lastState.get(key), false);
+    if (this.failedOnce && !this.connected) {
+      // New page while the socket is down: show data right away instead of after the next tick.
+      this.lastPolled.delete(key);
+      this.poll(key);
+    }
     return () => {
       const current = this.listeners.get(key);
       if (!current) return;
