@@ -43,6 +43,7 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
     private final Set<String> registered = ConcurrentHashMap.newKeySet();
     private final ServiceDirectory directory = new ServiceDirectory(this);
     private BridgeClient client;
+    private de.jadenk.nexonet.bridge.ranks.Ranks ranks;
 
     @Inject
     public VelocityBridge(ProxyServer proxy, Logger logger) {
@@ -75,6 +76,17 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
             logger.info("Nicht von NexoNet gestartet – Bridge bleibt inaktiv.");
             return;
         }
+        ranks = de.jadenk.nexonet.bridge.ranks.Ranks.create(this, client, new BridgeClient.Log() {
+            @Override
+            public void info(String message) {
+                logger.info(message);
+            }
+
+            @Override
+            public void warn(String message) {
+                logger.warn(message);
+            }
+        }, proxy.getPluginManager().getPlugin("luckperms").isPresent());
         client.start();
         client.scheduler().scheduleAtFixedRate(this::reportPlayers, 2, 3, TimeUnit.SECONDS);
         client.scheduler().scheduleAtFixedRate(this::reportMetrics, 5, 10, TimeUnit.SECONDS);
@@ -83,6 +95,9 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
 
     @Subscribe
     public void onShutdown(ProxyShutdownEvent event) {
+        if (ranks != null) {
+            ranks.close();
+        }
         if (client != null) {
             client.stop();
         }
@@ -259,6 +274,9 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
             directory.setNetwork(welcome.getAsJsonObject("network"));
         }
         client.send(BridgeClient.message(Protocol.READY));
+        if (ranks != null) {
+            ranks.onWelcome();
+        }
     }
 
     @Override
@@ -271,6 +289,11 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
                     player.disconnect(text("<red>" + BridgeClient.string(message, "reason", "Vom Server geworfen"))));
             case Protocol.BROADCAST -> proxy.sendMessage(text("<gold>[" + directory.text("name", "Netzwerk") + "] <white>"
                     + BridgeClient.string(message, "message", "")));
+            case Protocol.PERM_SYNC -> {
+                if (ranks != null) {
+                    ranks.apply(message);
+                }
+            }
             default -> directory.handle(type, message);
         }
     }

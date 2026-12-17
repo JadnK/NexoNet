@@ -4,6 +4,7 @@ main: de.jadenk.nexonet.bridge.paper.PaperBridge
 api-version: '1.13'
 folia-supported: true
 load: STARTUP
+softdepend: [LuckPerms]
 author: JadnK
 description: Verbindet diesen Server mit NexoNet (Status, Spieler, Proxy-Guard).
 website: https://github.com/JadnK/NexoNet

@@ -43,6 +43,7 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
     private final Set<String> registered = ConcurrentHashMap.newKeySet();
     private final ServiceDirectory directory = new ServiceDirectory(this);
     private BridgeClient client;
+    private de.jadenk.nexonet.bridge.ranks.Ranks ranks;
     private String guardToken;
     private volatile boolean guardWarned;
 
@@ -88,6 +89,17 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
                 }
             }
         });
+        ranks = de.jadenk.nexonet.bridge.ranks.Ranks.create(this, client, new BridgeClient.Log() {
+            @Override
+            public void info(String message) {
+                getLogger().info(message);
+            }
+
+            @Override
+            public void warn(String message) {
+                getLogger().warning(message);
+            }
+        }, getProxy().getPluginManager().getPlugin("LuckPerms") != null);
         client.start();
         client.scheduler().scheduleAtFixedRate(this::reportPlayers, 2, 3, TimeUnit.SECONDS);
         client.scheduler().scheduleAtFixedRate(this::reportMetrics, 5, 10, TimeUnit.SECONDS);
@@ -95,6 +107,9 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
 
     @Override
     public void onDisable() {
+        if (ranks != null) {
+            ranks.close();
+        }
         if (client != null) {
             client.stop();
         }
@@ -279,6 +294,9 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
             directory.setNetwork(welcome.getAsJsonObject("network"));
         }
         client.send(BridgeClient.message(Protocol.READY));
+        if (ranks != null) {
+            ranks.onWelcome();
+        }
     }
 
     @Override
@@ -294,6 +312,11 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
                     player.disconnect(text("<red>" + BridgeClient.string(message, "reason", "Vom Server geworfen"))));
             case Protocol.BROADCAST -> getProxy().broadcast(text("<gold>[" + directory.text("name", "Netzwerk") + "] <white>"
                     + BridgeClient.string(message, "message", "")));
+            case Protocol.PERM_SYNC -> {
+                if (ranks != null) {
+                    ranks.apply(message);
+                }
+            }
             default -> directory.handle(type, message);
         }
     }

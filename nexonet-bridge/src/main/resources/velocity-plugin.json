@@ -5,6 +5,6 @@
   "description": "Verbindet diesen Proxy mit NexoNet (automatische Server, Lobby-Fallback, Wartung).",
   "url": "https://github.com/JadnK/NexoNet",
   "authors": ["JadnK"],
-  "dependencies": [],
+  "dependencies": [{"id": "luckperms", "optional": true}],
   "main": "de.jadenk.nexonet.bridge.velocity.VelocityBridge"
 }

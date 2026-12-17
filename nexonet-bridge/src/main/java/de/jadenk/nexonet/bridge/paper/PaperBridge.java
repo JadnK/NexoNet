@@ -30,6 +30,7 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
     private final AtomicBoolean playersDirty = new AtomicBoolean(true);
     private volatile boolean ready;
     private BridgeClient client;
+    private de.jadenk.nexonet.bridge.ranks.Ranks ranks;
 
     @Override
     public void onEnable() {
@@ -56,6 +57,17 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
             players.put(player.getUniqueId(), player.getName());
         }
         getServer().getPluginManager().registerEvents(this, this);
+        ranks = de.jadenk.nexonet.bridge.ranks.Ranks.create(this, client, new BridgeClient.Log() {
+            @Override
+            public void info(String message) {
+                getLogger().info(message);
+            }
+
+            @Override
+            public void warn(String message) {
+                getLogger().warning(message);
+            }
+        }, getServer().getPluginManager().isPluginEnabled("LuckPerms"));
         client.start();
         client.scheduler().scheduleAtFixedRate(this::reportPlayers, 2, 2, TimeUnit.SECONDS);
         client.scheduler().scheduleAtFixedRate(this::reportMetrics, 5, 10, TimeUnit.SECONDS);
@@ -74,6 +86,9 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
 
     @Override
     public void onDisable() {
+        if (ranks != null) {
+            ranks.close();
+        }
         if (client != null) {
             client.stop();
         }
@@ -145,11 +160,17 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
         if (ready) {
             sendReady();
         }
+        if (ranks != null) {
+            ranks.onWelcome();
+        }
     }
 
     @Override
     public void onMessage(String type, JsonObject message) {
-        // Backends only receive pings; player management happens on the proxies.
+        // Player management happens on the proxies; backends only take the ranks.
+        if (Protocol.PERM_SYNC.equals(type) && ranks != null) {
+            ranks.apply(message);
+        }
     }
 
     @Override

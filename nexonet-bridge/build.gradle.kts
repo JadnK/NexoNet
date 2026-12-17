@@ -14,6 +14,8 @@ dependencies {
     compileOnly(libs.paper.api)
     compileOnly(libs.velocity.api)
     compileOnly(libs.bungeecord.api)
+    // Only used when LuckPerms is installed on the server; never shipped in the bridge jar.
+    compileOnly("net.luckperms:api:5.4")
 }
 
 tasks.withType<JavaCompile>().configureEach {
