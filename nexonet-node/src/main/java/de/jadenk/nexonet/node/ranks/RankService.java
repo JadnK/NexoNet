@@ -49,7 +49,7 @@ public final class RankService {
     }
 
     public record Pending(long id, String kind, String target, String label, List<RankNode> nodes, boolean deleted,
-                          String service, long createdAt) {
+                          String service, long createdAt, boolean imported) {
     }
 
     private static final Pattern GROUP_NAME = Pattern.compile("[a-z0-9_\\-]{1,36}");
@@ -65,9 +65,6 @@ public final class RankService {
     /** LuckPerms version per connected service, null = no LuckPerms there. */
     private final Map<String, String> luckperms = new ConcurrentHashMap<>();
     private volatile Consumer<JsonNode> broadcaster = message -> { };
-    /** Groups and players created in game and rejected in the panel: servers must remove them again. */
-    private final Set<String> droppedGroups = ConcurrentHashMap.newKeySet();
-    private final Set<String> droppedUsers = ConcurrentHashMap.newKeySet();
 
     public RankService(Database db, AuditLog audit, SettingsService settings) {
         this.db = db;
@@ -108,10 +105,11 @@ public final class RankService {
     }
 
     public List<Pending> pending() {
-        return db.query("SELECT id, kind, target, label, nodes, deleted, service, created_at FROM rank_pending ORDER BY created_at",
+        return db.query("SELECT id, kind, target, label, nodes, deleted, service, created_at, imported FROM rank_pending "
+                        + "ORDER BY created_at",
                 rs -> new Pending(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
                         rs.getString(5) == null ? List.of() : parseNodes(rs.getString(5)), rs.getInt(6) == 1,
-                        rs.getString(7), rs.getLong(8)));
+                        rs.getString(7), rs.getLong(8), rs.getInt(9) == 1));
     }
 
     public Map<String, String> luckPermsStatus() {
@@ -146,7 +144,6 @@ public final class RankService {
             }
         }
         long now = System.currentTimeMillis();
-        droppedGroups.remove(name);
         db.update("INSERT INTO rank_groups (name, nodes, updated_at) VALUES (?, ?, ?) "
                 + "ON CONFLICT(name) DO UPDATE SET nodes = excluded.nodes, updated_at = excluded.updated_at",
                 name, Json.write(clean), now);
@@ -182,7 +179,6 @@ public final class RankService {
         String name = rawName == null || rawName.isBlank() ? null : playerName(rawName);
         List<RankNode> clean = validate(nodes);
         long now = System.currentTimeMillis();
-        droppedUsers.remove(uuid);
         db.update("INSERT INTO rank_users (uuid, name, nodes, updated_at) VALUES (?, ?, ?, ?) "
                 + "ON CONFLICT(uuid) DO UPDATE SET name = COALESCE(excluded.name, rank_users.name), nodes = excluded.nodes, "
                 + "updated_at = excluded.updated_at", uuid, name, Json.write(clean), now);
@@ -215,8 +211,14 @@ public final class RankService {
             }
             entry.set("nodes", Json.toTree(member.nodes()));
         }
-        droppedGroups.forEach(message.putArray("dropGroups")::add);
-        droppedUsers.forEach(message.putArray("dropUsers")::add);
+        // Ranks and players the panel decided against: servers take NexoNet's state for them (or remove them),
+        // even where they existed before NexoNet managed them.
+        ArrayNode forcedGroups = message.putArray("dropGroups");
+        ArrayNode forcedUsers = message.putArray("dropUsers");
+        db.query("SELECT kind, target FROM rank_forced", rs -> {
+            (rs.getString(1).equals("group") ? forcedGroups : forcedUsers).add(rs.getString(2));
+            return null;
+        });
         return message;
     }
 
@@ -257,6 +259,7 @@ public final class RankService {
     private void gameChange(String service, JsonNode message) {
         String kind = message.path("kind").asText();
         boolean deleted = message.path("deleted").asBoolean(false);
+        boolean imported = !deleted && message.path("import").asBoolean(false);
         List<RankNode> nodes = deleted ? List.of() : validate(readNodes(message.path("nodes")));
         String target;
         String label;
@@ -294,15 +297,23 @@ public final class RankService {
         if (deleted && kind.equals("group") && target.equals("default")) {
             return;
         }
+        List<RankNode> reported = nodes;
+        if (pending().stream().anyMatch(p -> p.kind().equals(kind) && p.target().equals(target)
+                && p.deleted() == deleted && sameNodes(p.nodes(), reported))) {
+            return; // reported again after a reconnect – already waiting
+        }
         if (autoAccept()) {
             apply(kind, target, label, nodes, deleted);
             audit.system("ranks.game." + kind, label, "von " + service + " automatisch übernommen");
             return;
         }
-        db.update("INSERT INTO rank_pending (kind, target, label, nodes, deleted, service, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) "
+        db.update("INSERT INTO rank_pending (kind, target, label, nodes, deleted, service, created_at, imported) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
                         + "ON CONFLICT(kind, target) DO UPDATE SET label = excluded.label, nodes = excluded.nodes, "
-                        + "deleted = excluded.deleted, service = excluded.service, created_at = excluded.created_at",
-                kind, target, label, deleted ? null : Json.write(nodes), deleted ? 1 : 0, service, System.currentTimeMillis());
+                        + "deleted = excluded.deleted, service = excluded.service, created_at = excluded.created_at, "
+                        + "imported = excluded.imported",
+                kind, target, label, deleted ? null : Json.write(nodes), deleted ? 1 : 0, service, System.currentTimeMillis(),
+                imported ? 1 : 0);
         LOG.info("Rang-Änderung aus dem Spiel ({} {}) von {} wartet auf Freigabe im Panel", kind, label, service);
     }
 
@@ -331,11 +342,11 @@ public final class RankService {
     public Pending reject(long id) {
         Pending pending = pendingById(id);
         db.update("DELETE FROM rank_pending WHERE id = ?", id);
-        // Something NexoNet does not know was created on that server: tell the servers to remove it.
-        if (pending.kind().equals("group") && group(pending.target()).isEmpty()) {
-            droppedGroups.add(pending.target());
-        } else if (pending.kind().equals("user") && member(pending.target()).isEmpty()) {
-            droppedUsers.add(pending.target());
+        // Data that only exists on that server (created in game, or there before NexoNet): from now on the
+        // servers follow NexoNet for it – they remove it, or overwrite it with NexoNet's version.
+        boolean unknown = pending.kind().equals("group") ? group(pending.target()).isEmpty() : member(pending.target()).isEmpty();
+        if (pending.imported() || unknown) {
+            db.update("INSERT OR IGNORE INTO rank_forced (kind, target) VALUES (?, ?)", pending.kind(), pending.target());
         }
         broadcast();
         return pending;

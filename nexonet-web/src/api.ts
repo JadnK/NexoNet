@@ -89,6 +89,8 @@ export interface RankPending {
   deleted: boolean;
   service: string;
   createdAt: number;
+  /** Existed on the server before NexoNet managed it (e.g. an existing LuckPerms database). */
+  imported: boolean;
 }
 
 export interface RanksOverview {

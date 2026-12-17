@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { api, enc, type RankGroup, type RankMember, type RankNode, type RanksOverview } from "../api";
+import { api, enc, type RankGroup, type RankMember, type RankNode, type RankPending, type RanksOverview } from "../api";
 import { useCan } from "../auth";
 import { dateTime, relTime } from "../format";
 import { Check, Empty, Field, Loading, Modal, Notice, PageHeader, Tabs, useFeedback, useLoad } from "../ui";
@@ -806,9 +806,35 @@ function MemberDialog({
 /* ------------------------------------------------------------------ changes from the game */
 
 function GameTab({ data, canManage, reload }: { data: RanksOverview; canManage: boolean; reload: () => void }) {
-  const { toast, fail } = useFeedback();
+  const { toast, fail, confirm } = useFeedback();
+
+  const confirmReject = (imports: RankPending[]) =>
+    imports.length === 0 ||
+    confirm({
+      title: imports.length === 1 ? `${imports[0].label} verwerfen?` : `${imports.length} Importe verwerfen?`,
+      text: `Das ist vorhandener Stand vom Server ${[...new Set(imports.map((p) => p.service))].join(", ")}. Verwerfen ersetzt ihn dort durch NexoNets Stand – Rechte, die nur dort stehen, gehen verloren.`,
+      confirm: "Verwerfen",
+      danger: true,
+    });
+
+  const all = async (action: "accept" | "reject") => {
+    if (action === "reject" && !(await confirmReject(data.pending.filter((p) => p.imported)))) return;
+    let failed = 0;
+    for (const p of data.pending) {
+      try {
+        await api.post(`/api/ranks/pending/${p.id}/${action}`);
+      } catch {
+        failed++;
+      }
+    }
+    if (failed) fail(new Error(`${failed} Änderungen konnten nicht verarbeitet werden`));
+    else toast(action === "accept" ? "Alles übernommen – wird auf alle Server verteilt" : "Alles verworfen");
+    reload();
+  };
 
   const act = async (id: number, action: "accept" | "reject") => {
+    const pending = data.pending.find((p) => p.id === id);
+    if (action === "reject" && pending?.imported && !(await confirmReject([pending]))) return;
     try {
       await api.post(`/api/ranks/pending/${id}/${action}`);
       toast(action === "accept" ? "Übernommen – wird auf alle Server verteilt" : "Verworfen – der Server wird zurückgesetzt");
@@ -847,6 +873,23 @@ function GameTab({ data, canManage, reload }: { data: RanksOverview; canManage: 
           hint="Bequemer, aber dann kann jeder Server mit LuckPerms-Zugriff Ränge für alle ändern."
         />
       )}
+      {data.pending.some((p) => p.imported) && (
+        <Notice>
+          Mit „Import“ markiert ist, was schon in der LuckPerms-Datenbank eines Servers stand. NexoNet überschreibt es dort
+          nicht. Übernimmst du es, gilt es im ganzen Netzwerk.
+        </Notice>
+      )}
+      {canManage && data.pending.length > 1 && (
+        <div className="row" style={{ marginTop: 10 }}>
+          <span className="spacer" />
+          <button className="btn ghost small" onClick={() => all("reject")}>
+            Alle verwerfen
+          </button>
+          <button className="btn small" onClick={() => all("accept")}>
+            Alle {data.pending.length} übernehmen
+          </button>
+        </div>
+      )}
       <div style={{ marginTop: 14 }}>
         {data.pending.length === 0 ? (
           <Empty title="Keine offenen Änderungen" />
@@ -863,8 +906,9 @@ function GameTab({ data, canManage, reload }: { data: RanksOverview; canManage: 
                     <tr key={p.id}>
                       <td>
                         <span className="name">{p.kind === "group" ? `Rang ${p.label}` : `Spieler ${p.label}`}</span>
+                        {p.imported && <span className="tag" style={{ marginLeft: 8 }}>Import</span>}
                         <div className="muted small">
-                          {p.deleted ? "gelöscht" : before.length === 0 && p.kind === "group" ? "neu angelegt" : "geändert"} auf {p.service} ·{" "}
+                          {p.imported ? "vorhanden" : p.deleted ? "gelöscht" : before.length === 0 && p.kind === "group" ? "neu angelegt" : "geändert"} auf {p.service} ·{" "}
                           {relTime(p.createdAt)}
                         </div>
                         {!p.deleted && (

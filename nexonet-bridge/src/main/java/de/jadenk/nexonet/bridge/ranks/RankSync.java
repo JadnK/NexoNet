@@ -21,6 +21,7 @@ import net.luckperms.api.model.group.Group;
 import net.luckperms.api.model.user.User;
 import net.luckperms.api.node.Node;
 import net.luckperms.api.node.NodeBuilder;
+import net.luckperms.api.node.NodeType;
 import net.luckperms.api.node.matcher.NodeMatcher;
 import net.luckperms.api.node.types.MetaNode;
 
@@ -30,6 +31,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -44,8 +46,10 @@ import java.util.concurrent.TimeUnit;
  * Applies NexoNet's ranks through the LuckPerms API and reports changes made in game (/lp) back.
  *
  * <p>Ranks and players that came from NexoNet carry the meta node {@code nexonet.managed}; only
- * those are changed or removed here, everything else in LuckPerms is left alone. Changes made in
- * game become pending changes in the panel – this server cannot hand out permissions to others.
+ * those are changed or removed here. Ranks and players that already existed on this server are never
+ * overwritten: they are offered to the panel as an import, and only a decision there (accept, or reject
+ * so NexoNet's state wins) changes them. Changes made in game become pending changes in the panel –
+ * this server cannot hand out permissions to others.
  */
 public final class RankSync implements Ranks {
 
@@ -65,6 +69,9 @@ public final class RankSync implements Ranks {
     private final List<EventSubscription<?>> subscriptions = new ArrayList<>();
     private final ContextCalculator<Object> calculator;
     private volatile boolean synced;
+    /** Imports already reported on this connection (key + state), so a re-sync does not repeat them. */
+    private final Set<String> imported = ConcurrentHashMap.newKeySet();
+    private volatile boolean usersScanned;
 
     public RankSync(Object plugin, BridgeClient client, BridgeClient.Log log) {
         this.luckPerms = LuckPermsProvider.get();
@@ -106,6 +113,8 @@ public final class RankSync implements Ranks {
 
     @Override
     public void onWelcome() {
+        imported.clear(); // a new connection (maybe a restarted head) gets the imports again
+        usersScanned = false;
         JsonObject status = BridgeClient.message(Protocol.PERM_STATUS);
         status.addProperty("luckperms", luckPerms.getPluginMetadata().getVersion());
         client.send(status);
@@ -124,6 +133,17 @@ public final class RankSync implements Ranks {
     }
 
     private void applyNow(JsonObject sync) {
+        // Ranks and players the panel decided on: this server follows NexoNet for them even if they
+        // existed here before (rejected import) – otherwise existing data is never overwritten.
+        Set<String> forcedGroups = new HashSet<>();
+        for (JsonElement element : array(sync, "dropGroups")) {
+            forcedGroups.add(element.getAsString());
+        }
+        Set<UUID> forcedUsers = new HashSet<>();
+        for (JsonElement element : array(sync, "dropUsers")) {
+            forcedUsers.add(UUID.fromString(element.getAsString()));
+        }
+
         var groups = luckPerms.getGroupManager();
         groups.loadAllGroups().join();
         Set<String> wanted = new HashSet<>();
@@ -131,23 +151,30 @@ public final class RankSync implements Ranks {
             JsonObject entry = element.getAsJsonObject();
             String name = entry.get("name").getAsString();
             wanted.add(name);
-            Group group = groups.createAndLoadGroup(name).join();
             List<Node> nodes = toNodes(array(entry, "nodes"));
+            Group existing = groups.getGroup(name);
+            if (existing != null && !managed(existing.getNodes()) && !forcedGroups.contains(name)
+                    && hasData(existing.getNodes(), false) && !same(canonical(existing.getNodes()), canonical(nodes))) {
+                reportImport(existing); // this server's own version – the panel decides, nothing is overwritten
+                continue;
+            }
+            Group group = existing != null ? existing : groups.createAndLoadGroup(name).join();
             group.data().clear();
             nodes.forEach(node -> group.data().add(node));
             group.data().add(marker());
             known.put("group:" + name, canonical(group.getNodes()));
             groups.saveGroup(group).join();
         }
-        Set<String> dropped = new HashSet<>();
-        for (JsonElement element : array(sync, "dropGroups")) {
-            dropped.add(element.getAsString());
-        }
         for (Group group : new ArrayList<>(groups.getLoadedGroups())) {
-            boolean remove = managed(group.getNodes()) || dropped.contains(group.getName());
-            if (!wanted.contains(group.getName()) && !group.getName().equals("default") && remove) {
-                known.remove("group:" + group.getName());
+            String name = group.getName();
+            if (wanted.contains(name) || name.equals("default")) {
+                continue;
+            }
+            if (managed(group.getNodes()) || forcedGroups.contains(name)) {
+                known.remove("group:" + name);
                 groups.deleteGroup(group).join();
+            } else {
+                reportImport(group);
             }
         }
 
@@ -158,6 +185,12 @@ public final class RankSync implements Ranks {
             UUID uuid = UUID.fromString(entry.get("uuid").getAsString());
             wantedUsers.add(uuid);
             List<Node> nodes = toNodes(array(entry, "nodes"));
+            User existing = users.loadUser(uuid).join();
+            if (!managed(existing.getNodes()) && !forcedUsers.contains(uuid) && hasData(existing.getNodes(), true)
+                    && !same(canonicalUser(existing.getNodes()), canonicalUser(nodes))) {
+                reportImport(existing);
+                continue;
+            }
             users.modifyUser(uuid, user -> {
                 user.data().clear();
                 nodes.forEach(node -> user.data().add(node));
@@ -169,9 +202,7 @@ public final class RankSync implements Ranks {
             }
         }
         Set<UUID> clear = new HashSet<>(users.searchAll(NodeMatcher.metaKey(MARKER)).join().keySet());
-        for (JsonElement element : array(sync, "dropUsers")) {
-            clear.add(UUID.fromString(element.getAsString()));
-        }
+        clear.addAll(forcedUsers);
         for (UUID uuid : clear) {
             if (!wantedUsers.contains(uuid)) {
                 users.modifyUser(uuid, user -> {
@@ -180,6 +211,70 @@ public final class RankSync implements Ranks {
                 }).join();
             }
         }
+        // Players with ranks of their own that NexoNet does not know yet: offer them for import (once per connection).
+        if (!usersScanned) {
+            usersScanned = true;
+            try {
+                for (UUID uuid : importCandidates(users)) {
+                    if (wantedUsers.contains(uuid) || clear.contains(uuid)) {
+                        continue;
+                    }
+                    User user = users.loadUser(uuid).join();
+                    if (!managed(user.getNodes()) && hasData(user.getNodes(), true)) {
+                        reportImport(user);
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.warn("Vorhandene Spieler-Ränge konnten nicht gelesen werden: " + e);
+            }
+        }
+    }
+
+    /** Players holding a rank other than "default", a prefix, suffix or meta – read from storage without loading everyone. */
+    private static Set<UUID> importCandidates(net.luckperms.api.model.user.UserManager users) {
+        Set<UUID> result = new HashSet<>();
+        for (NodeType<?> type : List.of(NodeType.INHERITANCE, NodeType.PREFIX, NodeType.SUFFIX, NodeType.META)) {
+            Map<UUID, ? extends Collection<? extends Node>> found;
+            try {
+                found = users.searchAll(NodeMatcher.type(type)).join();
+            } catch (IllegalArgumentException unsupported) {
+                continue;
+            }
+            found.forEach((uuid, nodes) -> {
+                if (nodes.stream().anyMatch(n -> !isDefaultParent(n) && !isMarker(n))) {
+                    result.add(uuid);
+                }
+            });
+        }
+        return result;
+    }
+
+    /** Sends data that existed on this server before NexoNet managed it, once per state and connection. */
+    private void reportImport(PermissionHolder holder) {
+        JsonObject change = BridgeClient.message(Protocol.PERM_CHANGE);
+        String key;
+        if (holder instanceof Group group) {
+            key = "group:" + group.getName();
+            change.addProperty("kind", "group");
+            change.addProperty("name", group.getName());
+        } else if (holder instanceof User user) {
+            key = "user:" + user.getUniqueId();
+            change.addProperty("kind", "user");
+            change.addProperty("uuid", user.getUniqueId().toString());
+            if (user.getUsername() != null) {
+                change.addProperty("userName", user.getUsername());
+            }
+        } else {
+            return;
+        }
+        String canonical = canonical(holder.getNodes());
+        known.put(key, canonical);
+        if (!imported.add(key + "|" + canonical)) {
+            return;
+        }
+        change.addProperty("import", true);
+        change.add("nodes", toJson(holder.getNodes()));
+        client.send(change);
     }
 
     /* ---------------------------------------------------------------- changes in game */
@@ -259,6 +354,24 @@ public final class RankSync implements Ranks {
 
     private static boolean isMarker(Node node) {
         return node instanceof MetaNode meta && meta.getMetaKey().equals(MARKER);
+    }
+
+    /** Whether a group (or player) holds anything worth keeping; a player's own "group.default" does not count. */
+    private static boolean hasData(Collection<Node> nodes, boolean user) {
+        return nodes.stream().anyMatch(n -> !isMarker(n) && !(user && isDefaultParent(n)));
+    }
+
+    private static boolean isDefaultParent(Node node) {
+        return node.getKey().equals("group.default") && node.getContexts().isEmpty();
+    }
+
+    /** LuckPerms lower-cases permissions and context values, so compare without case. */
+    private static boolean same(String a, String b) {
+        return a.toLowerCase(Locale.ROOT).equals(b.toLowerCase(Locale.ROOT));
+    }
+
+    private static String canonicalUser(Collection<Node> nodes) {
+        return canonical(nodes.stream().filter(n -> !isDefaultParent(n)).toList());
     }
 
     private static boolean managed(Collection<Node> nodes) {

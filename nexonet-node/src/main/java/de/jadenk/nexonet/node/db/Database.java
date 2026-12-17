@@ -135,6 +135,15 @@ public final class Database implements AutoCloseable {
                 UNIQUE (kind, target)
             );
             """,
+            // 5: ranks that already existed on a server (import), and what the panel decided against
+            """
+            ALTER TABLE rank_pending ADD COLUMN imported INTEGER NOT NULL DEFAULT 0;
+            CREATE TABLE rank_forced (
+                kind TEXT NOT NULL,
+                target TEXT NOT NULL,
+                PRIMARY KEY (kind, target)
+            );
+            """,
     };
 
     private final Connection connection;

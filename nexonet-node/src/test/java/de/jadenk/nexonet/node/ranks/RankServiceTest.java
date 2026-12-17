@@ -124,9 +124,6 @@ class RankServiceTest {
         assertTrue(ranks.pending().isEmpty());
         assertEquals(1, sent.size(), "rejecting resets the servers");
         assertEquals("hacker", sent.get(0).path("dropGroups").path(0).asText(), "servers remove the rejected group");
-
-        ranks.saveGroup("hacker", List.of());
-        assertTrue(ranks.snapshot().path("dropGroups").isEmpty(), "a rank saved later is no longer dropped");
     }
 
     @Test
@@ -147,6 +144,31 @@ class RankServiceTest {
 
         assertTrue(ranks.member(UUID).orElseThrow().nodes().stream().anyMatch(n -> n.key().equals("group.vip")));
         assertEquals("JadnK", ranks.member(UUID).orElseThrow().name());
+    }
+
+    @Test
+    void importOfExistingDefaultGroupWaitsAndRejectForcesNexoNetState() {
+        ObjectNode existing = Json.object()
+                .put("t", Protocol.PERM_CHANGE)
+                .put("kind", "group")
+                .put("name", "default")
+                .put("import", true);
+        existing.putArray("nodes").addObject().put("key", "essentials.home").put("value", true);
+
+        ranks.onBridgeMessage(service("CityBuild-1"), existing);
+        ranks.onBridgeMessage(service("CityBuild-1"), existing); // reported again after a reconnect
+
+        assertEquals(1, ranks.pending().size());
+        assertTrue(ranks.pending().get(0).imported());
+        assertTrue(ranks.group("default").orElseThrow().nodes().isEmpty(), "nothing changes before a decision");
+
+        ranks.accept(ranks.pending().get(0).id());
+        assertEquals("essentials.home", ranks.group("default").orElseThrow().nodes().get(0).key());
+        assertTrue(ranks.snapshot().path("dropGroups").isEmpty());
+
+        ranks.onBridgeMessage(service("CityBuild-1"), existing.put("name", "builder"));
+        ranks.reject(ranks.pending().get(0).id());
+        assertEquals("builder", ranks.snapshot().path("dropGroups").path(0).asText(), "rejected imports stay decided");
     }
 
     @Test
