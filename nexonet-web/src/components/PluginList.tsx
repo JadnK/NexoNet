@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, enc, type PluginInfo } from "../api";
 import { bytes } from "../format";
@@ -19,6 +19,49 @@ export default function PluginList({
   const { data, loading, error, reload } = useLoad(() => api.get<PluginInfo[]>(`${base}/plugins`), [base]);
   const uploadRef = useRef<HTMLInputElement>(null);
   const { toast, fail, confirm } = useFeedback();
+
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const selectable = (data ?? []).filter((p) => canManage && !p.managed);
+
+  useEffect(() => setSelected(new Set()), [base]);
+
+  const toggle = (file: string, shift: boolean) => {
+    const next = new Set(selected);
+    const from = anchor ? selectable.findIndex((p) => p.file === anchor) : -1;
+    const to = selectable.findIndex((p) => p.file === file);
+    if (shift && from >= 0 && to >= 0) {
+      const on = !selected.has(file);
+      selectable.slice(Math.min(from, to), Math.max(from, to) + 1).forEach((p) => (on ? next.add(p.file) : next.delete(p.file)));
+    } else if (next.has(file)) next.delete(file);
+    else next.add(file);
+    setSelected(next);
+    setAnchor(file);
+  };
+
+  const removeSelected = async () => {
+    const targets = selectable.filter((p) => selected.has(p.file));
+    if (!targets.length) return;
+    const ok = await confirm({
+      title: `${targets.length} Plugins löschen?`,
+      text: `${targets.slice(0, 6).map((p) => p.name).join(", ")}${targets.length > 6 ? ` und ${targets.length - 6} weitere` : ""} werden gelöscht. Ihre Config-Ordner bleiben erhalten.`,
+      confirm: `${targets.length} löschen`,
+      danger: true,
+    });
+    if (!ok) return;
+    const failed: string[] = [];
+    for (const plugin of targets) {
+      try {
+        await api.del(`${base}/plugins?file=${enc(plugin.file)}`);
+      } catch {
+        failed.push(plugin.file);
+      }
+    }
+    setSelected(new Set(failed));
+    if (failed.length) fail(new Error(`Nicht gelöscht: ${failed.join(", ")}`));
+    if (failed.length < targets.length) toast(`${targets.length - failed.length} Plugins gelöscht`);
+    reload();
+  };
 
   const run = async (action: () => Promise<unknown>, message: string) => {
     try {
@@ -64,11 +107,37 @@ export default function PluginList({
           <Empty title="Noch keine Plugins">Lade eine Jar hoch oder installiere eins aus dem Marktplatz.</Empty>
         </div>
       )}
+      {selected.size > 0 && (
+        <div className="selection-bar">
+          <span>{selected.size} ausgewählt</span>
+          <button className="btn ghost small" onClick={() => setSelected(new Set())}>
+            Auswahl aufheben
+          </button>
+          <span className="spacer" />
+          <button className="btn danger small" onClick={removeSelected}>
+            {selected.size} löschen
+          </button>
+        </div>
+      )}
       {data && data.length > 0 && (
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
+                {canManage && (
+                  <th className="select-col">
+                    <input
+                      type="checkbox"
+                      aria-label="Alle auswählen"
+                      disabled={selectable.length === 0}
+                      checked={selectable.length > 0 && selectable.every((p) => selected.has(p.file))}
+                      ref={(el) => {
+                        if (el) el.indeterminate = selected.size > 0 && selected.size < selectable.length;
+                      }}
+                      onChange={(e) => setSelected(new Set(e.target.checked ? selectable.map((p) => p.file) : []))}
+                    />
+                  </th>
+                )}
                 <th>Plugin</th>
                 <th>Version</th>
                 <th>Plattform</th>
@@ -78,7 +147,24 @@ export default function PluginList({
             </thead>
             <tbody>
               {data.map((plugin) => (
-                <tr key={plugin.file} style={plugin.enabled ? undefined : { opacity: 0.55 }}>
+                <tr
+                  key={plugin.file}
+                  style={{
+                    opacity: plugin.enabled ? undefined : 0.55,
+                    background: selected.has(plugin.file) ? "var(--raise)" : undefined,
+                  }}
+                >
+                  {canManage && (
+                    <td className="select-col">
+                      <input
+                        type="checkbox"
+                        aria-label={`${plugin.name} auswählen`}
+                        disabled={plugin.managed}
+                        checked={selected.has(plugin.file)}
+                        onChange={(e) => toggle(plugin.file, (e.nativeEvent as MouseEvent).shiftKey)}
+                      />
+                    </td>
+                  )}
                   <td>
                     <div className="name">{plugin.name}</div>
                     {plugin.description && <div className="muted small">{plugin.description}</div>}

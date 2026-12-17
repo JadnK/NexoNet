@@ -81,6 +81,65 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
   const folderRef = useRef<HTMLInputElement | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const { toast, fail, confirm } = useFeedback();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [anchor, setAnchor] = useState<string | null>(null);
+
+  const deletable = (entry: FileEntry) => canWrite && (!isJar(entry.name) || canPlugins);
+
+  useEffect(() => {
+    setSelected(new Set());
+    setAnchor(null);
+  }, [base, path]);
+
+  /** Click toggles one entry; shift-click selects the range from the last clicked entry. */
+  const toggle = (entry: FileEntry, shift: boolean) => {
+    const list = (entries ?? []).filter(deletable);
+    const next = new Set(selected);
+    const from = anchor ? list.findIndex((e) => e.path === anchor) : -1;
+    const to = list.findIndex((e) => e.path === entry.path);
+    if (shift && from >= 0 && to >= 0) {
+      const on = !selected.has(entry.path);
+      list.slice(Math.min(from, to), Math.max(from, to) + 1).forEach((e) => (on ? next.add(e.path) : next.delete(e.path)));
+    } else if (next.has(entry.path)) {
+      next.delete(entry.path);
+    } else {
+      next.add(entry.path);
+    }
+    setSelected(next);
+    setAnchor(entry.path);
+  };
+
+  const removeSelected = async () => {
+    const targets = (entries ?? []).filter((e) => selected.has(e.path));
+    if (!targets.length) return;
+    const folders = targets.filter((e) => e.directory).length;
+    const ok = await confirm({
+      title: `${targets.length} Einträge löschen?`,
+      text: (
+        <>
+          {targets.slice(0, 6).map((e) => e.name).join(", ")}
+          {targets.length > 6 ? ` und ${targets.length - 6} weitere` : ""} werden endgültig gelöscht
+          {folders ? ` – ${folders === 1 ? "der Ordner" : `${folders} Ordner`} mit allem Inhalt` : ""}.
+        </>
+      ),
+      confirm: `${targets.length} löschen`,
+      danger: true,
+    });
+    if (!ok) return;
+    const failed: string[] = [];
+    for (const entry of targets) {
+      try {
+        await api.del(`${base}/files?path=${enc(entry.path)}`);
+        if (open?.path === entry.path || open?.path.startsWith(entry.path + "/")) setOpen(null);
+      } catch {
+        failed.push(entry.name);
+      }
+    }
+    setSelected(new Set(failed.length ? targets.filter((e) => failed.includes(e.name)).map((e) => e.path) : []));
+    if (failed.length) fail(new Error(`Nicht gelöscht: ${failed.join(", ")}`));
+    if (failed.length < targets.length) toast(`${targets.length - failed.length} Einträge gelöscht`);
+    load();
+  };
 
   const load = useCallback(async () => {
     try {
@@ -310,10 +369,42 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
           )}
         </div>
         {error && <p className="muted">{error}</p>}
+        {selected.size > 0 && (
+          <div className="selection-bar">
+            <span>{selected.size} ausgewählt</span>
+            <button className="btn ghost small" onClick={() => setSelected(new Set())}>
+              Auswahl aufheben
+            </button>
+            <span className="spacer" />
+            <button className="btn danger small" onClick={removeSelected}>
+              {selected.size} löschen
+            </button>
+          </div>
+        )}
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
+                {canWrite && (
+                  <th className="select-col">
+                    {(() => {
+                      const all = (entries ?? []).filter(deletable);
+                      const count = all.filter((e) => selected.has(e.path)).length;
+                      return (
+                        <input
+                          type="checkbox"
+                          aria-label="Alle auswählen"
+                          disabled={all.length === 0}
+                          checked={all.length > 0 && count === all.length}
+                          ref={(el) => {
+                            if (el) el.indeterminate = count > 0 && count < all.length;
+                          }}
+                          onChange={(e) => setSelected(new Set(e.target.checked ? all.map((x) => x.path) : []))}
+                        />
+                      );
+                    })()}
+                  </th>
+                )}
                 <th>Name</th>
                 <th className="right">Größe</th>
                 <th>Geändert</th>
@@ -323,7 +414,7 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
             <tbody>
               {path && (
                 <tr className="clickable" onClick={() => setPath(parent(path))}>
-                  <td colSpan={4}>
+                  <td colSpan={canWrite ? 5 : 4}>
                     <span className="file-row">
                       <span className="ico">↰</span> Eine Ebene höher
                     </span>
@@ -335,8 +426,26 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
                   key={entry.path}
                   className="clickable"
                   onClick={() => (entry.directory ? setPath(entry.path) : openFile(entry))}
-                  style={open?.path === entry.path ? { background: "var(--raise)" } : undefined}
+                  style={open?.path === entry.path || selected.has(entry.path) ? { background: "var(--raise)" } : undefined}
                 >
+                  {canWrite && (
+                    <td
+                      className="select-col"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (deletable(entry)) toggle(entry, e.shiftKey);
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={`${entry.name} auswählen`}
+                        disabled={!deletable(entry)}
+                        checked={selected.has(entry.path)}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => toggle(entry, (e.nativeEvent as MouseEvent).shiftKey)}
+                      />
+                    </td>
+                  )}
                   <td>
                     <span className="file-row">
                       <span className="ico">{entry.directory ? "▸" : isJar(entry.name) ? "◆" : "·"}</span>
