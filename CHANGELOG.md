@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.2.0] – 2026-12-17
+
+### Neu
+- Proxy-Befehle: Unter *Einstellungen → Proxy-Befehle* pro Befehl festlegen, ob ihn alle, nur Spieler mit `nexonet.command.<befehl>` oder niemand benutzen darf – z. B. `/server` nur fürs Team. Gilt auch für Server-Befehle wie `/plugins`, gesperrte Befehle verschwinden aus der Tab-Vervollständigung (Velocity)
+- Java-API für Plugins (`nexonet-api`): Server starten, stoppen und abwarten, Spieler verschieben, Konsolenbefehle – über JitPack als `com.github.JadnK.NexoNet:nexonet-api` oder als Jar im Release
+- API-Endpunkt `GET /api/network/commands` mit den Befehlen der laufenden Proxies
+
 ## [1.1.1] – 2026-12-17
 
 ### Behoben
@@ -161,6 +168,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.2.0]: https://github.com/JadnK/NexoNet/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/JadnK/NexoNet/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/JadnK/NexoNet/compare/v1.0.6...v1.1.0
 [1.0.6]: https://github.com/JadnK/NexoNet/compare/v1.0.5...v1.0.6
