@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.0] – 2026-12-17
+
+### Neu
+- Statische Server bleiben nach dem Stoppen als „Gestoppt“ in der Liste: Dateien und Plugins bearbeiten (z. B. eine Welt tauschen), dann „Starten“. Ein von Hand gestoppter statischer Server startet nicht mehr von selbst neu
+- Statische Tasks haben kein eigenes Template mehr – du verwaltest sie direkt über ihre Dateien; Plugins aus `global-server` kommen weiterhin dazu
+- Dynamische Tasks: „Dauerhafte Dateien und Ordner“ werden beim Stoppen gesichert und beim nächsten Start wieder eingespielt, z. B. `plugins/LuckPerms`
+- Upload-Fortschritt mit Balken, Prozent, MB und Dateianzahl – in Dateien, Plugins und bei eigenen Jars
+- Spieler-Fenster neu: Übersicht, Ränge und eigene Rechte pro Spieler (auch befristet oder nur für einen Task)
+- Spieler mit eigenen Rechten werden in den Listen markiert
+- „Alle Spieler“: jeder, der schon einmal online war, lässt sich auch offline verwalten; Unbekannte über Mojang suchen
+- API: `POST /api/services/{name}/start`, `GET /api/players/known`
+
 ## [1.3.0] – 2026-12-17
 
 ### Neu
@@ -181,6 +193,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.4.0]: https://github.com/JadnK/NexoNet/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/JadnK/NexoNet/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/JadnK/NexoNet/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/JadnK/NexoNet/compare/v1.1.0...v1.1.1
