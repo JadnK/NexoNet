@@ -13,6 +13,7 @@ import de.jadenk.nexonet.node.service.ServiceInfo;
 import de.jadenk.nexonet.node.service.ServiceState;
 import de.jadenk.nexonet.node.util.Json;
 import io.javalin.Javalin;
+import io.javalin.http.BadRequestResponse;
 import io.javalin.http.NotFoundResponse;
 
 import java.util.LinkedHashMap;
@@ -74,6 +75,33 @@ final class SystemRoutes {
                                 + "siehe docs/hardening.md (services.runAsUser)."));
             }
             ctx.json(overview);
+        });
+
+        app.get("/api/system/update", ctx -> {
+            Api.access(ctx).require(Permission.SETTINGS_MANAGE);
+            ctx.json(s.updater().view(!"false".equals(s.settings().get("updates.check"))));
+        });
+
+        app.post("/api/system/update/check", ctx -> {
+            Api.access(ctx).require(Permission.SETTINGS_MANAGE);
+            s.updater().check();
+            ctx.json(s.updater().view(!"false".equals(s.settings().get("updates.check"))));
+        });
+
+        app.post("/api/system/update/install", ctx -> {
+            AccessContext access = Api.access(ctx);
+            access.require(Permission.SETTINGS_MANAGE);
+            de.jadenk.nexonet.node.update.Updater updater = s.updater();
+            if (!updater.available()) {
+                throw new BadRequestResponse("Es ist kein neueres Update verfügbar.");
+            }
+            try {
+                updater.install(updater.latest());
+            } catch (IllegalStateException e) {
+                throw new BadRequestResponse(e.getMessage());
+            }
+            s.audit().log(access, "system.update", updater.latest().version(), "von " + de.jadenk.nexonet.node.Version.get());
+            ctx.json(updater.view(!"false".equals(s.settings().get("updates.check"))));
         });
 
         app.post("/api/autoscaler", ctx -> {

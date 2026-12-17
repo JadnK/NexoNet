@@ -31,6 +31,7 @@ public final class SettingsService {
         EDITABLE.put("network.hubCommand", "true");
         EDITABLE.put("security.sessionHours", "12");
         EDITABLE.put("security.require2fa", "false");
+        EDITABLE.put("updates.check", "true");
     }
 
     private final Database db;

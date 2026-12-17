@@ -26,6 +26,7 @@ import de.jadenk.nexonet.node.task.TaskService;
 import de.jadenk.nexonet.node.template.TemplateService;
 import de.jadenk.nexonet.node.util.Ids;
 import de.jadenk.nexonet.node.util.SafeFs;
+import de.jadenk.nexonet.node.update.Updater;
 import de.jadenk.nexonet.node.web.WebServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,10 +51,20 @@ import java.util.Locale;
 public final class NexoNet {
 
     private static Logger log;
+    /** Kept for the relaunch after an update. */
+    private static String[] programArgs = new String[0];
 
     private final List<Runnable> shutdownSteps = new ArrayList<>();
 
+    /** Ends the process from a separate thread so the caller (e.g. an HTTP request) can finish. */
+    static void exitAsync(int code) {
+        Thread thread = new Thread(() -> System.exit(code), "nexonet-exit");
+        thread.setDaemon(false);
+        thread.start();
+    }
+
     public static void main(String[] args) throws Exception {
+        programArgs = args.clone();
         Arguments arguments = Arguments.parse(args);
         if (arguments.version) {
             System.out.println("NexoNet " + Version.get());
@@ -122,6 +133,9 @@ public final class NexoNet {
         BridgeServer bridge = new BridgeServer(config.nodeName, config, host, client);
         bridge.start();
         client.bind(host, bridge);
+        // Workers follow the head node's version automatically.
+        Updater updater = new Updater(programArgs, NexoNet::exitAsync);
+        client.onHeadVersion(updater::followHead);
         client.start();
         shutdownSteps.add(host::shutdown);
         shutdownSteps.add(client::stop);
@@ -183,9 +197,10 @@ public final class NexoNet {
         }
 
         AutoScaler autoScaler = new AutoScaler(tasks, services);
+        Updater updater = new Updater(programArgs, NexoNet::exitAsync);
         HeadServices.SetupState setup = new HeadServices.SetupState(null);
         HeadServices head = new HeadServices(dataDir, config, configFile, db, events, settings, users, sessions, audit,
-                tasks, templates, software, java, jobs, nodes, services, marketplace, cluster, autoScaler, setup,
+                tasks, templates, software, java, jobs, nodes, services, marketplace, cluster, autoScaler, updater, setup,
                 System.currentTimeMillis());
 
         WebServer web = new WebServer(head);
@@ -224,6 +239,7 @@ public final class NexoNet {
                     └───────────────────────────────────────────────────────────┘""", url, token);
         }
         autoScaler.start();
+        updater.startAutoCheck(() -> !"false".equals(settings.get("updates.check")));
         if (!config.resources.hostServices) {
             log.info("Diese Head-Node startet selbst keine Services – nur verbundene Worker werden genutzt.");
         }
@@ -244,6 +260,8 @@ public final class NexoNet {
                 }
             }
         }
+        // After an update without systemd: start the new version once everything is released.
+        Updater.runPendingRelaunch();
     }
 
     /** Owner-only permissions for files with secrets (no-op on Windows). */

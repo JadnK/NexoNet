@@ -41,6 +41,7 @@ public record HeadServices(
         MarketplaceService marketplace,
         ClusterServer cluster,
         AutoScaler autoScaler,
+        de.jadenk.nexonet.node.update.Updater updater,
         SetupState setup,
         long startedAt) {
 
