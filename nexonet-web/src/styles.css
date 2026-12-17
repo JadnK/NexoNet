@@ -556,3 +556,18 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--s-13); }
 .jobs-pop .job { padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
 .jobs-pop .job:last-child { border-bottom: 0; }
 .jobs-pop pre { margin: 6px 0 0; max-height: 120px; overflow: auto; color: var(--muted); white-space: pre-wrap; }
+
+/* release notes in the update dialog */
+.release-notes {
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  padding: 12px 16px;
+}
+.release-notes h3 { font-size: 0.95rem; margin: 10px 0 4px; color: var(--track); }
+.release-notes h3:first-child { margin-top: 0; }
+.release-notes p { margin: 2px 0; }
+.release-notes .bullet { padding-left: 16px; position: relative; }
+.release-notes .bullet::before { content: ""; position: absolute; left: 3px; top: 0.6em; width: 6px; height: 6px; border-radius: 50%; background: var(--yellow); }

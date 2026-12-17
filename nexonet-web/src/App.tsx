@@ -5,6 +5,7 @@ import { useLive, useLiveStatus } from "./live";
 import type { Service } from "./api";
 import { Lamp, SignalMark } from "./ui";
 import Jobs from "./components/Jobs";
+import UpdateDialog from "./components/UpdateDialog";
 import Login from "./pages/Login";
 import Setup from "./pages/Setup";
 import Dashboard from "./pages/Dashboard";
@@ -101,6 +102,7 @@ function Shell({ children }: { children: ReactNode }) {
           </span>
         </header>
         <main className="content">{children}</main>
+        <UpdateDialog />
       </div>
     </div>
   );

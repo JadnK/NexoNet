@@ -204,7 +204,16 @@ version                      Version anzeigen
 
 ## Update
 
-Das Installationsskript erneut ausführen – es behält Konfiguration und Daten, tauscht nur die Jar
+**Im Panel:** NexoNet sucht alle 6 Stunden auf GitHub nach einer neuen Version. Gibt es eine, fragt
+das Panel Admins beim Öffnen, ob sie installiert werden soll („Später“ blendet sie bis zur nächsten
+Version aus). NexoNet lädt die Jar, prüft sie gegen die `SHA256SUMS` des Releases, stoppt alle
+Server sauber und startet neu – als systemd-Dienst über `Restart=on-failure`, sonst startet es sich
+selbst im selben Terminal neu. Worker-Nodes sehen beim Wiederverbinden die neue Version der
+Head-Node und aktualisieren sich selbst. Abschalten lässt sich die Suche unter Einstellungen → Updates.
+
+In Docker geht das nicht – dort `docker compose build --pull && docker compose up -d`.
+
+**Von Hand:** Das Installationsskript erneut ausführen – es behält Konfiguration und Daten, tauscht nur die Jar
 und startet den Dienst neu. Von Hand:
 
 ```bash

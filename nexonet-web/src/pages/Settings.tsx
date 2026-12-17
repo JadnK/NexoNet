@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { api, type Overview } from "../api";
+import { api, type Overview, type UpdateInfo } from "../api";
+import { OPEN_UPDATE_EVENT } from "../components/UpdateDialog";
+import { relTime } from "../format";
 import { Check, Field, Loading, Notice, PageHeader, useFeedback } from "../ui";
 
 interface SettingsData {
@@ -51,6 +53,7 @@ export default function Settings() {
   const [data, setData] = useState<SettingsData | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [paused, setPaused] = useState(false);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const { toast, fail, confirm } = useFeedback();
 
   const load = async () => {
@@ -61,6 +64,7 @@ export default function Settings() {
     setValues(strings);
     const overview = await api.get<Overview>("/api/overview");
     setPaused(overview.autoScalerPaused);
+    api.get<UpdateInfo>("/api/system/update").then(setUpdate).catch(() => undefined);
   };
 
   useEffect(() => {
@@ -239,6 +243,69 @@ export default function Settings() {
             label="Auto-Scaler anhalten"
             hint="Es werden keine Services mehr automatisch gestartet oder gestoppt."
           />
+        </div>
+      </div>
+
+      <div className="form-block">
+        <div className="explain">
+          <h2>Updates</h2>
+          <p>NexoNet sucht alle 6 Stunden auf GitHub nach einer neuen Version und bietet sie Admins beim Öffnen des Panels an.</p>
+        </div>
+        <div className="fields">
+          {update && (
+            <table className="table">
+              <tbody>
+                <tr>
+                  <td className="muted">Installiert</td>
+                  <td>{update.current}</td>
+                </tr>
+                <tr>
+                  <td className="muted">Neueste Version</td>
+                  <td>
+                    {update.latest ?? "–"}
+                    {update.available && (
+                      <span className="tag yellow" style={{ marginLeft: 8 }}>
+                        Update verfügbar
+                      </span>
+                    )}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="muted">Zuletzt geprüft</td>
+                  <td>{update.checkedAt ? relTime(update.checkedAt) : "noch nie"}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+          {update?.error && <Notice kind="error">{update.error}</Notice>}
+          {update?.blocker && <Notice>{update.blocker}</Notice>}
+          <Check
+            checked={v("updates.check") !== "false"}
+            onChange={(c) => set("updates.check", String(c))}
+            label="Automatisch nach Updates suchen"
+            hint="Gilt nach dem Speichern."
+          />
+          <div className="row">
+            <button
+              className="btn"
+              onClick={async () => {
+                try {
+                  const result = await api.post<UpdateInfo>("/api/system/update/check");
+                  setUpdate(result);
+                  toast(result.available ? `NexoNet ${result.latest} ist verfügbar` : `NexoNet ${result.current} ist aktuell`);
+                } catch (e) {
+                  fail(e);
+                }
+              }}
+            >
+              Jetzt prüfen
+            </button>
+            {update?.available && !update.blocker && (
+              <button className="btn primary" onClick={() => window.dispatchEvent(new Event(OPEN_UPDATE_EVENT))}>
+                NexoNet {update.latest} installieren
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

@@ -58,6 +58,23 @@ export const api = {
 
 export const enc = encodeURIComponent;
 
+export interface UpdateInfo {
+  current: string;
+  latest: string | null;
+  notes: string | null;
+  url: string | null;
+  publishedAt: string | null;
+  available: boolean;
+  checkedAt: number | null;
+  error: string | null;
+  state: "IDLE" | "DOWNLOADING" | "RESTARTING" | "FAILED";
+  message: string | null;
+  progress: number;
+  /** Why this installation cannot update itself (Docker, dev build, no write access). */
+  blocker: string | null;
+  autoCheck: boolean;
+}
+
 export type ServiceState = "PREPARING" | "STARTING" | "RUNNING" | "STOPPING" | "STOPPED" | "CRASHED";
 
 export interface PlayerInfo { uuid: string; name: string; server?: string | null }
