@@ -128,7 +128,7 @@ export interface Service {
   host?: string; port: number; pid: number; memoryMb: number; staticService: boolean; standalone: boolean;
   version: string; build?: string; onlinePlayers: number; maxPlayers: number; players: PlayerInfo[];
   tps?: number | null; mspt?: number | null; heapUsed: number; heapMax: number; cpu: number; rss: number;
-  bridgeConnected: boolean; createdAt: number; startedAt: number; message?: string | null; exitCode?: number | null;
+  bridgeConnected: boolean; bridgeOutdated?: boolean; bridgeVersion?: string | null; createdAt: number; startedAt: number; message?: string | null; exitCode?: number | null;
 }
 
 export interface Task {

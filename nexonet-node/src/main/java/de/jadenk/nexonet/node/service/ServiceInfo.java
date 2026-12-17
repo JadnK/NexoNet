@@ -44,6 +44,10 @@ public final class ServiceInfo {
 
     @JsonIgnore
     public volatile String bridgeToken;
+    /** Version of the NexoNet bridge on this server; empty for bridges older than 1.3.0. */
+    public volatile String bridgeVersion;
+    /** The bridge is older than the head – rules like Proxy-Befehle need a restart of this service. */
+    public volatile boolean bridgeOutdated;
     /** Commands registered on this proxy, as its bridge reported them. */
     @JsonIgnore
     public volatile List<String> proxyCommands = List.of();

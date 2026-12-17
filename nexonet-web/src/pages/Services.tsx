@@ -109,6 +109,11 @@ export default function Services() {
                 <td>
                   <StateLabel state={s.state} />
                   {s.message && s.state !== "RUNNING" && <div className="faint small">{s.message}</div>}
+                  {s.bridgeOutdated && s.state === "RUNNING" && (
+                    <div className="small" style={{ color: "var(--yellow)" }} title="Die NexoNet-Bridge auf diesem Server stammt von einer älteren Version. Neue Funktionen wie Proxy-Befehle greifen erst nach einem Neustart.">
+                      Bridge veraltet – neu starten
+                    </div>
+                  )}
                 </td>
                 <td>{s.node}</td>
                 <td className="mono small">{s.port ? `${s.host ?? ""}:${s.port}` : "–"}</td>

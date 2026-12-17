@@ -47,8 +47,15 @@ public final class ServiceDirectory {
     private volatile JsonObject network = new JsonObject();
     private volatile int onlinePlayers;
 
+    private volatile Runnable onChange = () -> { };
+
     public ServiceDirectory(Registry registry) {
         this.registry = registry;
+    }
+
+    /** Runs after every update of the services or the network settings (e.g. to enforce maintenance). */
+    public void onChange(Runnable listener) {
+        this.onChange = listener == null ? () -> { } : listener;
     }
 
     public void handle(String type, JsonObject message) {
@@ -61,8 +68,13 @@ public final class ServiceDirectory {
             case Protocol.SERVICE_REMOVE -> remove(BridgeClient.string(message, "name", ""));
             case Protocol.NETWORK -> network = message;
             default -> {
-                // not for the directory
+                return; // not for the directory
             }
+        }
+        try {
+            onChange.run();
+        } catch (RuntimeException e) {
+            // a listener must never break the directory
         }
     }
 

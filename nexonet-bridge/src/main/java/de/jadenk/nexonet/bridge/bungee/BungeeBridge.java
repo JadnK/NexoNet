@@ -55,6 +55,7 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
 
     @Override
     public void onEnable() {
+        directory.onChange(this::enforceMaintenance);
         guardToken = Protocol.env(Protocol.ENV_GUARD_TOKEN);
         client = BridgeClient.fromEnvironment(new BridgeClient.Log() {
             @Override
@@ -135,6 +136,40 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
         if (registered.remove(name)) {
             getProxy().getServers().remove(name);
             getLogger().info("Server " + name + " abgemeldet");
+        }
+    }
+
+    /**
+     * Maintenance switched on: players without {@code nexonet.maintenance.bypass} leave right away –
+     * network maintenance kicks them, maintenance of a task sends them from its servers to a lobby.
+     */
+    private void enforceMaintenance() {
+        if (client == null) {
+            return;
+        }
+        boolean network = directory.maintenance();
+        for (ProxiedPlayer player : getProxy().getPlayers()) {
+            if (player.hasPermission(Protocol.PERM_MAINTENANCE_BYPASS)) {
+                continue;
+            }
+            if (network) {
+                player.disconnect(text(directory.text("maintenanceKick", "<red>Wartungsarbeiten")));
+                continue;
+            }
+            if (player.getServer() == null) {
+                continue;
+            }
+            String name = player.getServer().getInfo().getName();
+            if (directory.get(name).filter(ServiceDirectory.Entry::maintenance).isEmpty()) {
+                continue;
+            }
+            Optional<ServerInfo> lobby = fallback(player, Set.of(name));
+            if (lobby.isPresent()) {
+                player.connect(lobby.get());
+                player.sendMessage(text("<yellow>" + name + " ist jetzt in Wartung – du wurdest in die Lobby geschickt."));
+            } else {
+                player.disconnect(text("<red>" + name + " ist gerade in Wartung, und keine andere Lobby ist frei."));
+            }
         }
     }
 
@@ -316,7 +351,7 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
         if (welcome.has("network")) {
             directory.setNetwork(welcome.getAsJsonObject("network"));
         }
-        client.send(BridgeClient.message(Protocol.READY));
+        client.send(BridgeClient.ready());
         JsonObject commands = BridgeClient.message(Protocol.PROXY_COMMANDS);
         JsonArray list = new JsonArray();
         getProxy().getPluginManager().getCommands().stream().map(java.util.Map.Entry::getKey).sorted().limit(500).forEach(list::add);

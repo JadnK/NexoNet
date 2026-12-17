@@ -219,6 +219,8 @@ public final class PlatformConfigurer {
         placeholder.put("motd", "NexoNet");
         placeholder.put("address", "127.0.0.1:1");
         placeholder.put("restricted", false);
+        // NexoNet registers every server itself; old entries ("lobby" from a copied config) would appear twice.
+        servers.keySet().removeIf(name -> !name.equals("nexonet-fallback"));
         servers.put("nexonet-fallback", placeholder);
         config.put("servers", servers);
 

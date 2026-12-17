@@ -218,6 +218,31 @@ public final class BridgeClient {
 
     /* ---------------------------------------------------------------- helpers */
 
+    /** Version of this bridge jar (from plugin.yml), sent with READY so the panel can spot old bridges. */
+    public static final String VERSION = readVersion();
+
+    private static String readVersion() {
+        try (var in = BridgeClient.class.getResourceAsStream("/plugin.yml")) {
+            if (in != null) {
+                for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\\R")) {
+                    if (line.startsWith("version:")) {
+                        return line.substring(8).trim().replace("'", "").replace("\"", "");
+                    }
+                }
+            }
+        } catch (java.io.IOException ignored) {
+            // unknown
+        }
+        return "";
+    }
+
+    /** READY with this bridge's version. */
+    public static JsonObject ready() {
+        JsonObject message = message(Protocol.READY);
+        message.addProperty("version", VERSION);
+        return message;
+    }
+
     public static JsonObject message(String type) {
         JsonObject message = new JsonObject();
         message.addProperty("t", type);

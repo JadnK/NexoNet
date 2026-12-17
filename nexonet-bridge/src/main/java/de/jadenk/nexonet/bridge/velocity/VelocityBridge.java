@@ -28,6 +28,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.slf4j.Logger;
 
 import java.net.InetSocketAddress;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -63,6 +64,7 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
 
     @Subscribe
     public void onInitialize(ProxyInitializeEvent event) {
+        directory.onChange(this::enforceMaintenance);
         client = BridgeClient.fromEnvironment(new BridgeClient.Log() {
             @Override
             public void info(String message) {
@@ -175,6 +177,21 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
         proxy.registerServer(new ServerInfo(entry.name(), new InetSocketAddress(entry.host(), entry.port())));
         registered.add(entry.name());
         logger.info("Server {} angemeldet ({}:{})", entry.name(), entry.host(), entry.port());
+        removeForeignServers();
+    }
+
+    /**
+     * Servers from the [servers] section of velocity.toml (e.g. "lobby" from an old config) would show up
+     * next to NexoNet's Lobby-1 in /server and as fallback. NexoNet registers every server itself.
+     */
+    private void removeForeignServers() {
+        for (RegisteredServer server : List.copyOf(proxy.getAllServers())) {
+            String name = server.getServerInfo().getName();
+            if (!registered.contains(name)) {
+                proxy.unregisterServer(server.getServerInfo());
+                logger.info("Server {} aus velocity.toml entfernt – NexoNet meldet die Server selbst an", name);
+            }
+        }
     }
 
     @Override
@@ -182,6 +199,39 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
         if (registered.remove(name)) {
             proxy.getServer(name).ifPresent(server -> proxy.unregisterServer(server.getServerInfo()));
             logger.info("Server {} abgemeldet", name);
+        }
+    }
+
+    /**
+     * Maintenance switched on: players without {@code nexonet.maintenance.bypass} leave right away –
+     * network maintenance kicks them, maintenance of a task sends them from its servers to a lobby.
+     */
+    private void enforceMaintenance() {
+        if (client == null) {
+            return;
+        }
+        boolean network = directory.maintenance();
+        for (Player player : proxy.getAllPlayers()) {
+            if (player.hasPermission(Protocol.PERM_MAINTENANCE_BYPASS)) {
+                continue;
+            }
+            if (network) {
+                player.disconnect(text(directory.text("maintenanceKick", "<red>Wartungsarbeiten")));
+                continue;
+            }
+            player.getCurrentServer().ifPresent(connection -> {
+                String name = connection.getServerInfo().getName();
+                if (directory.get(name).filter(ServiceDirectory.Entry::maintenance).isEmpty()) {
+                    return;
+                }
+                Optional<RegisteredServer> lobby = fallback(player, Set.of(name));
+                if (lobby.isPresent()) {
+                    player.createConnectionRequest(lobby.get()).fireAndForget();
+                    player.sendMessage(text("<yellow>" + name + " ist jetzt in Wartung – du wurdest in die Lobby geschickt."));
+                } else {
+                    player.disconnect(text("<red>" + name + " ist gerade in Wartung, und keine andere Lobby ist frei."));
+                }
+            });
         }
     }
 
@@ -305,7 +355,8 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
         if (welcome.has("network")) {
             directory.setNetwork(welcome.getAsJsonObject("network"));
         }
-        client.send(BridgeClient.message(Protocol.READY));
+        client.send(BridgeClient.ready());
+        removeForeignServers();
         reportCommands();
         if (ranks != null) {
             ranks.onWelcome();
