@@ -1,4 +1,5 @@
 [versions]
+gson = "2.11.0"
 javalin = "6.7.0"
 jackson = "2.20.1"
 sqlite = "3.55.0.0"
@@ -15,6 +16,7 @@ shadow = "9.2.2"
 node-gradle = "7.1.0"
 
 [libraries]
+gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 javalin = { module = "io.javalin:javalin", version.ref = "javalin" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 jackson-jsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref = "jackson" }

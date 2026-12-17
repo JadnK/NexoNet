@@ -49,7 +49,8 @@ jobs:
           cp nexonet-node/build/libs/NexoNet-${{ steps.tag.outputs.version }}.jar dist/
           cp dist/NexoNet-${{ steps.tag.outputs.version }}.jar dist/NexoNet.jar
           cp packaging/install.sh dist/
-          cd dist && sha256sum NexoNet-*.jar NexoNet.jar install.sh > SHA256SUMS
+          cp nexonet-api/build/libs/nexonet-api-${{ steps.tag.outputs.version }}.jar dist/
+          cd dist && sha256sum NexoNet-*.jar NexoNet.jar nexonet-api-*.jar install.sh > SHA256SUMS
 
       - name: Release notes from CHANGELOG
         run: |

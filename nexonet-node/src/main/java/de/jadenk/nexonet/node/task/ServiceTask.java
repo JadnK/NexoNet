@@ -150,7 +150,9 @@ public final class ServiceTask {
             }
         }
         for (String key : environmentVariables.keySet()) {
-            if (!key.matches("[A-Z_][A-Z0-9_]{0,63}") || key.startsWith("NEXONET_")) {
+            // NEXONET_* is set by NexoNet itself (bridge token, service name) – except the two for the plugin API.
+            boolean api = key.equals("NEXONET_API_URL") || key.equals("NEXONET_API_TOKEN");
+            if (!key.matches("[A-Z_][A-Z0-9_]{0,63}") || (key.startsWith("NEXONET_") && !api)) {
                 throw new IllegalArgumentException("Ungültige Umgebungsvariable: " + key);
             }
         }

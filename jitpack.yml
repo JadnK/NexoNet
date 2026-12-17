@@ -1,0 +1,5 @@
+# Builds only the Java API (nexonet-api) for plugins: com.github.JadnK.NexoNet:nexonet-api:<tag>
+jdk:
+  - openjdk21
+install:
+  - ./gradlew :nexonet-api:publishToMavenLocal -Pnexonet.skipWeb=true -Pversion=$VERSION

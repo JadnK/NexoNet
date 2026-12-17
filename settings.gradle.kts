@@ -20,6 +20,7 @@ rootProject.name = "nexonet"
 
 include(
     "nexonet-protocol",
+    "nexonet-api",
     "nexonet-bridge",
     "nexonet-web",
     "nexonet-node",
