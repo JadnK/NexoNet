@@ -23,6 +23,51 @@ function isJar(name: string) {
   return /\.jar(\.disabled)?$/i.test(name);
 }
 
+interface UploadItem {
+  file: File;
+  /** Relative to the current folder, e.g. "LuckPerms/config.yml" for folder uploads. */
+  path: string;
+}
+
+function fromFileList(files: FileList | File[]): UploadItem[] {
+  return Array.from(files).map((file) => ({ file, path: file.webkitRelativePath || file.name }));
+}
+
+/** Reads a dropped file or folder (recursively) into upload items. */
+async function walk(entry: FileSystemEntry, prefix: string): Promise<UploadItem[]> {
+  if (entry.isFile) {
+    const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject));
+    return [{ file, path: prefix + entry.name }];
+  }
+  const reader = (entry as FileSystemDirectoryEntry).createReader();
+  const children: FileSystemEntry[] = [];
+  for (;;) {
+    const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
+    if (!batch.length) break;
+    children.push(...batch);
+  }
+  const nested = await Promise.all(children.map((child) => walk(child, `${prefix}${entry.name}/`)));
+  return nested.flat();
+}
+
+/** Splits uploads into requests of at most 100 files and about 60 MB. */
+function batches(items: UploadItem[]): UploadItem[][] {
+  const result: UploadItem[][] = [];
+  let current: UploadItem[] = [];
+  let size = 0;
+  for (const item of items) {
+    if (current.length && (current.length >= 100 || size + item.file.size > 60 * 1024 * 1024)) {
+      result.push(current);
+      current = [];
+      size = 0;
+    }
+    current.push(item);
+    size += item.file.size;
+  }
+  if (current.length) result.push(current);
+  return result;
+}
+
 /** Browse, edit, upload, rename and delete files of a template or service. */
 export default function FileManager({ base, canWrite, canPlugins, archive, label }: Props) {
   const [path, setPath] = useState("");
@@ -33,6 +78,7 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
   const [prompt, setPrompt] = useState<{ kind: "mkdir" | "file" | "rename"; entry?: FileEntry } | null>(null);
   const [promptValue, setPromptValue] = useState("");
   const uploadRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const { toast, fail, confirm } = useFeedback();
 
@@ -80,16 +126,28 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
     }
   };
 
-  const upload = async (files: FileList | File[]) => {
-    const list = Array.from(files);
-    if (!list.length) return;
-    if (list.some((f) => isJar(f.name)) && !canPlugins) {
+  const upload = async (items: UploadItem[]) => {
+    if (!items.length) return;
+    if (items.some((item) => isJar(item.file.name)) && !canPlugins) {
       fail(new Error("Für .jar-Dateien fehlt die Plugin-Berechtigung"));
       return;
     }
     try {
-      await api.upload(`${base}/files/upload?path=${enc(path)}`, list);
-      toast(`${list.length} Datei${list.length === 1 ? "" : "en"} hochgeladen`);
+      // Large folders go up in several requests (the server accepts up to 80 MB per request).
+      for (const batch of batches(items)) {
+        await api.upload(
+          `${base}/files/upload?path=${enc(path)}`,
+          batch.map((item) => item.file),
+          "files",
+          batch.map((item) => item.path),
+        );
+      }
+      const folders = new Set(items.filter((item) => item.path.includes("/")).map((item) => item.path.split("/")[0]));
+      toast(
+        folders.size
+          ? `${folders.size === 1 ? `Ordner ${[...folders][0]}` : `${folders.size} Ordner`} mit ${items.length} Dateien hochgeladen`
+          : `${items.length} Datei${items.length === 1 ? "" : "en"} hochgeladen`,
+      );
       load();
     } catch (e) {
       fail(e);
@@ -143,7 +201,18 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
-    if (canWrite && e.dataTransfer.files.length) upload(e.dataTransfer.files);
+    if (!canWrite) return;
+    // Entries must be taken synchronously – the browser empties dataTransfer after the event.
+    const entries = Array.from(e.dataTransfer.items)
+      .map((item) => item.webkitGetAsEntry?.())
+      .filter((entry): entry is FileSystemEntry => !!entry);
+    if (entries.length) {
+      Promise.all(entries.map((entry) => walk(entry, "")))
+        .then((nested) => upload(nested.flat()))
+        .catch(fail);
+    } else if (e.dataTransfer.files.length) {
+      upload(fromFileList(e.dataTransfer.files));
+    }
   };
 
   const parts = path ? path.split("/") : [];
@@ -181,9 +250,33 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
                 Neuer Ordner
               </button>
               <button className="btn small" onClick={() => uploadRef.current?.click()}>
-                Hochladen
+                Dateien hochladen
               </button>
-              <input ref={uploadRef} type="file" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
+              <button className="btn small" onClick={() => folderRef.current?.click()}>
+                Ordner hochladen
+              </button>
+              <input
+                ref={uploadRef}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => {
+                  if (e.target.files) upload(fromFileList(e.target.files));
+                  e.target.value = "";
+                }}
+              />
+              <input
+                ref={(el) => {
+                  folderRef.current = el;
+                  el?.setAttribute("webkitdirectory", "");
+                }}
+                type="file"
+                hidden
+                onChange={(e) => {
+                  if (e.target.files) upload(fromFileList(e.target.files));
+                  e.target.value = "";
+                }}
+              />
             </>
           )}
           {archive && (

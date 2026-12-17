@@ -28,6 +28,7 @@ Statuscode und `{"error": "…"}`.
 | GET | `/api/services/{name}/console?lines=200` | Letzte Konsolenzeilen |
 | GET | `/api/services/{name}/files?path=plugins` | Ordnerinhalt |
 | GET | `/api/services/{name}/files/content?path=server.properties` | Dateiinhalt |
+| POST | `/api/services/{name}/files/upload?path=plugins` | Hochladen: Multipart `files`, für Ordner zusätzlich `paths` mit dem relativen Pfad je Datei |
 | GET | `/api/services/{name}/plugins` | Installierte Plugins mit Name und Version |
 
 **Tasks**

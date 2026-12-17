@@ -45,9 +45,13 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body ?? {}),
   putText: <T>(path: string, text: string) => request<T>("PUT", path, text, true),
   del: <T>(path: string) => request<T>("DELETE", path),
-  upload: <T>(path: string, files: File[] | FileList, field = "files") => {
+  /** `paths`: relative path per file (folder uploads), in the same order as `files`. */
+  upload: <T>(path: string, files: File[] | FileList, field = "files", paths?: string[]) => {
     const form = new FormData();
-    Array.from(files).forEach((file) => form.append(field, file));
+    Array.from(files).forEach((file, i) => {
+      form.append(field, file);
+      if (paths) form.append("paths", paths[i]);
+    });
     return request<T>("POST", path, form);
   },
 };
@@ -69,7 +73,7 @@ export interface Service {
 export interface Task {
   name: string; environment: string; version: string; build: string; customJar: string;
   memoryMb: number; minOnline: number; maxOnline: number; maxPlayers: number; startPort: number;
-  staticServices: boolean; standalone: boolean; enabled: boolean; maintenance: boolean;
+  staticServices: boolean; standalone: boolean; enabled: boolean; maintenance: boolean; whitelist: boolean;
   fallback: boolean; fallbackPriority: number; templates: string[]; jvmPreset: string;
   jvmFlags: string[]; processArgs: string[]; javaRuntime: string; nodes: string[];
   environmentVariables: Record<string, string>; startOrder: number;

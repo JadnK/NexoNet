@@ -144,6 +144,25 @@ final class FileRoutes {
         return file;
     }
 
+    /** A relative path from a folder upload: every segment must be a valid name, no "..", no absolute paths. */
+    static String cleanRelative(String path) {
+        String[] segments = (path == null ? "" : path.replace('\\', '/')).split("/");
+        StringBuilder result = new StringBuilder();
+        for (String segment : segments) {
+            if (segment.isEmpty()) {
+                continue;
+            }
+            if (segment.equals(".") || segment.equals("..") || segment.contains(":")) {
+                throw new BadRequestResponse("Ungültiger Pfad: " + path);
+            }
+            result.append(result.isEmpty() ? "" : "/").append(segment);
+        }
+        if (result.isEmpty()) {
+            throw new BadRequestResponse("Ungültiger Dateiname");
+        }
+        return result.toString();
+    }
+
     private static String join(String dir, String file) {
         String base = dir == null ? "" : dir.replace('\\', '/');
         while (base.endsWith("/")) {
@@ -201,9 +220,13 @@ final class FileRoutes {
             boolean jars = files.stream().anyMatch(f -> isJar(f.filename()));
             Target target = resolver.resolve(ctx, access, jars ? Mode.PLUGINS : Mode.WRITE);
             String dir = ctx.queryParam("path");
+            // Folder uploads send each file's relative path ("LuckPerms/config.yml") alongside it.
+            List<String> relative = ctx.formParams("paths");
             List<String> written = new ArrayList<>();
-            for (UploadedFile file : files) {
-                String path = join(dir, cleanName(file.filename()));
+            for (int i = 0; i < files.size(); i++) {
+                UploadedFile file = files.get(i);
+                String name = relative.size() == files.size() ? cleanRelative(relative.get(i)) : cleanName(file.filename());
+                String path = join(dir, name);
                 try (InputStream in = file.content()) {
                     target.upload(path, in);
                 }
