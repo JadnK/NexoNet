@@ -207,6 +207,10 @@ public final class SafeFs {
     }
 
     public static int extractZip(InputStream in, Path target, long maxTotalBytes) throws IOException {
+        return extractZip(in, target, maxTotalBytes, ALWAYS);
+    }
+
+    public static int extractZip(InputStream in, Path target, long maxTotalBytes, Overwrite overwrite) throws IOException {
         Path base = target.toAbsolutePath().normalize();
         int count = 0;
         long total = 0;
@@ -220,6 +224,9 @@ public final class SafeFs {
                 }
                 if (entry.isDirectory()) {
                     Files.createDirectories(out);
+                    continue;
+                }
+                if (Files.exists(out) && !overwrite.allowed(base.relativize(out).toString().replace('\\', '/'))) {
                     continue;
                 }
                 Files.createDirectories(out.getParent());
@@ -262,7 +269,31 @@ public final class SafeFs {
         });
     }
 
+    /** Decides whether a file that already exists in the target may be replaced (path relative, with '/'). */
+    @FunctionalInterface
+    public interface Overwrite {
+        boolean allowed(String relativePath);
+    }
+
+    public static final Overwrite ALWAYS = path -> true;
+
+    /**
+     * For static servers after their first start: keep everything the server already has
+     * (worlds, edited configs, server.properties), but let plugin jars from templates update.
+     */
+    public static final Overwrite ONLY_PLUGIN_JARS = SafeFs::pluginJar;
+
+    public static boolean pluginJar(String relativePath) {
+        String path = relativePath.replace('\\', '/');
+        return path.startsWith("plugins/") && path.indexOf('/', "plugins/".length()) < 0
+                && path.toLowerCase(java.util.Locale.ROOT).endsWith(".jar");
+    }
+
     public static void copyRecursively(Path source, Path target) throws IOException {
+        copyRecursively(source, target, ALWAYS);
+    }
+
+    public static void copyRecursively(Path source, Path target, Overwrite overwrite) throws IOException {
         if (!Files.exists(source)) {
             return;
         }
@@ -276,7 +307,12 @@ public final class SafeFs {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                 if (attrs.isRegularFile()) {
-                    Files.copy(file, target.resolve(source.relativize(file).toString()), StandardCopyOption.REPLACE_EXISTING);
+                    String relative = source.relativize(file).toString().replace('\\', '/');
+                    Path out = target.resolve(relative);
+                    if (Files.exists(out) && !overwrite.allowed(relative)) {
+                        return FileVisitResult.CONTINUE;
+                    }
+                    Files.copy(file, out, StandardCopyOption.REPLACE_EXISTING);
                 }
                 return FileVisitResult.CONTINUE;
             }

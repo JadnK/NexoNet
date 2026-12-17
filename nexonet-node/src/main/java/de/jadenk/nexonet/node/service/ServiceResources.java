@@ -14,7 +14,11 @@ public interface ServiceResources {
 
     SoftwareRepository.Resolved software(ServiceSpec spec, JobManager.Reporter reporter) throws IOException;
 
-    void copyTemplate(String template, Path target) throws IOException;
+    /**
+     * Copies a template into a service directory. With {@code keepExisting} (static servers after
+     * their first start) files the server already has stay untouched – except plugin jars directly in plugins/.
+     */
+    void copyTemplate(String template, Path target, boolean keepExisting) throws IOException;
 
     /** The bridge plugin jar shipped inside the NexoNet jar. */
     default Path bridgeJar(Path cacheDir) throws IOException {

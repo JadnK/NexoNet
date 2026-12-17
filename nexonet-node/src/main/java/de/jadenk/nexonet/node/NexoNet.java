@@ -25,6 +25,7 @@ import de.jadenk.nexonet.node.software.SoftwareRepository;
 import de.jadenk.nexonet.node.task.TaskService;
 import de.jadenk.nexonet.node.template.TemplateService;
 import de.jadenk.nexonet.node.util.Ids;
+import de.jadenk.nexonet.node.util.SafeFs;
 import de.jadenk.nexonet.node.web.WebServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -160,9 +161,9 @@ public final class NexoNet {
             }
 
             @Override
-            public void copyTemplate(String template, Path target) throws IOException {
+            public void copyTemplate(String template, Path target, boolean keepExisting) throws IOException {
                 if (templates.exists(template)) {
-                    templates.copyInto(template, target);
+                    templates.copyInto(template, target, keepExisting ? SafeFs.ONLY_PLUGIN_JARS : SafeFs.ALWAYS);
                 }
             }
         };

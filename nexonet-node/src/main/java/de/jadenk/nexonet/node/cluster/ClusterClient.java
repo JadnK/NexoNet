@@ -425,7 +425,7 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
     }
 
     @Override
-    public void copyTemplate(String template, Path target) throws IOException {
+    public void copyTemplate(String template, Path target, boolean keepExisting) throws IOException {
         try {
             HttpResponse<InputStream> response = http.send(signed("/cluster/template?name=" + enc(template),
                     Duration.ofMinutes(10)), HttpResponse.BodyHandlers.ofInputStream());
@@ -438,7 +438,7 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
                 throw new IOException("Template " + template + " konnte nicht geladen werden: " + response.statusCode());
             }
             try (InputStream in = response.body()) {
-                SafeFs.extractZip(in, target, 8L * 1024 * 1024 * 1024);
+                SafeFs.extractZip(in, target, 8L * 1024 * 1024 * 1024, keepExisting ? SafeFs.ONLY_PLUGIN_JARS : SafeFs.ALWAYS);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

@@ -132,6 +132,9 @@ public final class LocalService {
             port = host.allocatePort(spec.preferredPort, bindHost, spec.name);
             setState(ServiceState.PREPARING, null, "Port " + port);
 
+            // A static server keeps its own files after the first start; templates then only add what is
+            // missing and update plugin jars, so worlds, edited configs and server.properties survive.
+            boolean keepExisting = spec.staticService && Files.isDirectory(dir);
             if (!spec.staticService) {
                 host.deleteServiceDir(dir);
             } else {
@@ -142,8 +145,8 @@ public final class LocalService {
                 if (stopRequested) {
                     throw new AbortedException();
                 }
-                system("Kopiere Template " + template);
-                host.resources().copyTemplate(template, dir);
+                system(keepExisting ? "Ergänze aus Template " + template + " (vorhandene Dateien bleiben)" : "Kopiere Template " + template);
+                host.resources().copyTemplate(template, dir, keepExisting);
             }
 
             JobManager.Reporter reporter = new JobManager.Reporter() {
@@ -176,7 +179,7 @@ public final class LocalService {
             if (stopRequested) {
                 throw new AbortedException();
             }
-            PlatformConfigurer.configure(spec, dir, bindHost, port, this::system);
+            PlatformConfigurer.configure(spec, dir, bindHost, port, this::system, keepExisting);
             if (spec.environment.bridge()) {
                 Path plugins = dir.resolve("plugins");
                 Files.createDirectories(plugins);

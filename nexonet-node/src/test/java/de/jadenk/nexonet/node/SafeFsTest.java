@@ -24,6 +24,28 @@ class SafeFsTest {
     Path root;
 
     @Test
+    void staticCopyKeepsServerFilesButUpdatesPluginJars() throws IOException {
+        Path template = root.resolve("tpl");
+        Path server = root.resolve("server");
+        Files.createDirectories(template.resolve("plugins/LuckPerms"));
+        Files.writeString(template.resolve("plugins/LuckPerms.jar"), "v2");
+        Files.writeString(template.resolve("plugins/LuckPerms/config.yml"), "template");
+        Files.writeString(template.resolve("plugins/NewPlugin.jar"), "new");
+        Files.writeString(template.resolve("server.properties"), "motd=template");
+        Files.createDirectories(server.resolve("plugins/LuckPerms"));
+        Files.writeString(server.resolve("plugins/LuckPerms.jar"), "v1");
+        Files.writeString(server.resolve("plugins/LuckPerms/config.yml"), "edited in game");
+        Files.writeString(server.resolve("server.properties"), "motd=mine");
+
+        SafeFs.copyRecursively(template, server, SafeFs.ONLY_PLUGIN_JARS);
+
+        assertEquals("v2", Files.readString(server.resolve("plugins/LuckPerms.jar")));
+        assertEquals("new", Files.readString(server.resolve("plugins/NewPlugin.jar")));
+        assertEquals("edited in game", Files.readString(server.resolve("plugins/LuckPerms/config.yml")));
+        assertEquals("motd=mine", Files.readString(server.resolve("server.properties")));
+    }
+
+    @Test
     void rejectsTraversal() {
         SafeFs fs = new SafeFs(root.resolve("template"));
         assertThrows(IOException.class, () -> fs.resolve("../secret.txt"));

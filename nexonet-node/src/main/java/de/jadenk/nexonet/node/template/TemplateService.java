@@ -130,8 +130,12 @@ public final class TemplateService {
     }
 
     public void copyInto(String name, Path target) throws IOException {
+        copyInto(name, target, SafeFs.ALWAYS);
+    }
+
+    public void copyInto(String name, Path target, SafeFs.Overwrite overwrite) throws IOException {
         validateName(name);
-        SafeFs.copyRecursively(root.resolve(name), target);
+        SafeFs.copyRecursively(root.resolve(name), target, overwrite);
     }
 
     public void zip(String name, OutputStream out) throws IOException {
