@@ -38,7 +38,7 @@ jobs:
         run: ./gradlew build -Pnexonet.downloadNode=false
 
       - name: Upload jar
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: NexoNet-${{ github.sha }}
           path: nexonet-node/build/libs/NexoNet-*.jar
@@ -46,7 +46,7 @@ jobs:
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports
           path: "**/build/reports/tests/"
