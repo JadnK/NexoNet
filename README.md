@@ -40,6 +40,8 @@ Rechte vergeben.
 - Spielerliste über das ganze Netzwerk, Spieler kicken oder auf einen anderen Server schicken
 - Ränge und Rechte im Spiel: im Panel anlegen, Spielern geben (auch befristet), per LuckPerms auf allen Servern und Proxies – siehe [Ränge](docs/ranks.md)
 - MOTD, Wartungsmodus, Spielerlimit, `/hub` – direkt im Panel, ohne Proxy-Neustart
+- Proxy-Befehle sperren: `/server`, `/plugins` & Co. nur fürs Team, ohne Extra-Plugin
+- Java-API für eigene Plugins: ein BedWars-Plugin startet seine Runden selbst – siehe [Java-API](docs/plugin-api.md)
 - Das Gleisbild zeigt, welcher Proxy auf welche Server verteilt und was gerade läuft
 
 **Benutzer und Rechte**
@@ -103,6 +105,7 @@ Alle Wege (systemd, Windows, Docker, hinter Nginx) stehen in der [Installationsa
 - [Rechte](docs/permissions.md) – alle Berechtigungen und Beispiele
 - [Ränge](docs/ranks.md) – Ränge im Spiel mit LuckPerms
 - [API](docs/api.md) – HTTP-API mit API-Tokens
+- [Java-API für Plugins](docs/plugin-api.md) – Server aus einem Plugin starten und stoppen, z. B. für BedWars
 - [Entwicklung](CONTRIBUTING.md) – selbst bauen und mitarbeiten
 
 ## Selbst bauen

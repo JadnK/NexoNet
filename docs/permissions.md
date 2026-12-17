@@ -69,6 +69,20 @@ das **Template**.
 Installieren aus dem Marktplatz braucht zusätzlich `templates.plugins` oder `services.plugins`
 für das Ziel.
 
+## Rechte im Spiel
+
+Diese Rechte vergibst du unter **Ränge** (LuckPerms), nicht an Panel-Benutzer:
+
+| Recht | Erlaubt |
+| --- | --- |
+| `nexonet.command.<befehl>` | einen Proxy-Befehl benutzen, der unter *Einstellungen → Proxy-Befehle* auf „Nur mit Recht“ steht, z. B. `nexonet.command.server` |
+| `nexonet.maintenance.bypass` | das Netzwerk und Server in Wartung betreten |
+| `nexonet.full.bypass` | auch rein, wenn das Netzwerk voll ist |
+
+Proxy-Befehle prüft der Proxy, bevor ein Befehl weitergeht. Eine Regel für `/plugins` gilt deshalb auch
+für den Befehl der Paper-Server, ebenso für `/bukkit:plugins`. Mit Velocity verschwinden gesperrte Befehle
+auch aus der Tab-Vervollständigung; BungeeCord blockt nur das Ausführen.
+
 ## Keine Rechteausweitung
 
 Wer `users.manage` oder `roles.manage` hat, kann trotzdem nur Rechte weitergeben, die er selbst

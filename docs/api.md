@@ -14,6 +14,8 @@ curl -H "Authorization: Bearer nxt_..." https://panel.example.de/api/services
 Anfragen mit Token brauchen keinen CSRF-Header. Antworten sind JSON; Fehler kommen mit passendem
 Statuscode und `{"error": "…"}`.
 
+Für Plugins in Java gibt es eine fertige Bibliothek: [Java-API für Plugins](plugin-api.md).
+
 ## Wichtige Endpunkte
 
 **Services**
