@@ -571,3 +571,114 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--s-13); }
 .release-notes p { margin: 2px 0; }
 .release-notes .bullet { padding-left: 16px; position: relative; }
 .release-notes .bullet::before { content: ""; position: absolute; left: 3px; top: 0.6em; width: 6px; height: 6px; border-radius: 50%; background: var(--yellow); }
+
+/* ------------------------------------------------------------------ ranks */
+
+.rank-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.legacy-text {
+  font-family: var(--mono);
+  font-size: var(--s-13);
+  white-space: pre;
+}
+
+.chat-preview {
+  background: #000000a8;
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  font-family: var(--mono);
+  font-size: var(--s-13);
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.chip-select {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: var(--s-13);
+  user-select: none;
+}
+
+.chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chip.on {
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: var(--yellow-ink);
+}
+
+.chip:focus-within {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.perm-table td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.perm-table input,
+.perm-table select {
+  width: 100%;
+}
+
+.member-groups {
+  display: grid;
+  grid-template-columns: 1fr 170px;
+  gap: 8px 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.diff {
+  margin-top: 6px;
+}
+
+.diff .add {
+  color: var(--green);
+}
+
+.diff .del {
+  color: var(--red);
+}
+
+/* ------------------------------------------------------------------ multi-select */
+
+.select-col {
+  width: 34px;
+  padding-right: 0 !important;
+}
+
+.select-col input {
+  cursor: pointer;
+}
+
+.selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: var(--s-13);
+}

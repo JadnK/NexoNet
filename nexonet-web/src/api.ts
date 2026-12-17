@@ -58,6 +58,48 @@ export const api = {
 
 export const enc = encodeURIComponent;
 
+/** One LuckPerms node: "essentials.fly", "group.vip", "prefix.100.&6[VIP] ", ... */
+export interface RankNode {
+  key: string;
+  value: boolean;
+  contexts: Record<string, string>;
+  /** Unix seconds, null = permanent. */
+  expiry?: number | null;
+}
+
+export interface RankGroup {
+  name: string;
+  nodes: RankNode[];
+  updatedAt: number;
+}
+
+export interface RankMember {
+  uuid: string;
+  name: string | null;
+  nodes: RankNode[];
+  updatedAt: number;
+}
+
+export interface RankPending {
+  id: number;
+  kind: "group" | "user";
+  target: string;
+  label: string;
+  nodes: RankNode[];
+  deleted: boolean;
+  service: string;
+  createdAt: number;
+}
+
+export interface RanksOverview {
+  groups: RankGroup[];
+  users: RankMember[];
+  pending: RankPending[];
+  autoAccept: boolean;
+  servers: { name: string; task: string; proxy: boolean; luckperms: string | null }[];
+  tasks: { name: string; proxy: boolean }[];
+}
+
 export interface UpdateInfo {
   current: string;
   latest: string | null;

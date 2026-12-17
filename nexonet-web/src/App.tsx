@@ -19,6 +19,7 @@ import Software from "./pages/Software";
 import Marketplace from "./pages/Marketplace";
 import Nodes from "./pages/Nodes";
 import Users from "./pages/Users";
+import Ranks from "./pages/Ranks";
 import Roles from "./pages/Roles";
 import Audit from "./pages/Audit";
 import Settings from "./pages/Settings";
@@ -58,6 +59,7 @@ function Shell({ children }: { children: ReactNode }) {
             {link("/", "Übersicht")}
             {link("/services", "Services", canAny("services.view"), services.length)}
             {link("/players", "Spieler", canAny("services.view"), players)}
+            {link("/ranks", "Ränge", canAny("ranks.view"))}
           </div>
           <div className="nav-group">
             <div className="nav-group-title">Konfiguration</div>
@@ -136,6 +138,7 @@ export default function App() {
         <Route path="/services" element={<Services />} />
         <Route path="/services/:name" element={<ServiceDetail />} />
         <Route path="/players" element={<Players />} />
+        <Route path="/ranks" element={<Ranks />} />
         <Route path="/tasks" element={<Tasks />} />
         <Route path="/tasks/new" element={<TaskEditor />} />
         <Route path="/tasks/:name" element={<TaskEditor />} />
