@@ -320,7 +320,7 @@ export default function TaskEditor() {
               checked={task.staticServices}
               onChange={(v) => set("staticServices", v)}
               label="Statische Services"
-              hint="Dateien bleiben nach dem Stoppen erhalten (z. B. Survival-Welten). Sonst startet jeder Service frisch aus den Templates."
+              hint="Dateien bleiben erhalten (z. B. Survival-Welten). Templates werden beim ersten Start kopiert; danach kommen nur fehlende Dateien und Plugin-Updates dazu. Ohne Haken startet jeder Service frisch aus den Templates."
             />
             {!proxy && (
               <Check
@@ -336,7 +336,11 @@ export default function TaskEditor() {
                 checked={task.whitelist ?? false}
                 onChange={(v) => set("whitelist", v)}
                 label="Whitelist"
-                hint="Nur Spieler aus der whitelist.json kommen auf diese Server. NexoNet setzt das bei jedem Start."
+                hint={
+                  task.staticServices
+                    ? "An = immer an. Aus = statische Server behalten ihre eigene Einstellung (/whitelist on|off), neue starten ohne."
+                    : "Nur Spieler aus der whitelist.json kommen auf diese Server. NexoNet setzt das bei jedem Start."
+                }
               />
             )}
             <Check checked={task.enabled} onChange={(v) => set("enabled", v)} label="Automatisch starten" hint="Aus = der Auto-Scaler startet keine Services dieses Tasks." />

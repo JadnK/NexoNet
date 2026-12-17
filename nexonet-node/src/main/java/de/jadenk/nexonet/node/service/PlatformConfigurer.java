@@ -33,11 +33,20 @@ public final class PlatformConfigurer {
 
     public static void configure(ServiceSpec spec, Path dir, String bindHost, int port, Consumer<String> log)
             throws IOException {
+        configure(spec, dir, bindHost, port, log, false);
+    }
+
+    /**
+     * @param existingStatic a static server that already ran before: its own whitelist setting
+     *                       (e.g. "/whitelist on" in game) is kept unless the task enforces the whitelist
+     */
+    public static void configure(ServiceSpec spec, Path dir, String bindHost, int port, Consumer<String> log,
+                                 boolean existingStatic) throws IOException {
         Files.createDirectories(dir);
         switch (spec.environment) {
             case VELOCITY -> velocity(spec, dir, bindHost, port, log);
             case BUNGEECORD -> bungee(spec, dir, bindHost, port, log);
-            default -> backend(spec, dir, bindHost, port, log);
+            default -> backend(spec, dir, bindHost, port, log, existingStatic);
         }
         if (!spec.environment.proxy()) {
             Files.writeString(dir.resolve("eula.txt"),
@@ -47,17 +56,25 @@ public final class PlatformConfigurer {
 
     /* ---------------------------------------------------------------- backends */
 
-    private static void backend(ServiceSpec spec, Path dir, String bindHost, int port, Consumer<String> log)
-            throws IOException {
+    private static void backend(ServiceSpec spec, Path dir, String bindHost, int port, Consumer<String> log,
+                                boolean existingStatic) throws IOException {
         Map<String, String> properties = new LinkedHashMap<>();
         properties.put("server-port", String.valueOf(port));
         properties.put("query.port", String.valueOf(port));
         properties.put("server-ip", bindHost.equals("0.0.0.0") ? "" : bindHost);
         properties.put("max-players", String.valueOf(spec.maxPlayers));
         properties.put("online-mode", String.valueOf(spec.standalone));
-        // Set on every start, so neither the server version's default nor a template switches it on unnoticed.
-        properties.put("white-list", String.valueOf(spec.whitelist));
-        properties.put("enforce-whitelist", String.valueOf(spec.whitelist));
+        // Dynamic servers and new static servers get the task's value, so neither the server version's
+        // default nor a template switches it on unnoticed. A static server that already has its own
+        // setting keeps it, unless the task enforces the whitelist.
+        boolean serverDecides = existingStatic && !spec.whitelist
+                && hasProperty(dir.resolve("server.properties"), "white-list");
+        if (serverDecides) {
+            log.accept("Whitelist: Einstellung des Servers bleibt (statischer Server)");
+        } else {
+            properties.put("white-list", String.valueOf(spec.whitelist));
+            properties.put("enforce-whitelist", String.valueOf(spec.whitelist));
+        }
         if (!spec.standalone) {
             properties.put("prevent-proxy-connections", "false");
         }
@@ -235,6 +252,19 @@ public final class PlatformConfigurer {
     }
 
     /* ---------------------------------------------------------------- helpers */
+
+    private static boolean hasProperty(Path file, String key) throws IOException {
+        if (!Files.exists(file)) {
+            return false;
+        }
+        for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith(key + "=") || trimmed.startsWith(key + " =") || trimmed.startsWith(key + ":")) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     static void updateProperties(Path file, Map<String, String> values) throws IOException {
         List<String> lines = Files.exists(file) ? new ArrayList<>(Files.readAllLines(file, StandardCharsets.UTF_8)) : new ArrayList<>();
