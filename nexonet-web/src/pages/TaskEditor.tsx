@@ -20,6 +20,7 @@ const EMPTY: Task = {
   standalone: false,
   enabled: true,
   maintenance: false,
+  whitelist: false,
   fallback: false,
   fallbackPriority: 0,
   templates: [],
@@ -330,6 +331,14 @@ export default function TaskEditor() {
               />
             )}
             <Check checked={task.maintenance} onChange={(v) => set("maintenance", v)} label="Wartung" hint="Nur Spieler mit nexonet.maintenance.bypass kommen hinein." />
+            {!proxy && (
+              <Check
+                checked={task.whitelist ?? false}
+                onChange={(v) => set("whitelist", v)}
+                label="Whitelist"
+                hint="Nur Spieler aus der whitelist.json kommen auf diese Server. NexoNet setzt das bei jedem Start."
+              />
+            )}
             <Check checked={task.enabled} onChange={(v) => set("enabled", v)} label="Automatisch starten" hint="Aus = der Auto-Scaler startet keine Services dieses Tasks." />
           </div>
         </div>

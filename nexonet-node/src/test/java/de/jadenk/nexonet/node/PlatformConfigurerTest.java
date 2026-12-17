@@ -45,6 +45,20 @@ class PlatformConfigurerTest {
     }
 
     @Test
+    void whitelistIsOffUnlessTheTaskEnablesIt() throws IOException {
+        Files.writeString(dir.resolve("server.properties"), "white-list=true\nenforce-whitelist=true\n");
+        PlatformConfigurer.configure(spec(Environment.PAPER, "VELOCITY"), dir, "127.0.0.1", 40003, line -> { });
+        String properties = Files.readString(dir.resolve("server.properties"));
+        assertTrue(properties.contains("white-list=false"));
+        assertTrue(properties.contains("enforce-whitelist=false"));
+
+        ServiceSpec withWhitelist = spec(Environment.PAPER, "VELOCITY");
+        withWhitelist.whitelist = true;
+        PlatformConfigurer.configure(withWhitelist, dir, "127.0.0.1", 40003, line -> { });
+        assertTrue(Files.readString(dir.resolve("server.properties")).contains("white-list=true"));
+    }
+
+    @Test
     void existingPropertiesAreKept() throws IOException {
         Files.writeString(dir.resolve("server.properties"), "# comment\nmotd=Hallo\nserver-port=25565\n");
         PlatformConfigurer.configure(spec(Environment.PAPER, "VELOCITY"), dir, "10.0.0.5", 40002, line -> { });

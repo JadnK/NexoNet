@@ -24,6 +24,7 @@ public final class ServiceSpec {
     public int maxPlayers;
     public boolean staticService;
     public boolean standalone;
+    public boolean whitelist;
     public List<String> templates = new ArrayList<>();
     public String jvmPreset;
     public List<String> jvmFlags = new ArrayList<>();

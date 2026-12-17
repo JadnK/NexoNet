@@ -193,6 +193,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         spec.maxPlayers = task.maxPlayers;
         spec.staticService = task.staticServices;
         spec.standalone = task.standalone;
+        spec.whitelist = task.whitelist;
         spec.templates = new ArrayList<>(task.templates);
         spec.jvmPreset = task.jvmPreset;
         spec.jvmFlags = new ArrayList<>(task.jvmFlags);

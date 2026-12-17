@@ -38,6 +38,8 @@ public final class ServiceTask {
     public boolean standalone = false;
     public boolean enabled = true;
     public boolean maintenance = false;
+    /** Vanilla whitelist of backend servers; NexoNet writes it on every start. Off by default. */
+    public boolean whitelist = false;
     /** Players are sent to fallback services (lobbies) when they join or get kicked. */
     public boolean fallback = false;
     public int fallbackPriority = 0;

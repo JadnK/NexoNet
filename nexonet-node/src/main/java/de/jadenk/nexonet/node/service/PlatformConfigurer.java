@@ -55,6 +55,9 @@ public final class PlatformConfigurer {
         properties.put("server-ip", bindHost.equals("0.0.0.0") ? "" : bindHost);
         properties.put("max-players", String.valueOf(spec.maxPlayers));
         properties.put("online-mode", String.valueOf(spec.standalone));
+        // Set on every start, so neither the server version's default nor a template switches it on unnoticed.
+        properties.put("white-list", String.valueOf(spec.whitelist));
+        properties.put("enforce-whitelist", String.valueOf(spec.whitelist));
         if (!spec.standalone) {
             properties.put("prevent-proxy-connections", "false");
         }
