@@ -452,6 +452,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         spec.whitelist = task.whitelist;
         spec.templates = new ArrayList<>(task.effectiveTemplates());
         spec.persistentPaths = new ArrayList<>(task.persistentPaths);
+        spec.env = new java.util.LinkedHashMap<>(task.environmentVariables);
         if (overrides != null) {
             spec.templates.addAll(overrides.templates());
             spec.env.putAll(overrides.env());
@@ -471,7 +472,6 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         spec.guardToken = settings.guardToken();
         spec.bridgeToken = Ids.token(32);
         spec.eulaAccepted = settings.eulaAccepted();
-        spec.env = new java.util.LinkedHashMap<>(task.environmentVariables);
 
         ServiceInfo info = new ServiceInfo();
         info.name = name;
