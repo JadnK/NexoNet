@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.1.1] – 2026-12-17
+
+### Behoben
+- Ränge: Eine vorhandene LuckPerms-Datenbank auf einem Server (z. B. ein bestehendes CityBuild) wurde beim Abgleich teilweise überschrieben – vor allem der Rang `default` und Ränge mit gleichem Namen wie im Panel. NexoNet ändert jetzt nichts mehr, was schon auf einem Server existiert
+- Ränge: Der Abgleich brach auf Servern mit LuckPerms ab, sobald dort Spieler mit Rängen gespeichert waren
+
+### Neu
+- Vorhandene Ränge und Spieler-Ränge eines Servers erscheinen unter „Aus dem Spiel“ als **Import** und lassen sich übernehmen oder verwerfen
+- „Alle übernehmen“ und „Alle verwerfen“ für offene Änderungen
+
 ## [1.1.0] – 2026-12-17
 
 ### Neu
@@ -151,6 +161,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.1.1]: https://github.com/JadnK/NexoNet/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/JadnK/NexoNet/compare/v1.0.6...v1.1.0
 [1.0.6]: https://github.com/JadnK/NexoNet/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/JadnK/NexoNet/compare/v1.0.4...v1.0.5
