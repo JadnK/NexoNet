@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.1] – 2026-12-17
+
+### Behoben
+- Services-Seite blieb leer, wenn man sie über die Navigation geöffnet hat, solange sich kein Server änderte
+- Ist die Live-Verbindung blockiert (Reverse-Proxy, Firewall, Virenscanner), laden Services, Nodes und Konsolen jetzt alle 3 Sekunden über HTTP
+- Live-Verbindung hinter einem Reverse-Proxy: `X-Forwarded-Host` zählt bei `web.trustForwardedHeaders`, Standard-Ports werden ignoriert; abgelehnte Verbindungen stehen im Log
+
 ## [1.0.0] – 2026-12-14
 
 Erste stabile Version. Konfiguration, Datenbank und API bleiben ab hier innerhalb von 1.x kompatibel.
@@ -99,6 +106,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.0.1]: https://github.com/JadnK/NexoNet/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/JadnK/NexoNet/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/JadnK/NexoNet/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/JadnK/NexoNet/compare/v0.7.0...v0.8.0
