@@ -3,6 +3,7 @@ package de.jadenk.nexonet.bridge.bungee;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import de.jadenk.nexonet.bridge.BridgeClient;
+import de.jadenk.nexonet.bridge.Punishments;
 import de.jadenk.nexonet.bridge.ServiceDirectory;
 import de.jadenk.nexonet.bridge.Text;
 import de.jadenk.nexonet.protocol.Protocol;
@@ -44,6 +45,7 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
 
     private final Set<String> registered = ConcurrentHashMap.newKeySet();
     private final ServiceDirectory directory = new ServiceDirectory(this);
+    private final Punishments punishments = new Punishments();
     private BridgeClient client;
     private de.jadenk.nexonet.bridge.ranks.Ranks ranks;
     private String guardToken;
@@ -230,6 +232,11 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
     @EventHandler
     public void onPostLogin(PostLoginEvent event) {
         ProxiedPlayer player = event.getPlayer();
+        Optional<Punishments.Entry> ban = punishments.ban(player.getUniqueId());
+        if (ban.isPresent()) {
+            player.disconnect(text(Punishments.banScreen(ban.get())));
+            return;
+        }
         if (directory.maintenance() && !player.hasPermission(Protocol.PERM_MAINTENANCE_BYPASS)) {
             player.disconnect(text(directory.text("maintenanceKick", "<red>Wartungsarbeiten")));
             return;
@@ -375,6 +382,12 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
                     player.disconnect(text("<red>" + BridgeClient.string(message, "reason", "Vom Server geworfen"))));
             case Protocol.BROADCAST -> getProxy().broadcast(text("<gold>[" + directory.text("name", "Netzwerk") + "] <white>"
                     + BridgeClient.string(message, "message", "")));
+            case Protocol.PUNISHMENTS -> {
+                punishments.update(message);
+                for (ProxiedPlayer player : getProxy().getPlayers()) {
+                    punishments.ban(player.getUniqueId()).ifPresent(ban -> player.disconnect(text(Punishments.banScreen(ban))));
+                }
+            }
             case Protocol.PERM_SYNC -> {
                 if (ranks != null) {
                     ranks.apply(message);

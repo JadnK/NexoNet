@@ -33,6 +33,7 @@ public enum Permission {
 
     RANKS_VIEW("ranks.view", Scope.GLOBAL, "Spiel", "Ränge, ihre Rechte und Spieler-Ränge im Spiel sehen"),
     RANKS_MANAGE("ranks.manage", Scope.GLOBAL, "Spiel", "Ränge und Rechte im Spiel ändern und Spielern Ränge geben"),
+    PLAYERS_PUNISH("players.punish", Scope.GLOBAL, "Spiel", "Spieler im ganzen Netzwerk bannen, muten und Strafen aufheben"),
 
     NODES_VIEW("nodes.view", Scope.GLOBAL, "System", "Nodes und Auslastung sehen"),
     NODES_MANAGE("nodes.manage", Scope.GLOBAL, "System", "Nodes hinzufügen und entfernen"),

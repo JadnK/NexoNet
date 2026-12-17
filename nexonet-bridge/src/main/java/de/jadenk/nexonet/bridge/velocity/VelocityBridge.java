@@ -21,6 +21,7 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import com.velocitypowered.api.proxy.server.ServerPing;
 import de.jadenk.nexonet.bridge.BridgeClient;
+import de.jadenk.nexonet.bridge.Punishments;
 import de.jadenk.nexonet.bridge.ServiceDirectory;
 import de.jadenk.nexonet.protocol.Protocol;
 import net.kyori.adventure.text.Component;
@@ -45,6 +46,7 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
     private final Logger logger;
     private final Set<String> registered = ConcurrentHashMap.newKeySet();
     private final ServiceDirectory directory = new ServiceDirectory(this);
+    private final Punishments punishments = new Punishments();
     private BridgeClient client;
     private de.jadenk.nexonet.bridge.ranks.Ranks ranks;
 
@@ -249,6 +251,11 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
             return;
         }
         Player player = event.getPlayer();
+        Optional<Punishments.Entry> ban = punishments.ban(player.getUniqueId());
+        if (ban.isPresent()) {
+            event.setResult(ResultedEvent.ComponentResult.denied(text(Punishments.banScreen(ban.get()))));
+            return;
+        }
         if (directory.maintenance() && !player.hasPermission(Protocol.PERM_MAINTENANCE_BYPASS)) {
             event.setResult(ResultedEvent.ComponentResult.denied(text(directory.text("maintenanceKick", "<red>Wartungsarbeiten"))));
             return;
@@ -373,6 +380,13 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
                     player.disconnect(text("<red>" + BridgeClient.string(message, "reason", "Vom Server geworfen"))));
             case Protocol.BROADCAST -> proxy.sendMessage(text("<gold>[" + directory.text("name", "Netzwerk") + "] <white>"
                     + BridgeClient.string(message, "message", "")));
+            case Protocol.PUNISHMENTS -> {
+                punishments.update(message);
+                // A ban takes effect right away for players who are online.
+                for (Player player : proxy.getAllPlayers()) {
+                    punishments.ban(player.getUniqueId()).ifPresent(ban -> player.disconnect(text(Punishments.banScreen(ban))));
+                }
+            }
             case Protocol.PERM_SYNC -> {
                 if (ranks != null) {
                     ranks.apply(message);

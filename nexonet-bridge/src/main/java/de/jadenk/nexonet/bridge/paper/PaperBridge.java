@@ -3,6 +3,8 @@ package de.jadenk.nexonet.bridge.paper;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import de.jadenk.nexonet.bridge.BridgeClient;
+import de.jadenk.nexonet.bridge.Punishments;
+import de.jadenk.nexonet.bridge.ServiceDirectory;
 import de.jadenk.nexonet.protocol.Protocol;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -15,6 +17,7 @@ import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class PaperBridge extends JavaPlugin implements Listener, BridgeClient.Handler {
 
     private final Map<UUID, String> players = new ConcurrentHashMap<>();
+    private final de.jadenk.nexonet.bridge.Punishments punishments = new de.jadenk.nexonet.bridge.Punishments();
     private final AtomicBoolean playersDirty = new AtomicBoolean(true);
     private volatile boolean ready;
     private BridgeClient client;
@@ -108,6 +112,37 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
         playersDirty.set(true);
     }
 
+    /** Commands that send messages to others – blocked while a player is muted. */
+    private static final Set<String> MESSAGE_COMMANDS = Set.of("msg", "tell", "w", "whisper", "r", "reply", "m", "t", "me",
+            "say", "mail", "minecraft:msg", "minecraft:tell", "minecraft:w", "minecraft:me", "minecraft:say", "essentials:msg",
+            "essentials:r", "essentials:mail", "teammsg", "tm", "minecraft:teammsg");
+
+    @SuppressWarnings("deprecation")
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onChat(org.bukkit.event.player.AsyncPlayerChatEvent event) {
+        punishments.mute(event.getPlayer().getUniqueId()).ifPresent(mute -> {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage(legacy(Punishments.muteMessage(mute)));
+        });
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onCommand(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
+        String label = ServiceDirectory.commandLabel(event.getMessage());
+        if (!MESSAGE_COMMANDS.contains(label)) {
+            return;
+        }
+        punishments.mute(event.getPlayer().getUniqueId()).ifPresent(mute -> {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage(legacy(Punishments.muteMessage(mute)));
+        });
+    }
+
+    /** Minimal MiniMessage → legacy colours for the mute notice (Spigot has no Adventure). */
+    private static String legacy(String mini) {
+        return mini.replace("<red>", "§c").replace("<gray>", "§7").replace("<white>", "§f");
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         players.remove(event.getPlayer().getUniqueId());
@@ -176,6 +211,9 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
         // Player management happens on the proxies; backends only take the ranks.
         if (Protocol.PERM_SYNC.equals(type) && ranks != null) {
             ranks.apply(message);
+        }
+        if (Protocol.PUNISHMENTS.equals(type)) {
+            punishments.update(message); // mutes: the server blocks chat (signed chat cannot be stopped on the proxy)
         }
     }
 

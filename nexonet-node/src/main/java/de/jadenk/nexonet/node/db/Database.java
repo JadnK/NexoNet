@@ -154,6 +154,22 @@ public final class Database implements AutoCloseable {
             );
             CREATE INDEX players_seen_name ON players_seen (name);
             """,
+            // 7: network-wide bans and mutes
+            """
+            CREATE TABLE punishments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                uuid TEXT NOT NULL,
+                name TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER,
+                created_by TEXT NOT NULL,
+                revoked_at INTEGER,
+                revoked_by TEXT
+            );
+            CREATE INDEX punishments_uuid ON punishments (uuid);
+            """,
     };
 
     private final Connection connection;

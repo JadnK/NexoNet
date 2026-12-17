@@ -133,6 +133,20 @@ export interface RankPending {
   imported: boolean;
 }
 
+/** A network-wide ban or mute. Times in milliseconds. */
+export interface Punishment {
+  id: number;
+  kind: "ban" | "mute";
+  uuid: string;
+  name: string;
+  reason: string;
+  createdAt: number;
+  expiresAt?: number | null;
+  createdBy: string;
+  revokedAt?: number | null;
+  revokedBy?: string | null;
+}
+
 export interface RanksOverview {
   groups: RankGroup[];
   users: RankMember[];

@@ -50,6 +50,23 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     private volatile de.jadenk.nexonet.node.ranks.RankService ranks;
 
     private volatile de.jadenk.nexonet.node.ranks.PlayerHistory playerHistory;
+    private volatile de.jadenk.nexonet.node.moderation.PunishmentService punishments;
+    private volatile de.jadenk.nexonet.node.notify.Notifier notifier;
+
+    public void setPunishments(de.jadenk.nexonet.node.moderation.PunishmentService punishments) {
+        this.punishments = punishments;
+    }
+
+    public void setNotifier(de.jadenk.nexonet.node.notify.Notifier notifier) {
+        this.notifier = notifier;
+    }
+
+    private void notify(de.jadenk.nexonet.node.notify.Notifier.Kind kind, String title, String text) {
+        var n = notifier;
+        if (n != null) {
+            n.send(kind, title, text);
+        }
+    }
 
     public void setPlayerHistory(de.jadenk.nexonet.node.ranks.PlayerHistory history) {
         this.playerHistory = history;
@@ -513,6 +530,9 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             removeFromProxies(info);
             if (update.state() == ServiceState.CRASHED) {
                 recordCrash(info);
+                notify(de.jadenk.nexonet.node.notify.Notifier.Kind.CRASH, info.name + " ist abgestürzt",
+                        (info.message == null ? "Unerwartet beendet" : info.message) + " · Node " + info.node
+                                + (info.staticService ? "" : " · der Auto-Scaler startet bei Bedarf einen neuen"));
             }
             if (restartRequests.remove(key(info.name))) {
                 tasks.find(info.task).ifPresent(task -> scheduler.schedule(() -> {
@@ -539,6 +559,8 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 backoffUntil.put(key(info.task), now + 60_000);
                 taskStatus.put(info.task, "Mehrere Abstürze in kurzer Zeit – automatische Starts pausieren 60 Sekunden");
                 audit.system("service.crashloop", info.task, info.message);
+                notify(de.jadenk.nexonet.node.notify.Notifier.Kind.CRASHLOOP, info.task + ": mehrere Abstürze hintereinander",
+                        "Automatische Starts pausieren 60 Sekunden. Letzter Fehler: " + (info.message == null ? "unbekannt" : info.message));
                 list.clear();
             }
         }
@@ -587,6 +609,10 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             de.jadenk.nexonet.node.ranks.RankService r = ranks;
             if (r != null) {
                 handle.sendBridge(info.name, r.snapshot());
+            }
+            de.jadenk.nexonet.node.moderation.PunishmentService p = punishments;
+            if (p != null) {
+                handle.sendBridge(info.name, p.snapshot());
             }
         });
         markDirty();
@@ -733,6 +759,8 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     }
 
     private void nodeDisconnected(String node) {
+        notify(de.jadenk.nexonet.node.notify.Notifier.Kind.NODE, "Node " + node + " ist getrennt",
+                "Ihre Services sind nicht erreichbar, bis sich die Node wieder verbindet.");
         for (ServiceInfo info : services.values()) {
             if (info.node.equalsIgnoreCase(node)) {
                 info.message = "Node getrennt – warte auf Neuverbindung";

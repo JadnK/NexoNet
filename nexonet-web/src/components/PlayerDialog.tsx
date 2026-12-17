@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, enc, type RankMember, type RankNode, type RanksOverview, type Service } from "../api";
+import { api, enc, type Punishment, type RankMember, type RankNode, type RanksOverview, type Service } from "../api";
 import { useCan } from "../auth";
 import { dateTime, relTime } from "../format";
 import { Check, Field, Modal, Tabs, useFeedback, useLoad } from "../ui";
@@ -50,7 +50,28 @@ export function OwnPermissionsTag({ member }: { member: RankMember | undefined }
   );
 }
 
-type Tab = "overview" | "ranks" | "permissions";
+type Tab = "overview" | "ranks" | "permissions" | "punish";
+
+export function isActive(p: Punishment) {
+  return !p.revokedAt && (!p.expiresAt || p.expiresAt > Date.now());
+}
+
+export function untilText(p: Punishment) {
+  return p.expiresAt ? `bis ${dateTime(p.expiresAt)}` : "dauerhaft";
+}
+
+/** Marker for lists: banned or muted right now. */
+export function PunishmentTags({ active }: { active: Punishment[] }) {
+  return (
+    <>
+      {active.map((p) => (
+        <span key={p.id} className="tag tag-punish" title={`${p.reason} · ${untilText(p)}`}>
+          {p.kind === "ban" ? "gebannt" : "gemutet"}
+        </span>
+      ))}
+    </>
+  );
+}
 
 const DURATIONS = [
   { label: "Dauerhaft", days: 0 },
@@ -78,6 +99,10 @@ export default function PlayerDialog({
   const { toast, fail } = useFeedback();
   const [tab, setTab] = useState<Tab>(initialTab);
   const ranks = useLoad(() => (can("ranks.view") ? api.get<RanksOverview>("/api/ranks") : Promise.resolve(null)));
+  const history = useLoad(() =>
+    can("players.punish") || can("services.view") ? api.get<Punishment[]>(`/api/punishments?uuid=${player.uuid}`) : Promise.resolve(null),
+  );
+  const active = (history.data ?? []).filter(isActive);
   const member = ranks.data?.users.find((u) => u.uuid === player.uuid);
   const online = !!player.server || !!player.proxy;
   const canMove = online && can("services.players", player.task ?? undefined);
@@ -106,6 +131,7 @@ export default function PlayerDialog({
           { id: "overview", label: "Übersicht" },
           { id: "ranks", label: groups.length ? `Ränge (${groups.length})` : "Ränge", hidden: !ranks.data },
           { id: "permissions", label: own.length ? `Eigene Rechte (${own.length})` : "Eigene Rechte", hidden: !ranks.data },
+          { id: "punish", label: active.length ? `Strafen (${active.length})` : "Strafen", hidden: !history.data },
         ]}
       />
 
@@ -117,8 +143,20 @@ export default function PlayerDialog({
           targets={targets}
           groups={ranks.data ? groups : null}
           own={own}
+          active={active}
           onTab={setTab}
           onKicked={onClose}
+        />
+      )}
+      {tab === "punish" && history.data && (
+        <PunishTab
+          player={player}
+          history={history.data}
+          canPunish={can("players.punish")}
+          onChanged={() => {
+            history.reload();
+            onChanged?.();
+          }}
         />
       )}
       {tab === "ranks" && ranks.data && (
@@ -167,6 +205,7 @@ function Overview({
   targets,
   groups,
   own,
+  active,
   onTab,
   onKicked,
 }: {
@@ -176,6 +215,7 @@ function Overview({
   targets: Service[];
   groups: RankNode[] | null;
   own: RankNode[];
+  active: Punishment[];
   onTab: (tab: Tab) => void;
   onKicked: () => void;
 }) {
@@ -210,6 +250,14 @@ function Overview({
 
   return (
     <div className="player-overview">
+      {active.map((p) => (
+        <div key={p.id} className={`punish-banner ${p.kind}`}>
+          <strong>{p.kind === "ban" ? "Gebannt" : "Gemutet"}</strong> {untilText(p)} – {p.reason}{" "}
+          <button className="linklike small" onClick={() => onTab("punish")}>
+            verwalten
+          </button>
+        </div>
+      ))}
       <dl className="facts">
         <dt>Status</dt>
         <dd>
@@ -558,5 +606,147 @@ function PermissionsTab({
         </div>
       )}
     </fieldset>
+  );
+}
+
+const PUNISH_DURATIONS = [
+  { label: "1 Stunde", seconds: 3600 },
+  { label: "1 Tag", seconds: 86400 },
+  { label: "7 Tage", seconds: 7 * 86400 },
+  { label: "30 Tage", seconds: 30 * 86400 },
+  { label: "Dauerhaft", seconds: 0 },
+];
+
+/** Ban or mute a player network-wide, see and lift what is in force, and the full history. */
+function PunishTab({
+  player,
+  history,
+  canPunish,
+  onChanged,
+}: {
+  player: PlayerRef;
+  history: Punishment[];
+  canPunish: boolean;
+  onChanged: () => void;
+}) {
+  const { toast, fail, confirm } = useFeedback();
+  const [kind, setKind] = useState<"ban" | "mute">("mute");
+  const [duration, setDuration] = useState(86400);
+  const [reason, setReason] = useState("");
+
+  const create = async () => {
+    if (!reason.trim()) {
+      fail(new Error("Gib einen Grund an – der Spieler sieht ihn"));
+      return;
+    }
+    if (kind === "ban") {
+      const ok = await confirm({
+        title: `${player.name} bannen?`,
+        text: `${player.name} kann das Netzwerk ${duration ? "für " + PUNISH_DURATIONS.find((d) => d.seconds === duration)?.label : "dauerhaft"} nicht betreten${
+          player.server ? " und fliegt sofort raus" : ""
+        }.`,
+        confirm: "Bannen",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    try {
+      await api.post("/api/punishments", { kind, uuid: player.uuid, name: player.name, reason: reason.trim(), duration });
+      toast(`${player.name} ${kind === "ban" ? "gebannt" : "gemutet"}`);
+      setReason("");
+      onChanged();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const revoke = async (p: Punishment) => {
+    try {
+      await api.post(`/api/punishments/${p.id}/revoke`);
+      toast(p.kind === "ban" ? `${player.name} entbannt` : `${player.name} entmutet`);
+      onChanged();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  return (
+    <div>
+      {canPunish && (
+        <div className="punish-form">
+          <div className="row" style={{ flexWrap: "nowrap" }}>
+            <select value={kind} onChange={(e) => setKind(e.target.value as "ban" | "mute")} style={{ width: 130 }}>
+              <option value="mute">Muten</option>
+              <option value="ban">Bannen</option>
+            </select>
+            <select value={duration} onChange={(e) => setDuration(Number(e.target.value))} style={{ width: 140 }}>
+              {PUNISH_DURATIONS.map((d) => (
+                <option key={d.seconds} value={d.seconds}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+            <input
+              placeholder="Grund – sieht der Spieler"
+              value={reason}
+              maxLength={200}
+              onChange={(e) => setReason(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && create()}
+            />
+            <button className={kind === "ban" ? "btn danger" : "btn"} onClick={create}>
+              {kind === "ban" ? "Bannen" : "Muten"}
+            </button>
+          </div>
+          <p className="muted small">
+            {kind === "ban"
+              ? "Gilt im ganzen Netzwerk. Ist der Spieler online, fliegt er sofort raus."
+              : "Der Spieler kann nicht mehr chatten und keine Privatnachrichten (/msg, /r …) schreiben."}{" "}
+            Eine bestehende Strafe derselben Art wird ersetzt.
+          </p>
+        </div>
+      )}
+      {history.length === 0 ? (
+        <p className="faint">Keine Strafen bisher.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Art</th>
+                <th>Grund</th>
+                <th>Dauer</th>
+                <th>Von</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {history.map((p) => {
+                const live = isActive(p);
+                return (
+                  <tr key={p.id} style={live ? undefined : { opacity: 0.55 }}>
+                    <td>
+                      {p.kind === "ban" ? "Ban" : "Mute"}
+                      <div className="faint small">{dateTime(p.createdAt)}</div>
+                    </td>
+                    <td>{p.reason}</td>
+                    <td className="small">
+                      {live ? untilText(p) : p.revokedAt ? `aufgehoben von ${p.revokedBy}` : "abgelaufen"}
+                    </td>
+                    <td className="muted small">{p.createdBy}</td>
+                    <td className="actions">
+                      {live && canPunish && (
+                        <button className="btn ghost small" onClick={() => revoke(p)}>
+                          Aufheben
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

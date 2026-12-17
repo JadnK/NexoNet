@@ -42,6 +42,8 @@ public final class Protocol {
     public static final String PERM_STATUS = "perm_status";
     /** Commands registered on a proxy, so the panel can offer them as rules. */
     public static final String PROXY_COMMANDS = "proxy_commands";
+    /** Head → bridges: active bans (enforced by proxies) and mutes (enforced by servers). */
+    public static final String PUNISHMENTS = "punishments";
 
     /* Ranks: node -> bridge, full state of all ranks and player ranks. */
     public static final String PERM_SYNC = "perm_sync";

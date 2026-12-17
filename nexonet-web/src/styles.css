@@ -857,3 +857,35 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--s-13); }
 .linklike:hover {
   text-decoration: underline;
 }
+
+.notify-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 4px 18px;
+}
+
+/* ------------------------------------------------------------------ punishments */
+
+.tag.tag-punish {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.punish-banner {
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-left: 3px solid var(--red);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.punish-banner.mute {
+  border-left-color: var(--yellow);
+  background: color-mix(in srgb, var(--yellow) 10%, transparent);
+}
+
+.punish-form {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}

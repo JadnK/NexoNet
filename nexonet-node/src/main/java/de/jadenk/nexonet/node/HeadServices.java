@@ -44,6 +44,8 @@ public record HeadServices(
         de.jadenk.nexonet.node.update.Updater updater,
         de.jadenk.nexonet.node.ranks.RankService ranks,
         de.jadenk.nexonet.node.ranks.PlayerHistory playerHistory,
+        de.jadenk.nexonet.node.notify.Notifier notifier,
+        de.jadenk.nexonet.node.moderation.PunishmentService punishments,
         SetupState setup,
         long startedAt) {
 

@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, enc, type RanksOverview, type Service } from "../api";
+import { api, enc, type Punishment, type RanksOverview, type Service } from "../api";
 import { useCan } from "../auth";
 import { useLive } from "../live";
 import { relTime } from "../format";
 import { Empty, PageHeader, Tabs, useFeedback, useLoad } from "../ui";
-import PlayerDialog, { OwnPermissionsTag, ownPermissions, playerGroups, type PlayerRef } from "../components/PlayerDialog";
+import PlayerDialog, {
+  OwnPermissionsTag,
+  PunishmentTags,
+  ownPermissions,
+  playerGroups,
+  untilText,
+  type PlayerRef,
+} from "../components/PlayerDialog";
 
 interface KnownPlayer {
   uuid: string;
@@ -15,7 +22,7 @@ interface KnownPlayer {
   online: boolean;
 }
 
-type Tab = "online" | "all";
+type Tab = "online" | "all" | "punish";
 
 export default function Players() {
   const services = useLive<Service[]>("services", []);
@@ -26,6 +33,12 @@ export default function Players() {
   const [message, setMessage] = useState("");
   const [selected, setSelected] = useState<PlayerRef | null>(null);
   const ranks = useLoad(() => (can("ranks.view") ? api.get<RanksOverview>("/api/ranks") : Promise.resolve(null)));
+  const punishments = useLoad(() => api.get<Punishment[]>("/api/punishments").catch(() => [] as Punishment[]));
+  const activeOf = (uuid: string) => (punishments.data ?? []).filter((p) => p.uuid === uuid);
+  const reloadAll = () => {
+    ranks.reload();
+    punishments.reload();
+  };
 
   const proxies = services.filter((s) => s.environment === "VELOCITY" || s.environment === "BUNGEECORD");
   const targets = services.filter((s) => !proxies.includes(s) && s.state === "RUNNING");
@@ -83,6 +96,7 @@ export default function Players() {
         tabs={[
           { id: "online", label: `Online (${online.length})` },
           { id: "all", label: "Alle Spieler" },
+          { id: "punish", label: punishments.data?.length ? `Gebannt & gemutet (${punishments.data.length})` : "Gebannt & gemutet" },
         ]}
       />
 
@@ -105,7 +119,8 @@ export default function Players() {
                 {visibleOnline.map((player) => (
                   <tr key={player.uuid} className="clickable" onClick={() => setSelected(player)}>
                     <td>
-                      <span className="name">{player.name}</span> <OwnPermissionsTag member={memberOf(player.uuid)} />
+                      <span className="name">{player.name}</span> <OwnPermissionsTag member={memberOf(player.uuid)} />{" "}
+                      <PunishmentTags active={activeOf(player.uuid)} />
                     </td>
                     <td>
                       <RankTags uuid={player.uuid} ranks={ranks.data} />
@@ -129,11 +144,12 @@ export default function Players() {
         </>
       )}
 
-      {tab === "all" && <AllPlayers ranks={ranks.data} onOpen={setSelected} />}
-
-      {current && (
-        <PlayerDialog player={current} targets={targets} onClose={() => setSelected(null)} onChanged={() => ranks.reload()} />
+      {tab === "all" && <AllPlayers ranks={ranks.data} punishments={punishments.data ?? []} onOpen={setSelected} />}
+      {tab === "punish" && (
+        <ActivePunishments list={punishments.data ?? []} onOpen={setSelected} onChanged={punishments.reload} />
       )}
+
+      {current && <PlayerDialog player={current} targets={targets} onClose={() => setSelected(null)} onChanged={reloadAll} />}
     </>
   );
 }
@@ -154,7 +170,15 @@ function RankTags({ uuid, ranks }: { uuid: string; ranks: RanksOverview | null |
 }
 
 /** Everyone who was online once, plus players with a rank – searchable, also offline. */
-function AllPlayers({ ranks, onOpen }: { ranks: RanksOverview | null | undefined; onOpen: (player: PlayerRef) => void }) {
+function AllPlayers({
+  ranks,
+  punishments,
+  onOpen,
+}: {
+  ranks: RanksOverview | null | undefined;
+  punishments: Punishment[];
+  onOpen: (player: PlayerRef) => void;
+}) {
   const { fail } = useFeedback();
   const [query, setQuery] = useState("");
   const [onlyOwn, setOnlyOwn] = useState(false);
@@ -227,7 +251,8 @@ function AllPlayers({ ranks, onOpen }: { ranks: RanksOverview | null | undefined
                 <td>
                   <span className={`player-dot${player.online ? " on" : ""}`} aria-hidden="true" />
                   <span className="name">{player.name}</span>{" "}
-                  <OwnPermissionsTag member={ranks?.users.find((u) => u.uuid === player.uuid)} />
+                  <OwnPermissionsTag member={ranks?.users.find((u) => u.uuid === player.uuid)} />{" "}
+                  <PunishmentTags active={punishments.filter((p) => p.uuid === player.uuid)} />
                 </td>
                 <td>
                   <RankTags uuid={player.uuid} ranks={ranks} />
@@ -262,5 +287,75 @@ function AllPlayers({ ranks, onOpen }: { ranks: RanksOverview | null | undefined
         </p>
       )}
     </>
+  );
+}
+
+/** Everything in force right now – ban or mute, with a quick way to lift it. */
+function ActivePunishments({
+  list,
+  onOpen,
+  onChanged,
+}: {
+  list: Punishment[];
+  onOpen: (player: PlayerRef) => void;
+  onChanged: () => void;
+}) {
+  const { can } = useCan();
+  const { toast, fail } = useFeedback();
+  const revoke = async (p: Punishment) => {
+    try {
+      await api.post(`/api/punishments/${p.id}/revoke`);
+      toast(p.kind === "ban" ? `${p.name} entbannt` : `${p.name} entmutet`);
+      onChanged();
+    } catch (e) {
+      fail(e);
+    }
+  };
+  if (list.length === 0) {
+    return <Empty title="Niemand ist gebannt oder gemutet">Strafen vergibst du im Fenster eines Spielers unter „Strafen“.</Empty>;
+  }
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Spieler</th>
+            <th>Art</th>
+            <th>Grund</th>
+            <th>Dauer</th>
+            <th>Von</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((p) => (
+            <tr key={p.id} className="clickable" onClick={() => onOpen({ uuid: p.uuid, name: p.name })}>
+              <td className="name">{p.name}</td>
+              <td>
+                <span className="tag tag-punish">{p.kind === "ban" ? "Ban" : "Mute"}</span>
+              </td>
+              <td>{p.reason}</td>
+              <td className="small">{untilText(p)}</td>
+              <td className="muted small">
+                {p.createdBy} · {relTime(p.createdAt)}
+              </td>
+              <td className="actions">
+                {can("players.punish") && (
+                  <button
+                    className="btn ghost small"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      revoke(p);
+                    }}
+                  >
+                    Aufheben
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

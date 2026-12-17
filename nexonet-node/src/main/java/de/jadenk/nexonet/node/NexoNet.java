@@ -205,10 +205,21 @@ public final class NexoNet {
         services.setRanks(ranks);
         de.jadenk.nexonet.node.ranks.PlayerHistory playerHistory = new de.jadenk.nexonet.node.ranks.PlayerHistory(db);
         services.setPlayerHistory(playerHistory);
+        // Discord notifications and network-wide bans and mutes
+        de.jadenk.nexonet.node.notify.Notifier notifier = new de.jadenk.nexonet.node.notify.Notifier(settings);
+        services.setNotifier(notifier);
+        ranks.setOnPending(text -> notifier.send(de.jadenk.nexonet.node.notify.Notifier.Kind.PENDING,
+                "Rang-Änderung aus dem Spiel wartet auf Freigabe", text + " – Panel → Ränge → Aus dem Spiel"));
+        updater.onAvailable(release -> notifier.send(de.jadenk.nexonet.node.notify.Notifier.Kind.UPDATE,
+                "NexoNet " + release.version() + " ist verfügbar", "Installiert ist " + Version.get()
+                        + ". Im Panel unter Einstellungen → Updates installieren."));
+        de.jadenk.nexonet.node.moderation.PunishmentService punishments = new de.jadenk.nexonet.node.moderation.PunishmentService(db);
+        punishments.setBroadcaster(services::broadcastToBridges);
+        services.setPunishments(punishments);
         HeadServices.SetupState setup = new HeadServices.SetupState(null);
         HeadServices head = new HeadServices(dataDir, config, configFile, db, events, settings, users, sessions, audit,
                 tasks, templates, software, java, jobs, nodes, services, marketplace, cluster, autoScaler, updater, ranks,
-                playerHistory, setup, System.currentTimeMillis());
+                playerHistory, notifier, punishments, setup, System.currentTimeMillis());
 
         WebServer web = new WebServer(head);
         web.start();
