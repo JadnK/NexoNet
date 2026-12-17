@@ -219,12 +219,24 @@ export function Modal({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Pages pass a new onClose on every render; keep the latest without re-running the effects.
+  const close = useRef(onClose);
+  close.current = onClose;
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     window.addEventListener("keydown", onKey);
-    ref.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
+
+  // Focus once when the dialog opens – the first field of the body, not the close button.
+  useEffect(() => {
+    const dialog = ref.current;
+    const target =
+      dialog?.querySelector<HTMLElement>(".modal-body input:not([disabled]), .modal-body select, .modal-body textarea") ??
+      dialog?.querySelector<HTMLElement>(".modal-foot .btn.primary");
+    target?.focus();
+  }, []);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal${wide ? " wide" : ""}`} role="dialog" aria-modal="true" ref={ref}>
