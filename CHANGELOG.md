@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.1.0] – 2026-12-17
+
+### Neu
+- Ränge im Spiel: Neue Seite „Ränge“ zum Anlegen und Bearbeiten von Rängen mit Prefix, Suffix, Gewicht, Vererbung und Rechten – auf Wunsch nur für einzelne Tasks
+- Spielern Ränge geben, dauerhaft oder befristet; Spieler müssen dafür nicht online sein
+- LuckPerms-Anbindung über die Bridge: NexoNet ist die Quelle, Server und Proxies werden automatisch abgeglichen – ohne MySQL oder Messaging-Dienst
+- „LuckPerms installieren“ legt die passende Version in `global-server` und `global-proxy`
+- Änderungen mit `/lp` im Spiel erscheinen unter „Aus dem Spiel“ und gelten erst nach Freigabe im ganzen Netzwerk
+- Neue Rechte `ranks.view` und `ranks.manage`
+- Dateimanager und Plugin-Listen: Mehrere Einträge auswählen (auch per Shift-Klick) und auf einmal löschen
+
 ## [1.0.6] – 2026-12-17
 
 ### Geändert
@@ -140,6 +151,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.1.0]: https://github.com/JadnK/NexoNet/compare/v1.0.6...v1.1.0
 [1.0.6]: https://github.com/JadnK/NexoNet/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/JadnK/NexoNet/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/JadnK/NexoNet/compare/v1.0.3...v1.0.4
