@@ -3,6 +3,7 @@ package de.jadenk.nexonet.bridge.bungee;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import de.jadenk.nexonet.bridge.BridgeClient;
+import de.jadenk.nexonet.bridge.BridgeTransport;
 import de.jadenk.nexonet.bridge.Punishments;
 import de.jadenk.nexonet.bridge.ServiceDirectory;
 import de.jadenk.nexonet.bridge.Text;
@@ -46,6 +47,7 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
     private final Set<String> registered = ConcurrentHashMap.newKeySet();
     private final ServiceDirectory directory = new ServiceDirectory(this);
     private final Punishments punishments = new Punishments();
+    private BridgeTransport api;
     private BridgeClient client;
     private de.jadenk.nexonet.bridge.ranks.Ranks ranks;
     private String guardToken;
@@ -106,6 +108,9 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
             }
         }, getProxy().getPluginManager().getPlugin("LuckPerms") != null);
         client.start();
+        // Plugins on this server reach NexoNet through the bridge: NexoNetApi.get()
+        api = new BridgeTransport(client, () -> false);
+        api.register();
         client.scheduler().scheduleAtFixedRate(this::reportPlayers, 2, 3, TimeUnit.SECONDS);
         client.scheduler().scheduleAtFixedRate(this::reportMetrics, 5, 10, TimeUnit.SECONDS);
     }
@@ -114,6 +119,9 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
     public void onDisable() {
         if (ranks != null) {
             ranks.close();
+        }
+        if (api != null) {
+            api.unregister();
         }
         if (client != null) {
             client.stop();
@@ -355,6 +363,9 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
 
     @Override
     public void onWelcome(JsonObject welcome) {
+        if (api != null) {
+            api.onWelcome();
+        }
         if (welcome.has("network")) {
             directory.setNetwork(welcome.getAsJsonObject("network"));
         }
@@ -371,6 +382,9 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
 
     @Override
     public void onMessage(String type, JsonObject message) {
+        if (api != null && api.handle(type, message)) {
+            return;
+        }
         switch (type) {
             case Protocol.CONNECT_PLAYER -> player(message).ifPresent(player -> {
                 ServerInfo target = getProxy().getServerInfo(BridgeClient.string(message, "target", ""));
@@ -407,6 +421,9 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
 
     @Override
     public void onDisconnected() {
+        if (api != null) {
+            api.onDisconnected();
+        }
         // servers keep running; the next services list syncs the state
     }
 }

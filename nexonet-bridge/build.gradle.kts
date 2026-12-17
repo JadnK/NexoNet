@@ -11,6 +11,10 @@ java {
 
 dependencies {
     implementation(project(":nexonet-protocol"))
+    // The plugin API ships inside the bridge, so plugins only need it as compileOnly.
+    implementation(project(":nexonet-api")) {
+        exclude(group = "com.google.code.gson") // every platform brings Gson
+    }
     compileOnly(libs.paper.api)
     compileOnly(libs.velocity.api)
     compileOnly(libs.bungeecord.api)
@@ -34,4 +38,5 @@ tasks.jar {
     archiveFileName.set("nexonet-bridge.jar")
     // The protocol module has no dependencies, so it is simply merged into the plugin jar.
     from(project(":nexonet-protocol").sourceSets.main.get().output)
+    from(project(":nexonet-api").sourceSets.main.get().output)
 }

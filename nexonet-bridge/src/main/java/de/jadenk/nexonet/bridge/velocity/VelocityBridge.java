@@ -21,6 +21,7 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import com.velocitypowered.api.proxy.server.ServerPing;
 import de.jadenk.nexonet.bridge.BridgeClient;
+import de.jadenk.nexonet.bridge.BridgeTransport;
 import de.jadenk.nexonet.bridge.Punishments;
 import de.jadenk.nexonet.bridge.ServiceDirectory;
 import de.jadenk.nexonet.protocol.Protocol;
@@ -47,6 +48,7 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
     private final Set<String> registered = ConcurrentHashMap.newKeySet();
     private final ServiceDirectory directory = new ServiceDirectory(this);
     private final Punishments punishments = new Punishments();
+    private BridgeTransport api;
     private BridgeClient client;
     private de.jadenk.nexonet.bridge.ranks.Ranks ranks;
 
@@ -94,6 +96,9 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
             }
         }, proxy.getPluginManager().getPlugin("luckperms").isPresent());
         client.start();
+        // Plugins on this server reach NexoNet through the bridge: NexoNetApi.get()
+        api = new BridgeTransport(client, () -> false);
+        api.register();
         client.scheduler().scheduleAtFixedRate(this::reportPlayers, 2, 3, TimeUnit.SECONDS);
         client.scheduler().scheduleAtFixedRate(this::reportMetrics, 5, 10, TimeUnit.SECONDS);
         registerHubCommand();
@@ -103,6 +108,9 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
     public void onShutdown(ProxyShutdownEvent event) {
         if (ranks != null) {
             ranks.close();
+        }
+        if (api != null) {
+            api.unregister();
         }
         if (client != null) {
             client.stop();
@@ -359,6 +367,9 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
 
     @Override
     public void onWelcome(JsonObject welcome) {
+        if (api != null) {
+            api.onWelcome();
+        }
         if (welcome.has("network")) {
             directory.setNetwork(welcome.getAsJsonObject("network"));
         }
@@ -372,6 +383,9 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
 
     @Override
     public void onMessage(String type, JsonObject message) {
+        if (api != null && api.handle(type, message)) {
+            return;
+        }
         switch (type) {
             case Protocol.CONNECT_PLAYER -> player(message).ifPresent(player ->
                     proxy.getServer(BridgeClient.string(message, "target", "")).ifPresent(server ->
@@ -406,6 +420,9 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
 
     @Override
     public void onDisconnected() {
+        if (api != null) {
+            api.onDisconnected();
+        }
         // Keep the registered servers – they are still running. The next "services" message syncs.
     }
 }

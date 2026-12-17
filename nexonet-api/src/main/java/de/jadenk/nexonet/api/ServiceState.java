@@ -19,7 +19,8 @@ public enum ServiceState {
         return this != STOPPED && this != CRASHED;
     }
 
-    static ServiceState parse(String value) {
+    /** Reads a state name from NexoNet; unknown names become {@link #UNKNOWN}. */
+    public static ServiceState parse(String value) {
         try {
             return value == null ? UNKNOWN : valueOf(value);
         } catch (IllegalArgumentException e) {

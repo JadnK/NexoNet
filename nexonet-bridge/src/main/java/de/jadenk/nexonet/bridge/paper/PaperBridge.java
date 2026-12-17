@@ -3,6 +3,7 @@ package de.jadenk.nexonet.bridge.paper;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import de.jadenk.nexonet.bridge.BridgeClient;
+import de.jadenk.nexonet.bridge.BridgeTransport;
 import de.jadenk.nexonet.bridge.Punishments;
 import de.jadenk.nexonet.bridge.ServiceDirectory;
 import de.jadenk.nexonet.protocol.Protocol;
@@ -31,6 +32,7 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
 
     private final Map<UUID, String> players = new ConcurrentHashMap<>();
     private final de.jadenk.nexonet.bridge.Punishments punishments = new de.jadenk.nexonet.bridge.Punishments();
+    private BridgeTransport api;
     private final AtomicBoolean playersDirty = new AtomicBoolean(true);
     private volatile boolean ready;
     private BridgeClient client;
@@ -73,6 +75,9 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
             }
         }, getServer().getPluginManager().isPluginEnabled("LuckPerms"));
         client.start();
+        // Plugins on this server reach NexoNet through the bridge: NexoNetApi.get()
+        api = new BridgeTransport(client, org.bukkit.Bukkit::isPrimaryThread);
+        api.register();
         client.scheduler().scheduleAtFixedRate(this::reportPlayers, 2, 2, TimeUnit.SECONDS);
         client.scheduler().scheduleAtFixedRate(this::reportMetrics, 5, 10, TimeUnit.SECONDS);
     }
@@ -92,6 +97,9 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
     public void onDisable() {
         if (ranks != null) {
             ranks.close();
+        }
+        if (api != null) {
+            api.unregister();
         }
         if (client != null) {
             client.stop();
@@ -197,6 +205,9 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
 
     @Override
     public void onWelcome(JsonObject welcome) {
+        if (api != null) {
+            api.onWelcome();
+        }
         playersDirty.set(true);
         if (ready) {
             sendReady();
@@ -208,6 +219,9 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
 
     @Override
     public void onMessage(String type, JsonObject message) {
+        if (api != null && api.handle(type, message)) {
+            return;
+        }
         // Player management happens on the proxies; backends only take the ranks.
         if (Protocol.PERM_SYNC.equals(type) && ranks != null) {
             ranks.apply(message);
@@ -219,6 +233,9 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
 
     @Override
     public void onDisconnected() {
+        if (api != null) {
+            api.onDisconnected();
+        }
         playersDirty.set(true);
     }
 }
