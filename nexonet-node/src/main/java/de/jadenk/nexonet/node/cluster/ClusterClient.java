@@ -208,6 +208,11 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
             case "welcome" -> {
                 authenticated = true;
                 LOG.info("Mit Head-Node {} verbunden", message.path("head").asText());
+                String headVersion = message.path("version").asText("");
+                java.util.function.Consumer<String> follow = onHeadVersion;
+                if (follow != null && !headVersion.isEmpty()) {
+                    rpcExecutor.submit(() -> follow.accept(headVersion));
+                }
                 rpcExecutor.submit(() -> {
                     sendSync();
                     sendStats();
@@ -422,6 +427,13 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
             Thread.currentThread().interrupt();
             throw new IOException("Abgebrochen", e);
         }
+    }
+
+    private volatile java.util.function.Consumer<String> onHeadVersion;
+
+    /** Called with the head node's NexoNet version after every successful connect. */
+    public void onHeadVersion(java.util.function.Consumer<String> listener) {
+        this.onHeadVersion = listener;
     }
 
     @Override

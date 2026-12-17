@@ -164,7 +164,8 @@ public final class ClusterServer {
                     () -> ctx.closeSession(4004, "closed by head"));
             session.handle = created;
             nodes.attach(created);
-            send(ctx, session, Json.object().put("t", "welcome").put("head", config.nodeName));
+            send(ctx, session, Json.object().put("t", "welcome").put("head", config.nodeName)
+                    .put("version", de.jadenk.nexonet.node.Version.get()));
             LOG.info("Node {} verbunden ({})", node, remote(ctx));
             return;
         }
