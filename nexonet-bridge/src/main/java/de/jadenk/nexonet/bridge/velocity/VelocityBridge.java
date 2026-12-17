@@ -5,6 +5,8 @@ import com.google.gson.JsonObject;
 import com.google.inject.Inject;
 import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.event.ResultedEvent;
+import com.velocitypowered.api.event.command.CommandExecuteEvent;
+import com.velocitypowered.api.event.command.PlayerAvailableCommandsEvent;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.LoginEvent;
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
@@ -133,6 +135,36 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
                         return true;
                     }
                 });
+    }
+
+    private void reportCommands() {
+        JsonObject message = BridgeClient.message(Protocol.PROXY_COMMANDS);
+        JsonArray list = new JsonArray();
+        proxy.getCommandManager().getAliases().stream().sorted().limit(500).forEach(list::add);
+        message.add("list", list);
+        client.send(message);
+    }
+
+    /** Proxy-Befehle from the panel: blocks commands for players without permission (also backend commands). */
+    @Subscribe(priority = Short.MAX_VALUE)
+    public void onCommand(CommandExecuteEvent event) {
+        if (client == null || !(event.getCommandSource() instanceof Player player)) {
+            return;
+        }
+        if (!directory.commandAllowed(event.getCommand(), player::hasPermission)) {
+            event.setResult(CommandExecuteEvent.CommandResult.denied());
+            player.sendMessage(text(directory.commandDenied()));
+        }
+    }
+
+    /** Blocked commands do not show up in tab completion either. */
+    @Subscribe
+    public void onAvailableCommands(PlayerAvailableCommandsEvent event) {
+        if (client == null) {
+            return;
+        }
+        Player player = event.getPlayer();
+        event.getRootNode().getChildren().removeIf(node -> !directory.commandAllowed(node.getName(), player::hasPermission));
     }
 
     /* ---------------------------------------------------------------- registry */
@@ -274,6 +306,7 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
             directory.setNetwork(welcome.getAsJsonObject("network"));
         }
         client.send(BridgeClient.message(Protocol.READY));
+        reportCommands();
         if (ranks != null) {
             ranks.onWelcome();
         }

@@ -44,6 +44,9 @@ public final class ServiceInfo {
 
     @JsonIgnore
     public volatile String bridgeToken;
+    /** Commands registered on this proxy, as its bridge reported them. */
+    @JsonIgnore
+    public volatile List<String> proxyCommands = List.of();
     @JsonIgnore
     public volatile ServiceSpec spec;
 

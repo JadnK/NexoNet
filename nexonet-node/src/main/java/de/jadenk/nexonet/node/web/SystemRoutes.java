@@ -120,6 +120,11 @@ final class SystemRoutes {
                     ctx.queryParam("user"), ctx.queryParam("action")));
         });
 
+        app.get("/api/network/commands", ctx -> {
+            Api.access(ctx).require(Permission.SETTINGS_MANAGE);
+            ctx.json(java.util.Map.of("known", s.services().proxyCommands()));
+        });
+
         app.get("/api/settings", ctx -> {
             Api.access(ctx).require(Permission.SETTINGS_MANAGE);
             Map<String, Object> result = new LinkedHashMap<>(s.settings().editable());

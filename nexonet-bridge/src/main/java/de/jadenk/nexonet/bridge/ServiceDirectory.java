@@ -148,6 +148,71 @@ public final class ServiceDirectory {
         return BridgeClient.integer(network, key, fallback);
     }
 
+    /* ---------------------------------------------------------------- command rules */
+
+    private volatile JsonObject rulesSource;
+    private volatile Map<String, String> rules = Map.of();
+
+    /**
+     * Whether a player may run a command typed on the proxy. Rules come from the panel
+     * (Einstellungen → Proxy-Befehle): ALL = everyone, PERMISSION = only with
+     * {@code nexonet.command.<name>}, NOBODY = blocked for every player. Commands without a rule are allowed.
+     *
+     * @param typed the command line without the leading slash, e.g. {@code server Lobby-1} or {@code bukkit:pl}
+     */
+    public boolean commandAllowed(String typed, Predicate<String> hasPermission) {
+        String label = commandLabel(typed);
+        if (label.isEmpty()) {
+            return true;
+        }
+        Map<String, String> current = rules();
+        String rule = current.get(label);
+        String rulesLabel = label;
+        int colon = label.indexOf(':');
+        if (rule == null && colon >= 0 && colon < label.length() - 1) {
+            rulesLabel = label.substring(colon + 1); // bukkit:plugins follows the rule for plugins
+            rule = current.get(rulesLabel);
+        }
+        if (rule == null || rule.equals("ALL")) {
+            return true;
+        }
+        return rule.equals("PERMISSION") && hasPermission.test(Protocol.PERM_COMMAND_PREFIX + rulesLabel);
+    }
+
+    public String commandDenied() {
+        return text("commandDenied", "<red>Diesen Befehl darfst du nicht benutzen.");
+    }
+
+    public static String commandLabel(String typed) {
+        String line = typed == null ? "" : typed.strip();
+        while (line.startsWith("/")) {
+            line = line.substring(1);
+        }
+        int space = line.indexOf(' ');
+        return (space < 0 ? line : line.substring(0, space)).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private Map<String, String> rules() {
+        JsonObject current = network;
+        if (current != rulesSource) {
+            Map<String, String> parsed = new java.util.HashMap<>();
+            if (current.has("commands") && current.get("commands").isJsonArray()) {
+                for (var element : current.getAsJsonArray("commands")) {
+                    if (element.isJsonObject()) {
+                        String command = BridgeClient.string(element.getAsJsonObject(), "command", "");
+                        String mode = BridgeClient.string(element.getAsJsonObject(), "mode", "ALL");
+                        if (!command.isBlank()) {
+                            parsed.put(command.toLowerCase(java.util.Locale.ROOT), mode);
+                        }
+                    }
+                }
+            }
+            rules = Map.copyOf(parsed);
+            rulesSource = current;
+        }
+        return rules;
+    }
+
     public boolean maintenance() {
         return flag("maintenance", false);
     }

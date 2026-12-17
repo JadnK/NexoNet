@@ -513,6 +513,18 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                     proxyUpdates.add(key(info.name));
                 }
             }
+            case Protocol.PROXY_COMMANDS -> {
+                if (info.proxy()) {
+                    List<String> commands = new ArrayList<>();
+                    for (JsonNode command : message.path("list")) {
+                        String name = command.asText("").toLowerCase(Locale.ROOT);
+                        if (name.matches("[a-z0-9_\\-.:]{1,48}") && commands.size() < 500) {
+                            commands.add(name);
+                        }
+                    }
+                    info.proxyCommands = List.copyOf(commands);
+                }
+            }
             case Protocol.PERM_CHANGE, Protocol.PERM_STATUS -> {
                 de.jadenk.nexonet.node.ranks.RankService r = ranks;
                 if (r != null) {
@@ -655,6 +667,8 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         network.put("maxPlayers", settings.integer("network.maxPlayers", 500));
         network.put("globalPlayerCount", settings.bool("network.globalPlayerCount"));
         network.put("hubCommand", settings.bool("network.hubCommand"));
+        network.set("commands", Json.tree(settings.get("network.commandRules").isBlank() ? "[]" : settings.get("network.commandRules")));
+        network.put("commandDenied", settings.get("network.commandDenied"));
         network.put("onlinePlayers", onlinePlayers());
         network.put("maintenance", proxy != null && tasks.find(proxy.task).map(t -> t.maintenance).orElse(false));
         return network;
@@ -682,6 +696,13 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         for (NodeHandle handle : nodes.connected()) {
             handle.broadcastProxies(message);
         }
+    }
+
+    /** Commands the running proxies know, for the rule editor in the panel. */
+    public java.util.SortedSet<String> proxyCommands() {
+        java.util.SortedSet<String> all = new java.util.TreeSet<>();
+        services.values().stream().filter(ServiceInfo::proxy).forEach(info -> all.addAll(info.proxyCommands));
+        return all;
     }
 
     /** Sends network settings and the global player count to every proxy. Called periodically. */

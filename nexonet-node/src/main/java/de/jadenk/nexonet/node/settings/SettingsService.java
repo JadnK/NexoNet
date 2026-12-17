@@ -29,6 +29,9 @@ public final class SettingsService {
         EDITABLE.put("network.globalPlayerCount", "true");
         EDITABLE.put("network.maxPlayers", "500");
         EDITABLE.put("network.hubCommand", "true");
+        // Proxy-Befehle: [{"command":"server","mode":"PERMISSION"}, ...] – ALL, PERMISSION or NOBODY
+        EDITABLE.put("network.commandRules", "[]");
+        EDITABLE.put("network.commandDenied", "<red>Diesen Befehl darfst du nicht benutzen.");
         EDITABLE.put("security.sessionHours", "12");
         EDITABLE.put("security.require2fa", "false");
         EDITABLE.put("updates.check", "true");
@@ -121,6 +124,7 @@ public final class SettingsService {
                     throw new IllegalArgumentException("Maximale Spieler muss mindestens 1 sein");
                 }
             }
+            case "network.commandRules" -> validateCommandRules(value);
             case "network.name" -> {
                 if (value.isEmpty() || value.length() > 48) {
                     throw new IllegalArgumentException("Netzwerkname: 1–48 Zeichen");
@@ -130,6 +134,32 @@ public final class SettingsService {
                 if (value.length() > 300) {
                     throw new IllegalArgumentException("Wert für " + key + " ist zu lang");
                 }
+            }
+        }
+    }
+
+    private static void validateCommandRules(String value) {
+        com.fasterxml.jackson.databind.JsonNode rules;
+        try {
+            rules = de.jadenk.nexonet.node.util.Json.tree(value.isEmpty() ? "[]" : value);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("Proxy-Befehle: ungültige Liste");
+        }
+        if (!rules.isArray() || rules.size() > 300) {
+            throw new IllegalArgumentException("Proxy-Befehle: höchstens 300 Einträge");
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (com.fasterxml.jackson.databind.JsonNode rule : rules) {
+            String command = rule.path("command").asText("");
+            String mode = rule.path("mode").asText("");
+            if (!command.matches("[a-z0-9_\\-.:]{1,48}")) {
+                throw new IllegalArgumentException("Ungültiger Befehl „" + command + "“ – nur a–z, 0–9, _ - . : und ohne /");
+            }
+            if (!java.util.Set.of("ALL", "PERMISSION", "NOBODY").contains(mode)) {
+                throw new IllegalArgumentException("Ungültige Einstellung für /" + command);
+            }
+            if (!seen.add(command)) {
+                throw new IllegalArgumentException("/" + command + " steht doppelt in der Liste");
             }
         }
     }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, type Overview, type UpdateInfo } from "../api";
 import { OPEN_UPDATE_EVENT } from "../components/UpdateDialog";
 import { relTime } from "../format";
@@ -15,6 +16,111 @@ interface SettingsData {
     runAsUser: string;
     dataDir: string;
   };
+}
+
+type CommandMode = "ALL" | "PERMISSION" | "NOBODY";
+interface CommandRule {
+  command: string;
+  mode: CommandMode;
+}
+
+const SUGGESTED: CommandRule[] = [
+  { command: "server", mode: "PERMISSION" },
+  { command: "send", mode: "PERMISSION" },
+  { command: "glist", mode: "PERMISSION" },
+  { command: "velocity", mode: "PERMISSION" },
+  { command: "plugins", mode: "PERMISSION" },
+  { command: "pl", mode: "PERMISSION" },
+  { command: "version", mode: "PERMISSION" },
+  { command: "ver", mode: "PERMISSION" },
+];
+
+function parseRules(json: string): CommandRule[] {
+  try {
+    const parsed = JSON.parse(json || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Which commands players may use on the proxies (and, because they pass the proxy, on the servers). */
+function CommandRules({ value, onChange }: { value: string; onChange: (json: string) => void }) {
+  const rules = parseRules(value);
+  const [known, setKnown] = useState<string[]>([]);
+  useEffect(() => {
+    api.get<{ known: string[] }>("/api/network/commands").then((r) => setKnown(r.known)).catch(() => undefined);
+  }, []);
+  const update = (next: CommandRule[]) => onChange(JSON.stringify(next));
+  const setRule = (index: number, patch: Partial<CommandRule>) => update(rules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  const missing = SUGGESTED.filter((s) => !rules.some((r) => r.command === s.command));
+
+  return (
+    <>
+      {rules.length > 0 && (
+        <div className="table-wrap">
+          <table className="table perm-table">
+            <thead>
+              <tr>
+                <th>Befehl</th>
+                <th style={{ width: 210 }}>Wer darf ihn benutzen</th>
+                <th>Benötigtes Recht</th>
+                <th style={{ width: 40 }} />
+              </tr>
+            </thead>
+            <tbody>
+              {rules.map((rule, index) => (
+                <tr key={index}>
+                  <td>
+                    <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+                      <span className="mono muted">/</span>
+                      <input
+                        className="mono"
+                        list="proxy-commands"
+                        value={rule.command}
+                        placeholder="server"
+                        onChange={(e) => setRule(index, { command: e.target.value.replace(/^\/+/, "").toLowerCase().replace(/\s/g, "") })}
+                      />
+                    </div>
+                  </td>
+                  <td>
+                    <select value={rule.mode} onChange={(e) => setRule(index, { mode: e.target.value as CommandMode })}>
+                      <option value="ALL">Alle Spieler</option>
+                      <option value="PERMISSION">Nur mit Recht</option>
+                      <option value="NOBODY">Kein Spieler</option>
+                    </select>
+                  </td>
+                  <td className="mono small">
+                    {rule.mode === "PERMISSION" ? `nexonet.command.${rule.command || "…"}` : <span className="faint">–</span>}
+                  </td>
+                  <td>
+                    <button className="btn ghost small icon" aria-label="Entfernen" onClick={() => update(rules.filter((_, i) => i !== index))}>
+                      ✕
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <datalist id="proxy-commands">
+        {known.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+      <div className="row">
+        <button className="btn small" onClick={() => update([...rules, { command: "", mode: "PERMISSION" }])}>
+          Befehl hinzufügen
+        </button>
+        {missing.length > 0 && (
+          <button className="btn small ghost" onClick={() => update([...rules, ...missing])}>
+            Übliche Befehle sperren ({missing.map((m) => "/" + m.command).join(", ")})
+          </button>
+        )}
+      </div>
+    </>
+  );
 }
 
 /** Renders the most common MiniMessage colour tags for the MOTD preview. */
@@ -81,6 +187,9 @@ export default function Settings() {
   const save = async () => {
     const body = { ...values };
     delete body["minecraft.eulaAccepted"];
+    if (body["network.commandRules"] !== undefined) {
+      body["network.commandRules"] = JSON.stringify(parseRules(body["network.commandRules"]).filter((r) => r.command.trim()));
+    }
     try {
       await api.put("/api/settings", body);
       toast("Einstellungen gespeichert – Proxies übernehmen sie sofort");
@@ -132,6 +241,27 @@ export default function Settings() {
           </div>
           <Check checked={bool("network.globalPlayerCount")} onChange={(c) => set("network.globalPlayerCount", String(c))} label="Gemeinsame Spielerzahl" hint="Alle Proxies zeigen in der Serverliste die Spieler des ganzen Netzwerks." />
           <Check checked={bool("network.hubCommand")} onChange={(c) => set("network.hubCommand", String(c))} label="/hub und /lobby" hint="Spieler kommen mit /hub zurück in eine Lobby." />
+        </div>
+      </div>
+
+      <div className="form-block">
+        <div className="explain">
+          <h2>Proxy-Befehle</h2>
+          <p>
+            Wer welche Befehle benutzen darf, z. B. <code>/server</code> nur fürs Team. Die Proxies prüfen jeden Befehl,
+            bevor er weitergeht – Regeln gelten also auch für Befehle der Server wie <code>/plugins</code>.
+          </p>
+          <p>
+            „Nur mit Recht“ heißt: Der Spieler braucht <code>nexonet.command.&lt;befehl&gt;</code>, das du unter{" "}
+            <Link to="/ranks">Ränge</Link> vergibst. Gesperrte Befehle tauchen auch nicht mehr in der Tab-Vervollständigung auf.
+            Befehle ohne Regel bleiben wie bisher.
+          </p>
+        </div>
+        <div className="fields">
+          <CommandRules value={v("network.commandRules")} onChange={(json) => set("network.commandRules", json)} />
+          <Field label="Nachricht bei gesperrtem Befehl">
+            <input value={v("network.commandDenied")} onChange={(e) => set("network.commandDenied", e.target.value)} />
+          </Field>
         </div>
       </div>
 

@@ -27,6 +27,8 @@ public final class Protocol {
     public static final String PERM_MAINTENANCE_BYPASS = "nexonet.maintenance.bypass";
     public static final String PERM_FULL_BYPASS = "nexonet.full.bypass";
     public static final String PERM_HUB_COMMAND = "nexonet.command.hub";
+    /** Proxy commands set to "only with permission" need {@code nexonet.command.<name>}. */
+    public static final String PERM_COMMAND_PREFIX = "nexonet.command.";
 
     /* Message types: bridge -> node */
     public static final String HELLO = "hello";
@@ -38,6 +40,8 @@ public final class Protocol {
     public static final String PERM_CHANGE = "perm_change";
     /** Whether LuckPerms runs on this service, and which version. */
     public static final String PERM_STATUS = "perm_status";
+    /** Commands registered on a proxy, so the panel can offer them as rules. */
+    public static final String PROXY_COMMANDS = "proxy_commands";
 
     /* Ranks: node -> bridge, full state of all ranks and player ranks. */
     public static final String PERM_SYNC = "perm_sync";

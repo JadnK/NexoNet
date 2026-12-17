@@ -13,7 +13,9 @@ import net.md_5.bungee.api.chat.BaseComponent;
 import net.md_5.bungee.api.chat.TextComponent;
 import net.md_5.bungee.api.config.ServerInfo;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
+import net.md_5.bungee.api.event.ChatEvent;
 import net.md_5.bungee.api.event.LoginEvent;
+import net.md_5.bungee.api.event.TabCompleteEvent;
 import net.md_5.bungee.api.event.PostLoginEvent;
 import net.md_5.bungee.api.event.ProxyPingEvent;
 import net.md_5.bungee.api.event.ServerConnectEvent;
@@ -286,6 +288,27 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
         }
     }
 
+    /** Proxy-Befehle from the panel: blocks commands for players without permission (also backend commands). */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onChat(ChatEvent event) {
+        if (client == null || event.isCancelled() || !event.isCommand() || !(event.getSender() instanceof ProxiedPlayer player)) {
+            return;
+        }
+        if (!directory.commandAllowed(event.getMessage(), player::hasPermission)) {
+            event.setCancelled(true);
+            player.sendMessage(text(directory.commandDenied()));
+        }
+    }
+
+    /** Blocked commands are not completed with Tab either. */
+    @EventHandler
+    public void onTabComplete(TabCompleteEvent event) {
+        if (client != null && event.getSender() instanceof ProxiedPlayer player
+                && !directory.commandAllowed(event.getCursor(), player::hasPermission)) {
+            event.setCancelled(true);
+        }
+    }
+
     /* ---------------------------------------------------------------- node messages */
 
     @Override
@@ -294,6 +317,11 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
             directory.setNetwork(welcome.getAsJsonObject("network"));
         }
         client.send(BridgeClient.message(Protocol.READY));
+        JsonObject commands = BridgeClient.message(Protocol.PROXY_COMMANDS);
+        JsonArray list = new JsonArray();
+        getProxy().getPluginManager().getCommands().stream().map(java.util.Map.Entry::getKey).sorted().limit(500).forEach(list::add);
+        commands.add("list", list);
+        client.send(commands);
         if (ranks != null) {
             ranks.onWelcome();
         }
