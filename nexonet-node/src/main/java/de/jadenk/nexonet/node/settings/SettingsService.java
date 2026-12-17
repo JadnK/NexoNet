@@ -5,6 +5,7 @@ import de.jadenk.nexonet.node.util.Ids;
 
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,6 +37,11 @@ public final class SettingsService {
         EDITABLE.put("security.require2fa", "false");
         EDITABLE.put("updates.check", "true");
         EDITABLE.put("ranks.acceptGameChanges", "false");
+        // Discord webhook for notifications, and which events are sent
+        EDITABLE.put("notify.discordWebhook", "");
+        for (String kind : List.of("crash", "crashloop", "node", "update", "pending", "maintenance", "punish")) {
+            EDITABLE.put("notify.on." + kind, "true");
+        }
     }
 
     private final Database db;
@@ -125,6 +131,11 @@ public final class SettingsService {
                 }
             }
             case "network.commandRules" -> validateCommandRules(value);
+            case "notify.discordWebhook" -> {
+                if (!value.isEmpty() && !value.matches(de.jadenk.nexonet.node.notify.Notifier.WEBHOOK_PATTERN)) {
+                    throw new IllegalArgumentException("Das ist keine Discord-Webhook-Adresse (https://discord.com/api/webhooks/…)");
+                }
+            }
             case "network.name" -> {
                 if (value.isEmpty() || value.length() > 48) {
                     throw new IllegalArgumentException("Netzwerkname: 1–48 Zeichen");

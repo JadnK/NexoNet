@@ -67,6 +67,12 @@ public final class RankService {
     /** Permissions each server's LuckPerms knows (registered by plugins or seen in checks) – for autocompletion. */
     private final Map<String, Set<String>> knownPermissions = new ConcurrentHashMap<>();
     private volatile Consumer<JsonNode> broadcaster = message -> { };
+    private volatile Consumer<String> onPending = text -> { };
+
+    /** Called when a change from the game waits for approval in the panel. */
+    public void setOnPending(Consumer<String> listener) {
+        this.onPending = listener == null ? text -> { } : listener;
+    }
 
     public RankService(Database db, AuditLog audit, SettingsService settings) {
         this.db = db;
@@ -339,6 +345,8 @@ public final class RankService {
                 kind, target, label, deleted ? null : Json.write(nodes), deleted ? 1 : 0, service, System.currentTimeMillis(),
                 imported ? 1 : 0);
         LOG.info("Rang-Änderung aus dem Spiel ({} {}) von {} wartet auf Freigabe im Panel", kind, label, service);
+        onPending.accept((imported ? "Import" : "Änderung") + " von " + (kind.equals("group") ? "Rang " : "Spieler ") + label
+                + " auf " + service);
     }
 
     private void apply(String kind, String target, String label, List<RankNode> nodes, boolean deleted) {

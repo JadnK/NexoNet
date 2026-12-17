@@ -198,6 +198,17 @@ export default function Settings() {
     }
   };
 
+  const testNotify = async () => {
+    try {
+      // The test uses the saved webhook – save first so a freshly pasted address is used.
+      await api.put("/api/settings", { "notify.discordWebhook": v("notify.discordWebhook").trim() });
+      await api.post("/api/settings/notify/test");
+      toast("Testnachricht gesendet – schau in deinen Discord-Kanal");
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const eula = async (accepted: boolean) => {
     try {
       await api.post("/api/settings/eula", { accepted });
@@ -241,6 +252,53 @@ export default function Settings() {
           </div>
           <Check checked={bool("network.globalPlayerCount")} onChange={(c) => set("network.globalPlayerCount", String(c))} label="Gemeinsame Spielerzahl" hint="Alle Proxies zeigen in der Serverliste die Spieler des ganzen Netzwerks." />
           <Check checked={bool("network.hubCommand")} onChange={(c) => set("network.hubCommand", String(c))} label="/hub und /lobby" hint="Spieler kommen mit /hub zurück in eine Lobby." />
+        </div>
+      </div>
+
+      <div className="form-block">
+        <div className="explain">
+          <h2>Benachrichtigungen</h2>
+          <p>
+            NexoNet schreibt in einen Discord-Kanal, wenn etwas passiert. In Discord: Kanal-Einstellungen → Integrationen
+            → Webhooks → Neuer Webhook → URL kopieren.
+          </p>
+          <p>Niemand wird erwähnt; dieselbe Meldung kommt höchstens einmal pro Minute.</p>
+        </div>
+        <div className="fields">
+          <Field label="Discord-Webhook">
+            <div className="row" style={{ flexWrap: "nowrap" }}>
+              <input
+                type="password"
+                autoComplete="off"
+                placeholder="https://discord.com/api/webhooks/…"
+                value={v("notify.discordWebhook")}
+                onChange={(e) => set("notify.discordWebhook", e.target.value)}
+              />
+              <button className="btn" disabled={!v("notify.discordWebhook").trim()} onClick={testNotify}>
+                Testnachricht
+              </button>
+            </div>
+          </Field>
+          <div className="notify-kinds">
+            {(
+              [
+                ["crash", "Server abgestürzt"],
+                ["crashloop", "Mehrere Abstürze hintereinander"],
+                ["node", "Node getrennt"],
+                ["maintenance", "Wartung an oder aus"],
+                ["punish", "Bans und Mutes"],
+                ["pending", "Rang-Änderung aus dem Spiel wartet"],
+                ["update", "Neue NexoNet-Version"],
+              ] as const
+            ).map(([kind, label]) => (
+              <Check
+                key={kind}
+                checked={v(`notify.on.${kind}`) !== "false"}
+                onChange={(c) => set(`notify.on.${kind}`, String(c))}
+                label={label}
+              />
+            ))}
+          </div>
         </div>
       </div>
 

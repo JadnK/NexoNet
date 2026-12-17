@@ -99,6 +99,11 @@ final class TaskRoutes {
             boolean enabled = Api.body(ctx).path("enabled").asBoolean();
             s.tasks().setMaintenance(existing.name, enabled);
             s.audit().log(access, enabled ? "task.maintenance.on" : "task.maintenance.off", existing.name);
+            s.notifier().send(de.jadenk.nexonet.node.notify.Notifier.Kind.MAINTENANCE,
+                    existing.name + (enabled ? ": Wartung an" : ": Wartung aus"),
+                    (existing.environment.proxy() ? "Das ganze Netzwerk" : "Alle Server von " + existing.name)
+                            + (enabled ? " – Spieler ohne Bypass wurden in die Lobby geschickt bzw. gekickt." : " sind wieder offen.")
+                            + " · von " + access.username());
             ctx.json(view(task(existing.name)));
         });
 

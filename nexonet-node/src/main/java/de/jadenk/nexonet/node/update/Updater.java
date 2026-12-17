@@ -56,6 +56,13 @@ public final class Updater {
     private final String[] programArgs;
     private final IntConsumer exit;
     private volatile Release latest;
+    private volatile String announced;
+    private volatile java.util.function.Consumer<Release> onAvailable = release -> { };
+
+    /** Called once per new version found by the automatic check. */
+    public void onAvailable(java.util.function.Consumer<Release> listener) {
+        this.onAvailable = listener == null ? release -> { } : listener;
+    }
     private volatile long checkedAt;
     private volatile String error;
     private volatile State state = State.IDLE;
@@ -87,6 +94,11 @@ public final class Updater {
             if (available()) {
                 LOG.info("NexoNet {} ist verfügbar (installiert: {}) – im Panel unter Einstellungen → Updates installieren.",
                         latest.version(), Version.get());
+                Release release = latest;
+                if (!release.version().equals(announced)) {
+                    announced = release.version();
+                    onAvailable.accept(release);
+                }
             }
         }, 20, TimeUnit.HOURS.toSeconds(6), TimeUnit.SECONDS);
     }
