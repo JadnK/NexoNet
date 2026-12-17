@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.3] – 2026-12-17
+
+### Neu
+- Ordner hochladen im Dateimanager, per Button oder Drag & Drop – z. B. den Config-Ordner eines Plugins mit allen Unterordnern
+- Task-Einstellung „Whitelist“ für Backend-Server
+
+### Geändert
+- Die Whitelist ist standardmäßig aus: NexoNet setzt `white-list` und `enforce-whitelist` bei jedem Start laut Task, egal was die Server-Version oder ein Template vorgibt
+
 ## [1.0.2] – 2026-12-17
 
 ### Behoben
@@ -111,6 +120,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.0.3]: https://github.com/JadnK/NexoNet/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/JadnK/NexoNet/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/JadnK/NexoNet/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/JadnK/NexoNet/compare/v0.9.0...v1.0.0
