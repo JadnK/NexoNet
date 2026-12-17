@@ -129,6 +129,10 @@ public final class LocalService {
             setState(ServiceState.PREPARING, null, null);
             boolean proxy = spec.environment.proxy();
             String bindHost = proxy || spec.standalone ? host.config().network.publicHost : host.config().network.internalHost;
+            if (proxy || spec.standalone) {
+                // Players connect to this port: wait for it after a restart instead of moving to the next one.
+                host.awaitPortFree(spec.preferredPort, bindHost, spec.name, 20_000);
+            }
             port = host.allocatePort(spec.preferredPort, bindHost, spec.name);
             setState(ServiceState.PREPARING, null, "Port " + port);
 

@@ -333,9 +333,37 @@ public final class LocalServiceHost {
         throw new IOException("Kein freier Port ab " + preferred);
     }
 
+    /**
+     * Waits up to {@code timeoutMs} until {@code port} is free – e.g. while the previous proxy process of
+     * the same service still shuts down. Returns early when it is free; never fails.
+     */
+    void awaitPortFree(int port, String bindHost, String serviceName, long timeoutMs) {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            boolean usedByOther;
+            synchronized (this) {
+                usedByOther = services.values().stream()
+                        .anyMatch(s -> !s.name().equalsIgnoreCase(serviceName) && s.port() == port && s.state().alive());
+            }
+            if (usedByOther) {
+                return; // another running service owns it – allocatePort picks the next one
+            }
+            if (isFree(bindHost, port)) {
+                return;
+            }
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
     private static boolean isFree(String host, int port) {
         try (ServerSocket socket = new ServerSocket()) {
-            socket.setReuseAddress(false);
+            // Like Minecraft and Velocity themselves: a socket in TIME_WAIT from the last run does not block.
+            socket.setReuseAddress(true);
             socket.bind(new InetSocketAddress(InetAddress.getByName(host), port));
             return true;
         } catch (IOException e) {
