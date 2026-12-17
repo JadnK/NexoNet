@@ -682,3 +682,53 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--s-13); }
   border-radius: var(--radius);
   font-size: var(--s-13);
 }
+
+/* ------------------------------------------------------------------ console completion */
+
+.console-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: var(--s-12, 12px);
+  max-height: 84px;
+  overflow-y: auto;
+}
+
+.console-suggestions button {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 1px 6px;
+  color: var(--muted, inherit);
+  font: inherit;
+  cursor: pointer;
+}
+
+.console-suggestions button:hover,
+.console-suggestions button.on {
+  border-color: var(--yellow);
+  color: var(--text, inherit);
+}
+
+/* ------------------------------------------------------------------ player dialog */
+
+.facts {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 8px 14px;
+  margin: 0 0 18px;
+  align-items: baseline;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: var(--s-13);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

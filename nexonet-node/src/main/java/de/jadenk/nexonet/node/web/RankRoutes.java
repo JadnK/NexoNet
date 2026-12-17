@@ -112,6 +112,19 @@ final class RankRoutes {
             ctx.json(Api.ok());
         });
 
+        app.get("/api/ranks/permissions", ctx -> {
+            Api.access(ctx).require(Permission.RANKS_VIEW);
+            java.util.List<String> rules = new java.util.ArrayList<>();
+            try {
+                for (var rule : de.jadenk.nexonet.node.util.Json.tree(s.settings().get("network.commandRules"))) {
+                    rules.add(rule.path("command").asText());
+                }
+            } catch (RuntimeException ignored) {
+                // no rules
+            }
+            ctx.json(s.ranks().knownPermissions(rules));
+        });
+
         app.get("/api/ranks/lookup", ctx -> {
             Api.access(ctx).require(Permission.RANKS_VIEW);
             String name = Api.query(ctx, "name");

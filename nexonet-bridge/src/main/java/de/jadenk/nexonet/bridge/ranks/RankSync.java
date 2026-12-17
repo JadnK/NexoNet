@@ -72,6 +72,8 @@ public final class RankSync implements Ranks {
     /** Imports already reported on this connection (key + state), so a re-sync does not repeat them. */
     private final Set<String> imported = ConcurrentHashMap.newKeySet();
     private volatile boolean usersScanned;
+    private volatile ScheduledFuture<?> statusTimer;
+    private volatile int knownCount;
 
     public RankSync(Object plugin, BridgeClient client, BridgeClient.Log log) {
         this.luckPerms = LuckPermsProvider.get();
@@ -115,9 +117,34 @@ public final class RankSync implements Ranks {
     public void onWelcome() {
         imported.clear(); // a new connection (maybe a restarted head) gets the imports again
         usersScanned = false;
+        sendStatus();
+        if (statusTimer == null) {
+            // LuckPerms learns permissions as plugins check them – refresh the suggestions now and then.
+            statusTimer = client.scheduler().scheduleAtFixedRate(() -> {
+                if (knownCount != knownPermissions().size()) {
+                    sendStatus();
+                }
+            }, 5, 5, TimeUnit.MINUTES);
+        }
+    }
+
+    private void sendStatus() {
         JsonObject status = BridgeClient.message(Protocol.PERM_STATUS);
         status.addProperty("luckperms", luckPerms.getPluginMetadata().getVersion());
+        Set<String> known = knownPermissions();
+        knownCount = known.size();
+        JsonArray list = new JsonArray();
+        known.stream().sorted().limit(5000).forEach(list::add);
+        status.add("known", list);
         client.send(status);
+    }
+
+    private Set<String> knownPermissions() {
+        try {
+            return new HashSet<>(luckPerms.getPlatform().getKnownPermissions());
+        } catch (RuntimeException e) {
+            return Set.of();
+        }
     }
 
     @Override
@@ -436,6 +463,9 @@ public final class RankSync implements Ranks {
 
     @Override
     public void close() {
+        if (statusTimer != null) {
+            statusTimer.cancel(false);
+        }
         subscriptions.forEach(EventSubscription::close);
         luckPerms.getContextManager().unregisterCalculator(calculator);
         reports.values().forEach(future -> future.cancel(false));

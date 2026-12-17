@@ -320,6 +320,7 @@ function GroupEditor({
   const [bulkText, setBulkText] = useState("");
 
   const others = data.groups.filter((g) => g.name !== group?.name);
+  const known = useLoad(() => api.get<string[]>("/api/ranks/permissions"));
   const tasks = data.tasks;
 
   const build = (): RankNode[] => {
@@ -471,6 +472,7 @@ function GroupEditor({
                           <input
                             className="mono"
                             value={row.key}
+                            list="known-permissions"
                             onChange={(e) => setRow(index, { key: e.target.value })}
                             placeholder="z. B. essentials.fly"
                           />
@@ -515,6 +517,11 @@ function GroupEditor({
               </table>
             </div>
           )}
+          <datalist id="known-permissions">
+            {(known.data ?? []).map((permission) => (
+              <option key={permission} value={permission} />
+            ))}
+          </datalist>
           {canManage && (
             <div className="row" style={{ marginTop: 8 }}>
               <button className="btn small" onClick={() => setRows([...rows, { key: "", value: true, contexts: {} }])}>
@@ -576,7 +583,7 @@ const DURATIONS = [
   { label: "90 Tage", days: 90 },
 ];
 
-function memberGroups(member: RankMember) {
+export function memberGroups(member: RankMember) {
   return member.nodes.filter((n) => n.key.startsWith("group.") && plain(n) && n.value);
 }
 
@@ -701,7 +708,7 @@ function PlayerTab({ data, canManage, reload }: { data: RanksOverview; canManage
   );
 }
 
-function MemberDialog({
+export function MemberDialog({
   member,
   groups,
   onClose,

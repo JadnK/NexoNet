@@ -514,7 +514,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 }
             }
             case Protocol.PROXY_COMMANDS -> {
-                if (info.proxy()) {
+                {
                     List<String> commands = new ArrayList<>();
                     for (JsonNode command : message.path("list")) {
                         String name = command.asText("").toLowerCase(Locale.ROOT);
@@ -541,8 +541,14 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 info.heapUsed = message.path("heapUsed").asLong(info.heapUsed);
                 info.heapMax = message.path("heapMax").asLong(info.heapMax);
             }
+            case Protocol.READY -> {
+                // The node marks the service running; here only the bridge version is noted.
+                info.bridgeVersion = message.path("version").asText("");
+                String head = de.jadenk.nexonet.node.Version.get();
+                info.bridgeOutdated = !head.equals("dev") && !head.equals(info.bridgeVersion);
+            }
             default -> {
-                // READY is handled by the node, PONG needs no action
+                // PONG needs no action
             }
         }
         markDirty();
@@ -703,6 +709,16 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         java.util.SortedSet<String> all = new java.util.TreeSet<>();
         services.values().stream().filter(ServiceInfo::proxy).forEach(info -> all.addAll(info.proxyCommands));
         return all;
+    }
+
+    /** What the console of a service can complete: its commands, players and service names. */
+    public java.util.Map<String, Object> completions(ServiceInfo info) {
+        java.util.LinkedHashSet<String> players = new java.util.LinkedHashSet<>();
+        info.players.forEach(p -> players.add(p.name()));
+        services.values().forEach(other -> other.players.forEach(p -> players.add(p.name())));
+        java.util.SortedSet<String> commands = new java.util.TreeSet<>(info.proxyCommands);
+        return java.util.Map.of("commands", commands, "players", List.copyOf(players),
+                "services", services.values().stream().map(s -> s.name).sorted().toList());
     }
 
     /** Sends network settings and the global player count to every proxy. Called periodically. */

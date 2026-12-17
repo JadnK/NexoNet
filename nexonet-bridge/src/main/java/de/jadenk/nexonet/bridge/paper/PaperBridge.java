@@ -116,7 +116,13 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
 
     private void sendReady() {
         if (client != null && client.connected()) {
-            client.send(BridgeClient.message(Protocol.READY));
+            client.send(BridgeClient.ready());
+            // The panel console completes these with Tab.
+            JsonObject commands = BridgeClient.message(Protocol.PROXY_COMMANDS);
+            JsonArray list = new JsonArray();
+            getServer().getCommandMap().getKnownCommands().keySet().stream().sorted().limit(1500).forEach(list::add);
+            commands.add("list", list);
+            client.send(commands);
         }
     }
 

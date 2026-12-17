@@ -64,6 +64,8 @@ public final class RankService {
     private final SettingsService settings;
     /** LuckPerms version per connected service, null = no LuckPerms there. */
     private final Map<String, String> luckperms = new ConcurrentHashMap<>();
+    /** Permissions each server's LuckPerms knows (registered by plugins or seen in checks) – for autocompletion. */
+    private final Map<String, Set<String>> knownPermissions = new ConcurrentHashMap<>();
     private volatile Consumer<JsonNode> broadcaster = message -> { };
 
     public RankService(Database db, AuditLog audit, SettingsService settings) {
@@ -232,6 +234,18 @@ public final class RankService {
 
     public void bridgeDisconnected(String service) {
         luckperms.remove(service.toLowerCase(Locale.ROOT));
+        knownPermissions.remove(service.toLowerCase(Locale.ROOT));
+    }
+
+    /** All permissions the servers know plus NexoNet's own, sorted – suggestions for the rank editor. */
+    public java.util.SortedSet<String> knownPermissions(java.util.Collection<String> commandRules) {
+        java.util.SortedSet<String> all = new java.util.TreeSet<>();
+        knownPermissions.values().forEach(all::addAll);
+        all.add(Protocol.PERM_MAINTENANCE_BYPASS);
+        all.add(Protocol.PERM_HUB_COMMAND);
+        all.add("nexonet.full.bypass");
+        commandRules.forEach(command -> all.add(Protocol.PERM_COMMAND_PREFIX + command));
+        return all;
     }
 
     /** Messages from a bridge – untrusted: they only ever become pending changes or a status. */
@@ -243,6 +257,16 @@ public final class RankService {
                 luckperms.remove(service.name.toLowerCase(Locale.ROOT));
             } else {
                 luckperms.put(service.name.toLowerCase(Locale.ROOT), version.length() > 40 ? version.substring(0, 40) : version);
+            }
+            if (message.path("known").isArray()) {
+                Set<String> known = new java.util.HashSet<>();
+                for (JsonNode permission : message.path("known")) {
+                    String key = permission.asText("");
+                    if (known.size() < 5000 && key.matches("[A-Za-z0-9_.\\-*:]{1,200}")) {
+                        known.add(key);
+                    }
+                }
+                knownPermissions.put(service.name.toLowerCase(Locale.ROOT), known);
             }
             return;
         }

@@ -89,6 +89,12 @@ final class ServiceRoutes {
             ctx.json(Api.ok());
         });
 
+        app.get("/api/services/{name}/completions", ctx -> {
+            AccessContext access = Api.access(ctx);
+            ServiceInfo info = service(ctx, access, Permission.SERVICES_CONSOLE);
+            ctx.json(s.services().completions(info));
+        });
+
         app.get("/api/services/{name}/console", ctx -> {
             AccessContext access = Api.access(ctx);
             ServiceInfo info = service(ctx, access, Permission.SERVICES_CONSOLE);
