@@ -27,6 +27,9 @@ Für Plugins in Java gibt es eine fertige Bibliothek: [Java-API für Plugins](pl
 | POST | `/api/services` | Services starten: `{"task": "BedWars", "count": 2}` |
 | POST | `/api/services/{name}/stop` | Stoppen (genauso `restart` und `kill`) |
 | POST | `/api/services/{name}/start` | Gestoppten statischen Service wieder starten |
+
+`POST /api/services` nimmt neben `task` und `count` optional `templates`, `env`, `properties`, `memoryMb`
+und `maxPlayers` – eigene Einstellungen für die neuen Services (nur dynamische Tasks).
 | POST | `/api/services/{name}/command` | Befehl senden: `{"line": "say Hallo"}` |
 | GET | `/api/services/{name}/console?lines=200` | Letzte Konsolenzeilen |
 | GET | `/api/services/{name}/files?path=plugins` | Ordnerinhalt |

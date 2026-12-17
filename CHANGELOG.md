@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.6.0] – 2026-12-17
+
+### Neu
+- Java-API über die Bridge: `NexoNetApi.get()` funktioniert in jedem Plugin auf einem NexoNet-Server oder Proxy – ohne Panel-Adresse oder Token. Die Bridge liefert die API mit; Plugins binden sie als `compileOnly` ein und hängen von `NexoNetBridge` ab
+- Plugin-API pro Task: Im Task-Editor legst du fest, was Plugins auf dessen Servern dürfen (Services starten und stoppen – auch nur für bestimmte Tasks –, Konsole, Spieler, Tasks, Bans). Lesen dürfen sie immer; Rechte können Plugins nicht selbst ändern
+- Services mit eigenen Einstellungen starten: zusätzliche Templates, Umgebungsvariablen, Eigenschaften, RAM und Spielerlimit pro Instanz (`ServiceRequest`, auch über `POST /api/services`)
+- Service-Eigenschaften: Plugins setzen z. B. `state=WAITING` oder `map=Castle` an ihrem Server; jedes Plugin und das Panel sieht sie
+- Events: Service gestartet, gestoppt, geändert; Spieler online, offline, Serverwechsel
+- API für Tasks (anlegen, ändern, löschen, Wartung), Bans und Mutes, Konsole lesen
+- Aufrufe im Main-Thread lehnt die API ab, statt den Server hängen zu lassen
+
+### Geändert
+- `NexoNetApi` ist jetzt ein Interface; `NexoNetApi.builder()` für HTTP mit Token funktioniert weiter. `Service` hat die neuen Felder `properties` und `startedAt`
+
 ## [1.5.0] – 2026-12-17
 
 ### Neu
@@ -202,6 +216,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.6.0]: https://github.com/JadnK/NexoNet/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/JadnK/NexoNet/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/JadnK/NexoNet/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/JadnK/NexoNet/compare/v1.2.0...v1.3.0

@@ -43,7 +43,7 @@ Rechte vergeben.
 - Proxy-Befehle sperren: `/server`, `/plugins` & Co. nur fürs Team, ohne Extra-Plugin
 - Bans und Mutes netzwerkweit, befristet, mit Grund und Verlauf – direkt im Spieler-Fenster
 - Discord-Benachrichtigungen bei Abstürzen, getrennten Nodes, Wartung, Strafen und Updates – siehe [Benachrichtigungen](docs/notifications.md)
-- Java-API für eigene Plugins: ein BedWars-Plugin startet seine Runden selbst – siehe [Java-API](docs/plugin-api.md)
+- Java-API für eigene Plugins – ohne Panel-Adresse oder Token direkt über die Bridge: Runden mit eigener Map starten, Spieler verschieben, Tasks anlegen, Events; was ein Plugin darf, legst du pro Task fest – siehe [Java-API](docs/plugin-api.md)
 - Das Gleisbild zeigt, welcher Proxy auf welche Server verteilt und was gerade läuft
 
 **Benutzer und Rechte**
