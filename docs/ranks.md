@@ -61,8 +61,22 @@ würde im ganzen Netzwerk gelten. Wer es bequemer will, schaltet
 *Änderungen aus dem Spiel automatisch übernehmen* ein. Dann reicht allerdings LuckPerms-Zugriff auf
 einem einzigen Server, um Ränge für alle zu ändern.
 
-Gruppen, die es auf einem Server schon gab, bevor NexoNet dort LuckPerms abgeglichen hat, bleiben
-unangetastet. Übernimm sie ins Panel, indem du einen Rang mit gleichem Namen anlegst.
+## Vorhandene LuckPerms-Daten übernehmen
+
+Hat ein Server schon eine LuckPerms-Datenbank (z. B. `plugins/LuckPerms/luckperms-h2-v2.mv.db` von
+einem bestehenden CityBuild), überschreibt NexoNet davon nichts. Beim ersten Abgleich erscheinen
+die Ränge und Spieler mit eigenen Rängen unter **Aus dem Spiel** mit der Markierung **Import** –
+auch der Rang `default`, wenn er dort Rechte hat:
+
+- **Übernehmen** holt den Stand ins Panel und verteilt ihn auf alle Server.
+- **Verwerfen** heißt: Auf diesem Server gilt ab jetzt NexoNets Stand, die Daten dort werden ersetzt
+  oder gelöscht. Das Panel fragt vorher nach.
+
+Mit **Alle übernehmen** geht es bei vielen Einträgen in einem Schritt. Spieler, die nur einzelne
+Rechte ohne Rang haben, werden nicht als Import erkannt – gib ihnen danach einen Rang im Panel.
+
+Die Datenbank tauschst du nur bei gestopptem Server aus, sonst schreibt LuckPerms beim Stoppen den
+alten Stand zurück. Mit `services.runAsUser` die Rechte danach wieder setzen (siehe [Härtung](hardening.md)).
 
 ## Rechte im Panel
 
