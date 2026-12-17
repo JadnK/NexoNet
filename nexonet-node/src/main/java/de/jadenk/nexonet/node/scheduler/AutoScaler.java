@@ -82,7 +82,9 @@ public final class AutoScaler {
         int max = task.maxOnline == -1 ? Integer.MAX_VALUE : task.maxOnline;
         long now = System.currentTimeMillis();
 
-        if (alive.size() < task.minOnline) {
+        // Static servers stopped by hand count as online – they wait for a manual start.
+        int held = task.staticServices ? services.heldCount(task.name) : 0;
+        if (alive.size() + held < task.minOnline) {
             start(task, "Mindestanzahl");
             return;
         }

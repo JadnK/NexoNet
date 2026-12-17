@@ -223,7 +223,7 @@ final class LiveSocket {
         switch (key) {
             case EventBus.SERVICES -> {
                 client.topics.add(key);
-                enqueue(client, key, filterServices(access, s.services().list()), false);
+                enqueue(client, key, filterServices(access, s.services().listWithStopped()), false);
             }
             case EventBus.TASKS -> client.topics.add(key);
             case EventBus.NODES -> {

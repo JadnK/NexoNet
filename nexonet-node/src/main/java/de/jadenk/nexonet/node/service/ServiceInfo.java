@@ -44,6 +44,8 @@ public final class ServiceInfo {
 
     @JsonIgnore
     public volatile String bridgeToken;
+    /** A stopped static service that waits for a manual start. */
+    public volatile boolean held;
     /** Version of the NexoNet bridge on this server; empty for bridges older than 1.3.0. */
     public volatile String bridgeVersion;
     /** The bridge is older than the head – rules like Proxy-Befehle need a restart of this service. */

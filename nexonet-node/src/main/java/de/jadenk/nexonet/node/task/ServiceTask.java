@@ -45,6 +45,8 @@ public final class ServiceTask {
     public int fallbackPriority = 0;
 
     public List<String> templates = new ArrayList<>();
+    /** Dynamic tasks: files and folders kept between starts, e.g. "plugins/LuckPerms" or "world". */
+    public List<String> persistentPaths = new ArrayList<>();
     /** {@code aikar}, {@code velocity} or {@code none}. */
     public String jvmPreset = "aikar";
     public List<String> jvmFlags = new ArrayList<>();
@@ -85,6 +87,15 @@ public final class ServiceTask {
         }
         task.templates.add(name);
         return task;
+    }
+
+    static boolean isGlobalTemplate(String name) {
+        return name.equals("global-server") || name.equals("global-proxy");
+    }
+
+    /** Templates a new service of this task gets – a static task only the global ones (older tasks may list more). */
+    public List<String> effectiveTemplates() {
+        return staticServices ? templates.stream().filter(ServiceTask::isGlobalTemplate).toList() : List.copyOf(templates);
     }
 
     public void validate() {
@@ -131,6 +142,34 @@ public final class ServiceTask {
             standalone = false;
         }
         if (templates == null) templates = new ArrayList<>();
+        if (persistentPaths == null) persistentPaths = new ArrayList<>();
+        List<String> cleanPaths = new ArrayList<>();
+        for (String path : persistentPaths) {
+            String clean = path == null ? "" : path.replace('\\', '/').trim();
+            while (clean.startsWith("/")) {
+                clean = clean.substring(1);
+            }
+            while (clean.endsWith("/")) {
+                clean = clean.substring(0, clean.length() - 1);
+            }
+            if (clean.isEmpty()) {
+                continue;
+            }
+            if (!clean.matches("[A-Za-z0-9_\\-. /]{1,200}") || clean.equals(".") || clean.contains("..")) {
+                throw new IllegalArgumentException("Ungültiger dauerhafter Pfad: " + path);
+            }
+            if (!cleanPaths.contains(clean)) {
+                cleanPaths.add(clean);
+            }
+        }
+        if (cleanPaths.size() > 50) {
+            throw new IllegalArgumentException("Höchstens 50 dauerhafte Pfade");
+        }
+        persistentPaths = staticServices ? new ArrayList<>() : cleanPaths;
+        if (staticServices) {
+            // Static servers are managed through their own files; only the global templates add plugins.
+            templates.removeIf(t -> !isGlobalTemplate(t));
+        }
         if (jvmFlags == null) jvmFlags = new ArrayList<>();
         if (processArgs == null) processArgs = new ArrayList<>();
         if (nodes == null) nodes = new ArrayList<>();

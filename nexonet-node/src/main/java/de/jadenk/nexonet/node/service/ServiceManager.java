@@ -49,6 +49,12 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     /** In-game ranks; set after construction because the rank service broadcasts through this manager. */
     private volatile de.jadenk.nexonet.node.ranks.RankService ranks;
 
+    private volatile de.jadenk.nexonet.node.ranks.PlayerHistory playerHistory;
+
+    public void setPlayerHistory(de.jadenk.nexonet.node.ranks.PlayerHistory history) {
+        this.playerHistory = history;
+    }
+
     public void setRanks(de.jadenk.nexonet.node.ranks.RankService ranks) {
         this.ranks = ranks;
     }
@@ -127,6 +133,115 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         return result;
     }
 
+    /* ---------------------------------------------------------------- stopped static services */
+
+    private static final String HELD = "static.held.";
+
+    /** The task a static service belongs to, from its name ("CityBuild-1" → CityBuild). */
+    private Optional<ServiceTask> staticTask(String name) {
+        int dash = name.lastIndexOf('-');
+        if (dash <= 0 || !name.substring(dash + 1).matches("\\d{1,5}")) {
+            return Optional.empty();
+        }
+        String taskKey = key(name.substring(0, dash));
+        return tasks.list().stream().filter(t -> t.staticServices && key(t.name).equals(taskKey)).findFirst();
+    }
+
+    /** Static services with saved files that are not running – they stay manageable in the panel. */
+    public List<ServiceInfo> stoppedStatic() {
+        List<ServiceInfo> result = new ArrayList<>();
+        settings.rawWithPrefix("static.node.").forEach((service, node) -> {
+            if (services.containsKey(service)) {
+                return;
+            }
+            staticTask(service).ifPresent(task -> {
+                ServiceInfo info = new ServiceInfo();
+                info.name = task.name + service.substring(service.lastIndexOf('-'));
+                info.task = task.name;
+                info.node = node;
+                info.environment = task.environment;
+                info.memoryMb = task.memoryMb;
+                info.maxPlayers = task.maxPlayers;
+                info.staticService = true;
+                info.standalone = task.standalone;
+                info.version = task.version;
+                info.build = task.build;
+                info.state = ServiceState.STOPPED;
+                info.held = settings.raw(HELD + service).isPresent();
+                info.message = info.held ? "Angehalten – startet erst, wenn du ihn startest" : "Gestoppt";
+                result.add(info);
+            });
+        });
+        return result;
+    }
+
+    /** Running services plus stopped static ones, for the panel and the API. */
+    public List<ServiceInfo> listWithStopped() {
+        List<ServiceInfo> list = new ArrayList<>(services.values());
+        list.addAll(stoppedStatic());
+        list.sort(Comparator.comparing((ServiceInfo s) -> s.task.toLowerCase(Locale.ROOT)).thenComparing(s -> naturalKey(s.name)));
+        return list;
+    }
+
+    /** A running service or a stopped static one. */
+    public Optional<ServiceInfo> findAny(String name) {
+        Optional<ServiceInfo> running = find(name);
+        if (running.isPresent() || name == null) {
+            return running;
+        }
+        return stoppedStatic().stream().filter(s -> s.name.equalsIgnoreCase(name)).findFirst();
+    }
+
+    /** Node holding the files of a service – also of a stopped static one. */
+    public NodeHandle filesNode(String name) throws IOException {
+        Optional<ServiceInfo> running = find(name);
+        if (running.isPresent()) {
+            return nodeOf(running.get());
+        }
+        String nodeName = settings.raw("static.node." + key(name))
+                .orElseThrow(() -> new IOException("Service " + name + " nicht gefunden"));
+        return nodes.handle(nodeName).filter(NodeHandle::connected)
+                .orElseThrow(() -> new IOException("Node " + nodeName + " ist nicht verbunden"));
+    }
+
+    /** Hands changed "Dauerhafte Dateien" to the running services of a task, so their next stop saves them. */
+    public void updatePersistentPaths(ServiceTask task) {
+        if (task.staticServices) {
+            return;
+        }
+        for (ServiceInfo info : byTask(task.name)) {
+            try {
+                nodeOf(info).updatePersistentPaths(info.name, task.persistentPaths);
+                if (info.spec != null) {
+                    info.spec.persistentPaths = List.copyOf(task.persistentPaths);
+                }
+            } catch (IOException | RuntimeException e) {
+                LOG.warn("{}: dauerhafte Pfade nicht übernommen ({}) – gilt ab dem nächsten Start", info.name, e.getMessage());
+            }
+        }
+    }
+
+    /** Stopped static services of a task that wait for a manual start; the auto-scaler counts them as online. */
+    public int heldCount(String task) {
+        return (int) stoppedStatic().stream().filter(s -> s.held && s.task.equalsIgnoreCase(task)).count();
+    }
+
+    /** Stops a service from the panel or the API: a static one then waits until it is started again by hand. */
+    public void stopAndHold(String name) throws IOException {
+        ServiceInfo info = require(name);
+        if (info.staticService) {
+            settings.set(HELD + key(info.name), "true");
+        }
+        stop(info.name);
+    }
+
+    /** Starts a stopped static service again, on the node that holds its files. */
+    public ServiceInfo startStatic(String name) throws IOException {
+        ServiceTask task = staticTask(name).orElseThrow(() -> new IOException(name + " ist kein statischer Service"));
+        String exact = task.name + name.substring(name.lastIndexOf('-'));
+        return startNamed(task, exact, null);
+    }
+
     /** Deletes the saved files of a stopped static service on the node it last ran on. */
     public synchronized void deleteStaticData(String name) throws IOException {
         if (services.containsKey(key(name))) {
@@ -137,6 +252,8 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 .orElseThrow(() -> new IOException("Node " + nodeName + " ist gerade nicht verbunden"));
         node.deleteStaticService(name);
         settings.remove("static.node." + key(name));
+        settings.remove(HELD + key(name));
+        markDirty();
     }
 
     public List<ServiceInfo> byTask(String task) {
@@ -194,6 +311,9 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         if (task.staticServices && preferredNode == null) {
             preferredNode = settings.raw("static.node." + key(name)).orElse(null);
         }
+        if (task.staticServices) {
+            settings.remove(HELD + key(name)); // started again – the auto-scaler may look after it
+        }
         NodeHandle node = nodes.select(task, preferredNode, this::reservedOn, this::countOn);
 
         ServiceSpec spec = new ServiceSpec();
@@ -209,7 +329,8 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         spec.staticService = task.staticServices;
         spec.standalone = task.standalone;
         spec.whitelist = task.whitelist;
-        spec.templates = new ArrayList<>(task.templates);
+        spec.templates = new ArrayList<>(task.effectiveTemplates());
+        spec.persistentPaths = new ArrayList<>(task.persistentPaths);
         spec.jvmPreset = task.jvmPreset;
         spec.jvmFlags = new ArrayList<>(task.jvmFlags);
         spec.processArgs = new ArrayList<>(task.processArgs);
@@ -502,6 +623,14 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 }
                 int before = info.onlinePlayers;
                 info.players = List.copyOf(players);
+                var history = playerHistory;
+                if (history != null && info.proxy()) {
+                    try {
+                        history.seen(info.players);
+                    } catch (RuntimeException e) {
+                        LOG.debug("Spielerverlauf nicht gespeichert", e);
+                    }
+                }
                 info.onlinePlayers = Math.max(0, message.path("online").asInt(players.size()));
                 if (message.has("max")) {
                     info.maxPlayers = message.path("max").asInt(info.maxPlayers);
@@ -757,7 +886,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             }
             if (dirty) {
                 dirty = false;
-                events.publish(EventBus.SERVICES, list());
+                events.publish(EventBus.SERVICES, listWithStopped());
             }
         } catch (RuntimeException e) {
             LOG.debug("Flush fehlgeschlagen", e);

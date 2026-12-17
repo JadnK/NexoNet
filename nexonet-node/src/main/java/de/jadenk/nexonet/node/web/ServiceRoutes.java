@@ -12,6 +12,7 @@ import de.jadenk.nexonet.node.task.ServiceTask;
 import de.jadenk.nexonet.node.util.Json;
 import de.jadenk.nexonet.node.util.SafeFs;
 import io.javalin.Javalin;
+import de.jadenk.nexonet.node.service.ServiceState;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
 import io.javalin.http.NotFoundResponse;
@@ -31,7 +32,7 @@ final class ServiceRoutes {
     }
 
     private ServiceInfo service(Context ctx, AccessContext access, Permission permission) {
-        ServiceInfo info = s.services().find(ctx.pathParam("name"))
+        ServiceInfo info = s.services().findAny(ctx.pathParam("name"))
                 .orElseThrow(() -> new NotFoundResponse("Service nicht gefunden"));
         if (!access.can(Permission.SERVICES_VIEW, info.task)) {
             throw new NotFoundResponse("Service nicht gefunden");
@@ -43,7 +44,7 @@ final class ServiceRoutes {
     void register(Javalin app) {
         app.get("/api/services", ctx -> {
             AccessContext access = Api.access(ctx);
-            ctx.json(s.services().list().stream().filter(i -> access.can(Permission.SERVICES_VIEW, i.task)).toList());
+            ctx.json(s.services().listWithStopped().stream().filter(i -> access.can(Permission.SERVICES_VIEW, i.task)).toList());
         });
 
         app.post("/api/services", ctx -> {
@@ -71,7 +72,7 @@ final class ServiceRoutes {
                 AccessContext access = Api.access(ctx);
                 ServiceInfo info = service(ctx, access, Permission.SERVICES_POWER);
                 switch (action) {
-                    case "stop" -> s.services().stop(info.name);
+                    case "stop" -> s.services().stopAndHold(info.name);
                     case "restart" -> s.services().restart(info.name);
                     default -> s.services().kill(info.name);
                 }
@@ -79,6 +80,17 @@ final class ServiceRoutes {
                 ctx.json(Api.ok());
             });
         }
+
+        app.post("/api/services/{name}/start", ctx -> {
+            AccessContext access = Api.access(ctx);
+            ServiceInfo info = service(ctx, access, Permission.SERVICES_POWER);
+            if (info.state != ServiceState.STOPPED || !info.staticService) {
+                throw new BadRequestResponse(info.name + " läuft bereits");
+            }
+            ServiceInfo started = s.services().startStatic(info.name);
+            s.audit().log(access, "service.start", info.task, started.name);
+            ctx.json(Map.of("started", List.of(started.name)));
+        });
 
         app.post("/api/services/{name}/command", ctx -> {
             AccessContext access = Api.access(ctx);
@@ -114,7 +126,7 @@ final class ServiceRoutes {
                     case WRITE -> access.require(Permission.SERVICES_FILES, info.task);
                     case PLUGINS -> access.require(Permission.SERVICES_PLUGINS, info.task);
                 }
-                return remote(s.services().nodeFor(info.name), info.name);
+                return remote(s.services().filesNode(info.name), info.name);
             }
 
             @Override
@@ -140,6 +152,27 @@ final class ServiceRoutes {
                 }
             }
             ctx.json(players);
+        });
+
+        app.get("/api/players/known", ctx -> {
+            AccessContext access = Api.access(ctx);
+            if (!access.canAny(Permission.SERVICES_VIEW) && !access.can(Permission.RANKS_VIEW)) {
+                throw new io.javalin.http.ForbiddenResponse("Keine Berechtigung");
+            }
+            java.util.Set<String> online = new java.util.HashSet<>();
+            s.services().list().stream().filter(ServiceInfo::proxy)
+                    .forEach(p -> p.players.forEach(pl -> online.add(pl.uuid().toLowerCase(java.util.Locale.ROOT))));
+            List<ObjectNode> result = new ArrayList<>();
+            for (var seen : s.playerHistory().search(ctx.queryParam("q"), Api.intQuery(ctx, "limit", 200))) {
+                ObjectNode node = Json.object();
+                node.put("uuid", seen.uuid());
+                node.put("name", seen.name());
+                node.put("lastSeen", seen.lastSeen());
+                node.put("lastServer", seen.lastServer());
+                node.put("online", online.contains(seen.uuid()));
+                result.add(node);
+            }
+            ctx.json(result);
         });
 
         app.post("/api/players/{uuid}/send", ctx -> {

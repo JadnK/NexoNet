@@ -30,6 +30,7 @@ const EMPTY: Task = {
   javaRuntime: "auto",
   nodes: [],
   environmentVariables: {},
+  persistentPaths: [],
   startOrder: 10,
   autoScale: { enabled: false, playerThreshold: 80, idleStopSeconds: 300 },
 };
@@ -53,6 +54,7 @@ export default function TaskEditor() {
   const [flags, setFlags] = useState("");
   const [args, setArgs] = useState("");
   const [env, setEnv] = useState("");
+  const [kept, setKept] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const editable = creating ? can("tasks.manage") : can("tasks.edit", name);
@@ -71,6 +73,7 @@ export default function TaskEditor() {
           setFlags(t.jvmFlags.join("\n"));
           setArgs(t.processArgs.join("\n"));
           setEnv(Object.entries(t.environmentVariables).map(([k, v]) => `${k}=${v}`).join("\n"));
+          setKept((t.persistentPaths ?? []).join("\n"));
         })
         .catch((e) => setError(e.message));
     }
@@ -114,6 +117,7 @@ export default function TaskEditor() {
       jvmFlags: lines(flags),
       processArgs: lines(args),
       environmentVariables,
+      persistentPaths: task.staticServices ? [] : lines(kept),
     };
     try {
       if (creating) {
@@ -352,6 +356,19 @@ export default function TaskEditor() {
             <h2>Templates</h2>
             <p>Werden in dieser Reihenfolge in jeden Service kopiert. Spätere überschreiben frühere.</p>
           </div>
+          {task.staticServices ? (
+            <div className="fields">
+              <p className="muted">
+                Statische Server haben kein eigenes Template. Du verwaltest sie direkt unter Services → Name → Dateien und
+                Plugins – Welten, Configs und Plugins bleiben dort erhalten. Zum Ändern stoppst du den Server, er bleibt dann
+                in der Liste, bis du ihn wieder startest.
+              </p>
+              <p className="muted small">
+                Plugins aus {proxy ? "global-proxy" : "global-server"} (z. B. LuckPerms) kommen weiterhin dazu, wenn sie fehlen
+                oder aktualisiert wurden.
+              </p>
+            </div>
+          ) : (
           <div className="fields">
             {creating && task.templates.length === 0 && (
               <p className="muted small">
@@ -386,7 +403,14 @@ export default function TaskEditor() {
                 ))}
               </select>
             )}
+            <Field
+              label="Dauerhafte Dateien und Ordner"
+              hint="Ein Pfad pro Zeile, z. B. plugins/LuckPerms oder world. NexoNet sichert sie beim Stoppen und spielt sie beim nächsten Start wieder ein – sie haben Vorrang vor den Templates. Laufen mehrere Services gleichzeitig, gewinnt der, der zuletzt stoppt."
+            >
+              <textarea value={kept} onChange={(e) => setKept(e.target.value)} className="mono" rows={3} placeholder={"plugins/LuckPerms\nworld"} />
+            </Field>
           </div>
+          )}
         </div>
 
         {!creating && task.staticServices && <StaticData task={task.name} canDelete={can("tasks.manage")} />}

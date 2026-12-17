@@ -36,6 +36,11 @@ export default function ServiceDetail() {
   }, [name]);
 
   const live = services.find((s) => s.name === name);
+
+  // A stopped static server has no console – open its files instead.
+  useEffect(() => {
+    if (live?.staticService && live.state === "STOPPED" && tab === "console") setTab("files");
+  }, [live?.state, live?.staticService, tab]);
   const service = live ?? (services.length === 0 ? initial : null);
 
   useEffect(() => {
@@ -75,6 +80,38 @@ export default function ServiceDetail() {
       await api.post(`/api/services/${enc(service.name)}/${action}`);
       toast(`${service.name}: ${action === "stop" ? "wird gestoppt" : action === "restart" ? "startet neu" : "beendet"}`);
       if (action !== "restart" && !service.staticService) navigate("/services");
+      if (action === "stop" && service.staticService) {
+        toast(`${service.name} wird gestoppt – danach kannst du Dateien ändern und ihn wieder starten`);
+      }
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const stopped = service.staticService && service.state === "STOPPED";
+
+  const start = async () => {
+    try {
+      await api.post(`/api/services/${enc(service.name)}/start`);
+      toast(`${service.name} startet`);
+      setTab("console");
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const deleteData = async () => {
+    const ok = await confirm({
+      title: `Alle Dateien von ${service.name} löschen?`,
+      text: "Welten, Configs, Plugins und Spielerdaten dieses Servers werden endgültig gelöscht. Beim nächsten Start beginnt er neu.",
+      confirm: "Endgültig löschen",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.del(`/api/tasks/${enc(service.task)}/static/${enc(service.name)}`);
+      toast(`Dateien von ${service.name} gelöscht`);
+      navigate("/services");
     } catch (e) {
       fail(e);
     }
@@ -107,7 +144,21 @@ export default function ServiceDetail() {
           </span>
         }
         actions={
-          can("services.power", service.task) && (
+          stopped ? (
+            <>
+              {can("tasks.manage") && (
+                <button className="btn ghost danger" onClick={deleteData}>
+                  Dateien löschen
+                </button>
+              )}
+              {can("services.power", service.task) && (
+                <button className="btn primary" onClick={start}>
+                  Starten
+                </button>
+              )}
+            </>
+          ) : (
+            can("services.power", service.task) && (
             <>
               <button className="btn" onClick={() => act("restart")}>
                 Neu starten
@@ -119,16 +170,24 @@ export default function ServiceDetail() {
                 Hart beenden
               </button>
             </>
+            )
           )
         }
       />
-      {service.message && service.state !== "RUNNING" && service.state !== "STARTING" && <p className="muted">{service.message}</p>}
+      {stopped ? (
+        <p className="muted">
+          {service.name} ist gestoppt{service.held ? " und startet erst, wenn du auf „Starten“ klickst" : ""}. Dateien und
+          Plugins kannst du jetzt gefahrlos ändern, z. B. eine Welt austauschen.
+        </p>
+      ) : (
+        service.message && service.state !== "RUNNING" && service.state !== "STARTING" && <p className="muted">{service.message}</p>
+      )}
 
       <Tabs<Tab>
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "console", label: "Konsole", hidden: !can("services.console", service.task) },
+          { id: "console", label: "Konsole", hidden: !can("services.console", service.task) || stopped },
           { id: "files", label: "Dateien", hidden: !canFiles },
           { id: "plugins", label: "Plugins", hidden: !canFiles || service.environment === "CUSTOM" },
           { id: "players", label: `Spieler (${service.onlinePlayers})` },
@@ -146,7 +205,7 @@ export default function ServiceDetail() {
           {!service.staticService && (
             <p className="muted small">
               Dieser Service ist dynamisch: Änderungen gehen beim Stoppen verloren. Dauerhafte Änderungen gehören ins
-              Template.
+              Template – oder du trägst den Pfad am Task unter „Dauerhafte Dateien und Ordner“ ein.
             </p>
           )}
           <FileManager
