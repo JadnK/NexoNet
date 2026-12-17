@@ -34,6 +34,9 @@ Dafür meldet die Bridge LuckPerms die Kontexte `nexonet-task=<Task>` und `nexon
 Beispiel: `essentials.fly` nur auf `Lobby` erlauben. Im Spiel kannst du die Kontexte auch selbst nutzen,
 etwa `/lp group vip permission set essentials.fly true nexonet-task=Lobby`.
 
+Beim Eintippen einer Berechtigung schlägt das Panel alles vor, was LuckPerms auf den laufenden Servern
+kennt – von Plugins registriert oder schon einmal geprüft.
+
 **Mehrere einfügen** nimmt eine Liste an, eine Berechtigung pro Zeile; ein `-` davor verbietet sie.
 
 Den Rang `default` gibt es immer. Er gehört zu LuckPerms und lässt sich bearbeiten, aber nicht löschen.

@@ -76,8 +76,12 @@ Diese Rechte vergibst du unter **Ränge** (LuckPerms), nicht an Panel-Benutzer:
 | Recht | Erlaubt |
 | --- | --- |
 | `nexonet.command.<befehl>` | einen Proxy-Befehl benutzen, der unter *Einstellungen → Proxy-Befehle* auf „Nur mit Recht“ steht, z. B. `nexonet.command.server` |
-| `nexonet.maintenance.bypass` | das Netzwerk und Server in Wartung betreten |
+| `nexonet.maintenance.bypass` | das Netzwerk und Server in Wartung betreten; wer es nicht hat, fliegt beim Einschalten der Wartung sofort raus bzw. landet in einer anderen Lobby |
 | `nexonet.full.bypass` | auch rein, wenn das Netzwerk voll ist |
+
+Wer `*` hat (z. B. ein Admin-Rang), hat auch jedes `nexonet.command.<befehl>` – teste Sperren mit einem
+Spieler ohne Team-Rang. Neue Regeln brauchen die Bridge ab 1.2.0 auf dem Proxy: Zeigt die Service-Liste
+„Bridge veraltet – neu starten“, starte den Proxy einmal neu.
 
 Proxy-Befehle prüft der Proxy, bevor ein Befehl weitergeht. Eine Regel für `/plugins` gilt deshalb auch
 für den Befehl der Paper-Server, ebenso für `/bukkit:plugins`. Mit Velocity verschwinden gesperrte Befehle

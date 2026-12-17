@@ -35,7 +35,7 @@ Rechte vergeben.
 - Automatischer Neustart nach Abstürzen, Crash-Logs werden aufgehoben
 
 **Im Browser**
-- Live-Konsole mit Befehlseingabe, Dateimanager mit Editor, Upload per Drag & Drop, mehrere Dateien auf einmal löschen
+- Live-Konsole mit Befehlseingabe und Tab-Vervollständigung (Befehle, Spieler, Server), Dateimanager mit Editor, Upload per Drag & Drop, mehrere Dateien auf einmal löschen
 - Plugin-Marktplatz: Modrinth, Hangar und SpigotMC durchsuchen und mit einem Klick in ein Template oder einen laufenden Server installieren
 - Spielerliste über das ganze Netzwerk, Spieler kicken oder auf einen anderen Server schicken
 - Ränge und Rechte im Spiel: im Panel anlegen, Spielern geben (auch befristet), per LuckPerms auf allen Servern und Proxies – siehe [Ränge](docs/ranks.md)
