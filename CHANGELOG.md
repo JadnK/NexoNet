@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.6] – 2026-12-17
+
+### Geändert
+- Mit `services.runAsUser`: Gehören Dateien eines Servers einem anderen Benutzer (z. B. per SFTP hochgeladen), warnt die Konsole beim Start mit Beispieldatei und Reparaturbefehl, statt dass Plugins still an fehlenden Rechten scheitern
+- Härtung: neuer Abschnitt „Dateien per SFTP“ mit den passenden ACL-Befehlen für Templates und statische Server
+
 ## [1.0.5] – 2026-12-17
 
 ### Neu
@@ -134,6 +140,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.0.6]: https://github.com/JadnK/NexoNet/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/JadnK/NexoNet/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/JadnK/NexoNet/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/JadnK/NexoNet/compare/v1.0.2...v1.0.3
