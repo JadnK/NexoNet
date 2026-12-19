@@ -221,6 +221,14 @@ public interface NexoNetApi extends AutoCloseable {
     /** Everything in force right now. */
     List<Punishment> activePunishments();
 
+    /* ---------------------------------------------------------------- database */
+
+    /**
+     * The network database set up in the panel (Datenbank), empty if there is none. Needs database access for this
+     * server's task – otherwise a {@link NexoNetException} with {@code forbidden()}.
+     */
+    Optional<Database> database();
+
     /* ---------------------------------------------------------------- events */
 
     /** A service is up (state RUNNING). Runs on a NexoNet thread. */

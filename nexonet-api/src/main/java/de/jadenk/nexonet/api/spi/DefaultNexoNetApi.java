@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import de.jadenk.nexonet.api.Database;
 import de.jadenk.nexonet.api.NexoNetApi;
 import de.jadenk.nexonet.api.NexoNetException;
 import de.jadenk.nexonet.api.Player;
@@ -355,6 +356,17 @@ public final class DefaultNexoNetApi implements NexoNetApi {
         List<Punishment> result = new ArrayList<>();
         call("punishments").getAsJsonArray().forEach(e -> result.add(punishment(e.getAsJsonObject())));
         return result;
+    }
+
+    @Override
+    public Optional<Database> database() {
+        JsonElement result = call("database");
+        if (result == null || !result.isJsonObject()) {
+            return Optional.empty();
+        }
+        JsonObject o = result.getAsJsonObject();
+        return Optional.of(new Database(string(o, "type"), string(o, "host"), integer(o, "port"), string(o, "database"),
+                string(o, "user"), string(o, "password"), string(o, "url")));
     }
 
     /* ---------------------------------------------------------------- events */

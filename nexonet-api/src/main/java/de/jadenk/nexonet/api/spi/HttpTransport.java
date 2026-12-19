@@ -69,6 +69,10 @@ public final class HttpTransport implements Transport {
             case "task" -> get("api/tasks/" + path(s(a, "name")));
             case "players" -> get("api/players");
             case "punishments" -> a.has("uuid") ? get("api/punishments?uuid=" + path(s(a, "uuid"))) : get("api/punishments");
+            case "database" -> {
+                JsonElement result = get("api/database/connection");
+                yield result.isJsonObject() ? result.getAsJsonObject().get("database") : null;
+            }
             case "property" -> throw new NexoNetException("Eigenschaften setzt ein Plugin über die Bridge (NexoNetApi.get())", 400, null);
             case "start" -> {
                 JsonObject body = new JsonObject();
