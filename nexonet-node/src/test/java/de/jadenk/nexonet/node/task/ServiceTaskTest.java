@@ -22,6 +22,24 @@ class ServiceTaskTest {
     }
 
     @Test
+    void globalTemplateAlwaysApplies() {
+        // a static task saved before global templates were listed: LuckPerms in global-server must still arrive
+        ServiceTask old = ServiceTask.defaults("Survival", Environment.PAPER);
+        old.staticServices = true;
+        old.maxOnline = 1;
+        old.templates = new ArrayList<>(List.of("Survival"));
+        assertEquals(List.of("global-server"), old.effectiveTemplates());
+
+        ServiceTask lobby = ServiceTask.defaults("Lobby", Environment.PAPER);
+        lobby.templates = new ArrayList<>(List.of("Lobby"));
+        assertEquals(List.of("global-server", "Lobby"), lobby.effectiveTemplates());
+
+        ServiceTask proxy = ServiceTask.defaults("Proxy", Environment.VELOCITY);
+        proxy.templates = new ArrayList<>(List.of("global-proxy", "Proxy"));
+        assertEquals(List.of("global-proxy", "Proxy"), proxy.effectiveTemplates());
+    }
+
+    @Test
     void persistentPathsAreCleanedAndChecked() {
         ServiceTask task = ServiceTask.defaults("Lobby", Environment.PAPER);
         task.persistentPaths = new ArrayList<>(List.of("/plugins/LuckPerms/", "world", "world", "  "));

@@ -49,6 +49,8 @@ public final class ServiceTask {
     public List<String> persistentPaths = new ArrayList<>();
     /** What plugins on this task's servers may do through the plugin API, as panel grants (e.g. services.power@BedWars). */
     public List<String> apiPermissions = new ArrayList<>();
+    /** Servers of this task get the network database credentials (placeholders, environment, Java API). */
+    public boolean databaseAccess;
     /** {@code aikar}, {@code velocity} or {@code none}. */
     public String jvmPreset = "aikar";
     public List<String> jvmFlags = new ArrayList<>();
@@ -99,9 +101,20 @@ public final class ServiceTask {
         return name.equals("global-server") || name.equals("global-proxy");
     }
 
-    /** Templates a new service of this task gets – a static task only the global ones (older tasks may list more). */
+    /**
+     * Templates a new service of this task gets. The global template of its kind (global-server or global-proxy)
+     * always comes first, even if the task's list lacks it – older tasks were saved without it, and then shared
+     * plugins such as LuckPerms never reached their servers. A static task gets only global templates.
+     */
     public List<String> effectiveTemplates() {
-        return staticServices ? templates.stream().filter(ServiceTask::isGlobalTemplate).toList() : List.copyOf(templates);
+        List<String> out = new ArrayList<>();
+        out.add(environment != null && environment.proxy() ? "global-proxy" : "global-server");
+        for (String template : templates) {
+            if ((!staticServices || isGlobalTemplate(template)) && !out.contains(template)) {
+                out.add(template);
+            }
+        }
+        return out;
     }
 
     public void validate() {
