@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.7.1] – 2026-12-19
+
+### Neu
+- Eigene Dauer für Bans und Mutes: im Spieler-Fenster „Eigene Dauer …“ wählen und z. B. `30m`, `2h`, `1d 12h`, `2w` oder `3mo` eingeben – mit Vorschau, bis wann die Strafe gilt. `POST /api/punishments` nimmt `duration` auch als solchen Text
+
+### Geändert
+- Protokoll und Discord-Meldung nennen die Dauer genau („für 1 Tag 12 Stunden“, „für 30 Minuten“)
+
 ## [1.7.0] – 2026-12-19
 
 ### Neu
@@ -233,6 +241,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.7.1]: https://github.com/JadnK/NexoNet/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/JadnK/NexoNet/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/JadnK/NexoNet/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/JadnK/NexoNet/compare/v1.5.0...v1.6.0
