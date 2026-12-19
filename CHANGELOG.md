@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.7.0] – 2026-12-19
+
+### Neu
+- Netzwerk-Datenbank (Panel → Datenbank): NexoNet erstellt eine MariaDB (empfohlen, MySQL-kompatibel) oder PostgreSQL in Docker – mit erzeugten Passwörtern, nur intern erreichbar, Daten im NexoNet-Ordner – oder verbindet eine vorhandene nach einem Verbindungstest
+- Weitere Datenbanken im Panel anlegen, z. B. eine nur für LuckPerms
+- Datenbank-Zugang pro Task: freigegebene Server bekommen die Zugangsdaten als Platzhalter `%nexonet_db_host%`, `%nexonet_db_password%`, `%nexonet_db_url%` … in ihren Config-Dateien, als Umgebungsvariablen `NEXONET_DB_*` und über `NexoNetApi.get().database()`. Plugins können sich den Zugang nicht selbst geben
+- Java-API: `Database` mit `connect()`, `url()`, `url(name)` – für MariaDB mit dem MySQL-Treiber, der in Paper steckt
+- Neues Recht `database.manage` für die Datenbank-Seite
+
+### Behoben
+- Ränge zeigten LuckPerms nur auf einem Teil der Server: Tasks, in deren Template-Liste `global-server` bzw. `global-proxy` fehlte – vor allem ältere statische Server –, bekamen die globalen Templates und damit LuckPerms nie. Das globale Template gilt jetzt immer
+
 ## [1.6.1] – 2026-12-18
 
 ### Behoben
@@ -221,6 +233,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.7.0]: https://github.com/JadnK/NexoNet/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/JadnK/NexoNet/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/JadnK/NexoNet/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/JadnK/NexoNet/compare/v1.4.0...v1.5.0

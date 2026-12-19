@@ -102,6 +102,22 @@ enthalten, `expiry` ist ein Unix-Zeitstempel in Sekunden. Siehe [Ränge](ranks.m
 
 `targetType` ist `template` oder `service`. Ohne `versionId` nimmt NexoNet die neueste passende Version.
 
+### Netzwerk-Datenbank
+
+Alle Endpunkte brauchen das Recht `database.manage`. Mehr in [Datenbank](database.md).
+
+| Methode | Pfad | Zweck |
+| --- | --- | --- |
+| GET | `/api/database` | Status, Adresse, Datenbanken, Zugang pro Task (`?secrets=true` mit Passwort) |
+| POST | `/api/database/managed` | `{"kind":"mariadb"}` – NexoNet erstellt sie in Docker (läuft im Hintergrund, `busy` zeigt den Stand) |
+| POST | `/api/database/external` | `{"kind","host","port","database","user","password"}` – vorhandene verbinden |
+| POST | `/api/database/test` | Verbindung testen |
+| POST | `/api/database/disconnect` | Trennen (ein erstellter Container wird gestoppt, Daten bleiben) |
+| POST | `/api/database/container/{stop\|start}` | Erstellten Container stoppen oder starten |
+| POST | `/api/database/databases` | `{"name":"luckperms"}` – weitere Datenbank anlegen |
+| PUT | `/api/database/access` | `{"tasks":{"Lobby":true}}` – Datenbank-Zugang pro Task |
+| GET | `/api/database/connection` | Zugangsdaten (für `NexoNetApi.builder()…database()`) |
+
 ## Beispiel: Wartung per Skript
 
 ```bash

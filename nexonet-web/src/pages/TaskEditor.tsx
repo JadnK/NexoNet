@@ -435,6 +435,12 @@ export default function TaskEditor() {
               onChange={(grants) => set("apiPermissions", grants)}
               tasks={allTasks.filter((t) => t !== task.name).concat(task.name ? [task.name] : [])}
             />
+            <Check
+              checked={!!task.databaseAccess}
+              onChange={(c) => set("databaseAccess", c)}
+              label="Datenbank-Zugang"
+              hint="Server bekommen die Netzwerk-Datenbank (Panel → Datenbank): Platzhalter %nexonet_db_…% in Configs, Umgebungsvariablen und NexoNetApi.get().database()."
+            />
           </div>
         </div>
 

@@ -196,6 +196,7 @@ export interface Task {
   persistentPaths?: string[];
   /** What plugins on this task's servers may do through the plugin API (panel grants, e.g. services.power@BedWars). */
   apiPermissions?: string[];
+  databaseAccess?: boolean;
   autoScale: { enabled: boolean; playerThreshold: number; idleStopSeconds: number };
   servicesTotal?: number; servicesRunning?: number; onlinePlayers?: number; status?: string | null;
 }

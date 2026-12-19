@@ -23,6 +23,7 @@ import Ranks from "./pages/Ranks";
 import Roles from "./pages/Roles";
 import Audit from "./pages/Audit";
 import Settings from "./pages/Settings";
+import DatabasePage from "./pages/Database";
 import Account from "./pages/Account";
 
 
@@ -73,6 +74,7 @@ function Shell({ children }: { children: ReactNode }) {
             {link("/nodes", "Nodes", canAny("nodes.view"))}
             {link("/users", "Benutzer", canAny("users.manage"))}
             {link("/roles", "Rollen", canAny("roles.manage"))}
+            {link("/database", "Datenbank", canAny("database.manage"))}
             {link("/audit", "Protokoll", canAny("audit.view"))}
             {link("/settings", "Einstellungen", canAny("settings.manage"))}
           </div>
@@ -151,6 +153,7 @@ export default function App() {
         <Route path="/roles" element={<Roles />} />
         <Route path="/audit" element={<Audit />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/database" element={<DatabasePage />} />
         <Route path="/account" element={<Account />} />
         <Route path="/setup" element={<Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />

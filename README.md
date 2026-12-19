@@ -43,6 +43,7 @@ Rechte vergeben.
 - Proxy-Befehle sperren: `/server`, `/plugins` & Co. nur fürs Team, ohne Extra-Plugin
 - Bans und Mutes netzwerkweit, befristet, mit Grund und Verlauf – direkt im Spieler-Fenster
 - Discord-Benachrichtigungen bei Abstürzen, getrennten Nodes, Wartung, Strafen und Updates – siehe [Benachrichtigungen](docs/notifications.md)
+- Netzwerk-Datenbank: NexoNet erstellt eine MariaDB oder PostgreSQL in Docker oder verbindet deine eigene; freigegebene Tasks bekommen die Zugangsdaten als Platzhalter (`%nexonet_db_host%` …) in ihren Configs, als Umgebungsvariablen und über die Java-API – siehe [Datenbank](docs/database.md)
 - Java-API für eigene Plugins – ohne Panel-Adresse oder Token direkt über die Bridge: Runden mit eigener Map starten, Spieler verschieben, Tasks anlegen, Events; was ein Plugin darf, legst du pro Task fest – siehe [Java-API](docs/plugin-api.md)
 - Das Gleisbild zeigt, welcher Proxy auf welche Server verteilt und was gerade läuft
 
@@ -106,6 +107,7 @@ Alle Wege (systemd, Windows, Docker, hinter Nginx) stehen in der [Installationsa
 - [Cluster](docs/cluster.md) – weitere Nodes anbinden
 - [Rechte](docs/permissions.md) – alle Berechtigungen und Beispiele
 - [Ränge](docs/ranks.md) – Ränge im Spiel mit LuckPerms
+- [Datenbank](docs/database.md) – gemeinsame MariaDB/PostgreSQL für Plugins
 - [Server](docs/servers.md) – statisch und dynamisch, Welten tauschen, dauerhafte Ordner
 - [Benachrichtigungen](docs/notifications.md) – Meldungen in einen Discord-Kanal
 - [API](docs/api.md) – HTTP-API mit API-Tokens

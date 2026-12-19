@@ -120,6 +120,19 @@ api.async(() -> api.stopService(api.self().name()));
 Eigenschaften sieht jedes Plugin sofort in `Service#properties()`, das Panel zeigt sie am Service.
 Ein dynamischer Server wird beim Stoppen gelöscht – die nächste Runde startet frisch.
 
+## Datenbank
+
+Ist im Panel eine Netzwerk-Datenbank eingerichtet und hat der Task Datenbank-Zugang:
+
+```java
+Database db = api.database().orElseThrow();
+try (Connection c = db.connect()) {
+    // MariaDB über den MySQL-Treiber, den Paper mitbringt
+}
+```
+
+Mehr dazu, auch zu den Platzhaltern für Configs: [Datenbank](database.md).
+
 ## Events
 
 ```java
