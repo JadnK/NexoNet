@@ -3,12 +3,12 @@ package de.jadenk.nexonet.node.web;
 import de.jadenk.nexonet.node.HeadServices;
 import de.jadenk.nexonet.node.auth.AccessContext;
 import de.jadenk.nexonet.node.auth.Permission;
+import de.jadenk.nexonet.node.moderation.PunishmentService;
 import de.jadenk.nexonet.node.moderation.PunishmentService.Punishment;
 import de.jadenk.nexonet.node.notify.Notifier;
 import io.javalin.Javalin;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.ForbiddenResponse;
-import java.time.Duration;
 import java.util.Map;
 
 /** Bans and mutes, and the Discord test message. */
@@ -36,7 +36,7 @@ final class PunishmentRoutes {
             var body = Api.body(ctx);
             String kind = body.path("kind").asText();
             Punishment p = valid(() -> s.punishments().create(kind, body.path("uuid").asText(), body.path("name").asText(),
-                    body.path("reason").asText(), body.path("duration").asLong(0), access.username()));
+                    body.path("reason").asText(), duration(body.path("duration")), access.username()));
             s.audit().log(access, "player." + kind, p.name(), p.reason() + " · " + until(p));
             s.notifier().send(Notifier.Kind.PUNISH, p.name() + (kind.equals("ban") ? " wurde gebannt" : " wurde gemutet"),
                     "Grund: " + p.reason() + "\n" + until(p) + " · von " + access.username());
@@ -78,10 +78,19 @@ final class PunishmentRoutes {
         if (p.expiresAt() == null) {
             return "dauerhaft";
         }
-        Duration left = Duration.ofMillis(p.expiresAt() - p.createdAt());
-        long days = left.toDays();
-        long hours = left.toHours();
-        return "für " + (days >= 1 ? days + (days == 1 ? " Tag" : " Tage") : Math.max(1, hours) + (hours == 1 ? " Stunde" : " Stunden"));
+        long seconds = Math.round((p.expiresAt() - p.createdAt()) / 1000.0);
+        return "für " + PunishmentService.describe(seconds);
+    }
+
+    /** Seconds as number, or text like "1d 12h". */
+    private static long duration(com.fasterxml.jackson.databind.JsonNode node) {
+        if (node.isMissingNode() || node.isNull()) {
+            return 0;
+        }
+        if (node.isNumber()) {
+            return node.asLong();
+        }
+        return valid(() -> PunishmentService.parseDuration(node.asText()));
     }
 
     private static <T> T valid(java.util.function.Supplier<T> action) {

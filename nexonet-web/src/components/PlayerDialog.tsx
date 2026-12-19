@@ -617,6 +617,52 @@ const PUNISH_DURATIONS = [
   { label: "Dauerhaft", seconds: 0 },
 ];
 
+const UNITS: Record<string, number> = { s: 1, m: 60, min: 60, h: 3600, std: 3600, d: 86400, t: 86400, w: 604800, mo: 2592000, y: 31536000, j: 31536000 };
+
+/** "30m", "2h", "1d 12h", "2w", "3mo" – a bare number means minutes. Same rules as the server. */
+function parseDuration(text: string): number | string {
+  const t = text.trim().toLowerCase().replace(/,/g, " ");
+  if (!t) return "Gib eine Dauer ein, z. B. 2h oder 1d 12h";
+  const re = /(\d+)\s*(mo|min|m|std|h|d|t|w|j|y|s)?/y;
+  let total = 0;
+  let pos = 0;
+  while (pos < t.length) {
+    while (t[pos] === " ") pos++;
+    if (pos >= t.length) break;
+    re.lastIndex = pos;
+    const m = re.exec(t);
+    if (!m) return "Nicht verstanden – z. B. 30m, 2h, 1d 12h, 2w, 3mo";
+    total += Number(m[1]) * UNITS[m[2] ?? "m"];
+    pos = re.lastIndex;
+  }
+  if (total < 60) return "Mindestens eine Minute";
+  if (total > 10 * 31536000) return "Höchstens 10 Jahre";
+  return total;
+}
+
+/** "1 Tag 12 Stunden" */
+function describeDuration(seconds: number): string {
+  if (seconds <= 0) return "dauerhaft";
+  const steps: [number, string, string][] = [
+    [31536000, "Jahr", "Jahre"],
+    [604800, "Woche", "Wochen"],
+    [86400, "Tag", "Tage"],
+    [3600, "Stunde", "Stunden"],
+    [60, "Minute", "Minuten"],
+  ];
+  const parts: string[] = [];
+  let rest = seconds;
+  for (const [size, one, many] of steps) {
+    if (parts.length === 2) break;
+    const n = Math.floor(rest / size);
+    if (n > 0) {
+      parts.push(`${n} ${n === 1 ? one : many}`);
+      rest -= n * size;
+    } else if (parts.length > 0) break;
+  }
+  return parts.join(" ") || "1 Minute";
+}
+
 /** Ban or mute a player network-wide, see and lift what is in force, and the full history. */
 function PunishTab({
   player,
@@ -631,18 +677,25 @@ function PunishTab({
 }) {
   const { toast, fail, confirm } = useFeedback();
   const [kind, setKind] = useState<"ban" | "mute">("mute");
-  const [duration, setDuration] = useState(86400);
+  const [preset, setPreset] = useState<number | "custom">(86400);
+  const [custom, setCustom] = useState("");
   const [reason, setReason] = useState("");
+  const parsed = preset === "custom" ? parseDuration(custom) : preset;
+  const duration = typeof parsed === "number" ? parsed : null;
 
   const create = async () => {
     if (!reason.trim()) {
       fail(new Error("Gib einen Grund an – der Spieler sieht ihn"));
       return;
     }
+    if (duration === null) {
+      fail(new Error(String(parsed)));
+      return;
+    }
     if (kind === "ban") {
       const ok = await confirm({
         title: `${player.name} bannen?`,
-        text: `${player.name} kann das Netzwerk ${duration ? "für " + PUNISH_DURATIONS.find((d) => d.seconds === duration)?.label : "dauerhaft"} nicht betreten${
+        text: `${player.name} kann das Netzwerk ${duration ? "für " + describeDuration(duration) : "dauerhaft"} nicht betreten${
           player.server ? " und fliegt sofort raus" : ""
         }.`,
         confirm: "Bannen",
@@ -679,13 +732,28 @@ function PunishTab({
               <option value="mute">Muten</option>
               <option value="ban">Bannen</option>
             </select>
-            <select value={duration} onChange={(e) => setDuration(Number(e.target.value))} style={{ width: 140 }}>
+            <select
+              value={preset}
+              onChange={(e) => setPreset(e.target.value === "custom" ? "custom" : Number(e.target.value))}
+              style={{ width: 150 }}
+            >
               {PUNISH_DURATIONS.map((d) => (
                 <option key={d.seconds} value={d.seconds}>
                   {d.label}
                 </option>
               ))}
+              <option value="custom">Eigene Dauer …</option>
             </select>
+            {preset === "custom" && (
+              <input
+                placeholder="z. B. 2h, 1d 12h"
+                value={custom}
+                autoFocus
+                onChange={(e) => setCustom(e.target.value)}
+                style={{ width: 130 }}
+                aria-invalid={custom.trim() !== "" && duration === null}
+              />
+            )}
             <input
               placeholder="Grund – sieht der Spieler"
               value={reason}
@@ -697,6 +765,13 @@ function PunishTab({
               {kind === "ban" ? "Bannen" : "Muten"}
             </button>
           </div>
+          {preset === "custom" && custom.trim() !== "" && (
+            <p className={duration === null ? "small error-text" : "small"}>
+              {duration === null
+                ? String(parsed)
+                : `${kind === "ban" ? "Bann" : "Mute"} für ${describeDuration(duration)} – bis ${new Date(Date.now() + duration * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}`}
+            </p>
+          )}
           <p className="muted small">
             {kind === "ban"
               ? "Gilt im ganzen Netzwerk. Ist der Spieler online, fliegt er sofort raus."

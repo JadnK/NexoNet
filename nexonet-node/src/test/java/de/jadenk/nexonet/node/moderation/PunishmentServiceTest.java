@@ -51,6 +51,27 @@ class PunishmentServiceTest {
     }
 
     @Test
+    void customDurationsAreParsed() {
+        assertEquals(30 * 60, PunishmentService.parseDuration("30m"));
+        assertEquals(30 * 60, PunishmentService.parseDuration("30"));
+        assertEquals(2 * 3600, PunishmentService.parseDuration("2h"));
+        assertEquals(36 * 3600, PunishmentService.parseDuration("1d 12h"));
+        assertEquals(36 * 3600, PunishmentService.parseDuration("1d12h"));
+        assertEquals(3 * 86400, PunishmentService.parseDuration("3t"));
+        assertEquals(14 * 86400, PunishmentService.parseDuration("2w"));
+        assertEquals(90 * 86400, PunishmentService.parseDuration("3mo"));
+        assertEquals(0, PunishmentService.parseDuration("dauerhaft"));
+        assertThrows(IllegalArgumentException.class, () -> PunishmentService.parseDuration("bald"));
+        assertThrows(IllegalArgumentException.class, () -> PunishmentService.parseDuration("2h und so"));
+        assertThrows(IllegalArgumentException.class, () -> PunishmentService.parseDuration("20s"));
+        assertThrows(IllegalArgumentException.class, () -> PunishmentService.parseDuration("11y"));
+        assertEquals("30 Minuten", PunishmentService.describe(1800));
+        assertEquals("1 Tag 12 Stunden", PunishmentService.describe(36 * 3600));
+        assertEquals("2 Wochen", PunishmentService.describe(14 * 86400));
+        assertEquals("dauerhaft", PunishmentService.describe(0));
+    }
+
+    @Test
     void newPunishmentReplacesTheOldOneOfTheSameKind() {
         punishments.create("mute", UUID, "Notch", "Spam", 600, "jaden");
         var permanent = punishments.create("mute", UUID, "Notch", "Spam, nochmal", 0, "jaden");

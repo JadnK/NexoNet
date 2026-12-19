@@ -23,6 +23,74 @@ public final class PunishmentService {
 
     private static final String COLUMNS = "id, kind, uuid, name, reason, created_at, expires_at, created_by, revoked_at, revoked_by";
     private static final long MAX_SECONDS = 10L * 365 * 24 * 3600;
+    private static final java.util.regex.Pattern PART =
+            java.util.regex.Pattern.compile("(\\d+)\\s*(mo|min|m|std|h|d|t|w|j|y|s)?");
+
+    /**
+     * Reads a duration like "30m", "2h", "1d 12h", "1w", "3mo", "1y" (also German: 2std, 3t, 1j) into seconds.
+     * A bare number means minutes. "0", "perm" or "dauerhaft" mean permanent (0).
+     */
+    public static long parseDuration(String text) {
+        String t = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
+        if (t.isEmpty() || t.equals("0") || t.equals("perm") || t.equals("permanent") || t.equals("dauerhaft")) {
+            return 0;
+        }
+        java.util.regex.Matcher m = PART.matcher(t.replace(",", " "));
+        long total = 0;
+        int end = 0;
+        while (m.find()) {
+            if (!t.replace(",", " ").substring(end, m.start()).isBlank()) {
+                break;
+            }
+            long n = Long.parseLong(m.group(1));
+            String unit = m.group(2) == null ? "m" : m.group(2);
+            long factor = switch (unit) {
+                case "s" -> 1;
+                case "m", "min" -> 60;
+                case "h", "std" -> 3600;
+                case "d", "t" -> 86400;
+                case "w" -> 7 * 86400;
+                case "mo" -> 30 * 86400;
+                default -> 365 * 86400; // y, j
+            };
+            if (n > MAX_SECONDS / factor) {
+                throw new IllegalArgumentException("Höchstens 10 Jahre");
+            }
+            total += n * factor;
+            end = m.end();
+        }
+        if (end == 0 || !t.replace(",", " ").substring(end).isBlank()) {
+            throw new IllegalArgumentException("Dauer nicht verstanden – z. B. 30m, 2h, 1d 12h, 2w, 3mo");
+        }
+        if (total < 60) {
+            throw new IllegalArgumentException("Mindestens eine Minute");
+        }
+        return total;
+    }
+
+    /** "2 Tage 12 Stunden", "30 Minuten", "dauerhaft". */
+    public static String describe(long seconds) {
+        if (seconds <= 0) {
+            return "dauerhaft";
+        }
+        long[] sizes = {365 * 86400L, 7 * 86400L, 86400L, 3600L, 60L};
+        String[][] names = {{"Jahr", "Jahre"}, {"Woche", "Wochen"}, {"Tag", "Tage"}, {"Stunde", "Stunden"},
+                {"Minute", "Minuten"}};
+        StringBuilder sb = new StringBuilder();
+        long rest = seconds;
+        int parts = 0;
+        for (int i = 0; i < sizes.length && parts < 2; i++) {
+            long n = rest / sizes[i];
+            if (n > 0) {
+                sb.append(sb.isEmpty() ? "" : " ").append(n).append(' ').append(n == 1 ? names[i][0] : names[i][1]);
+                rest -= n * sizes[i];
+                parts++;
+            } else if (parts > 0) {
+                break; // "1 Tag 30 Minuten" reads odd; stop at the first gap
+            }
+        }
+        return sb.isEmpty() ? "1 Minute" : sb.toString();
+    }
 
     private final Database db;
     private volatile Consumer<JsonNode> broadcaster = message -> { };

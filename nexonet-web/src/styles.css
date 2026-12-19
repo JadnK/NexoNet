@@ -923,3 +923,6 @@ pre.snippet {
   overflow-x: auto;
   line-height: 1.5;
 }
+
+/* inline validation text, e.g. a custom ban duration that does not parse */
+.error-text { color: var(--red); }
