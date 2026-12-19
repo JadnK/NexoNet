@@ -55,6 +55,12 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     private volatile long lastApiPush;
     private volatile boolean apiDirty;
 
+    private volatile de.jadenk.nexonet.node.netdb.NetworkDatabase networkDatabase;
+
+    public void setNetworkDatabase(de.jadenk.nexonet.node.netdb.NetworkDatabase database) {
+        this.networkDatabase = database;
+    }
+
     public void setPluginApi(de.jadenk.nexonet.node.pluginapi.PluginApi api) {
         this.pluginApi = api;
     }
@@ -453,6 +459,13 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         spec.templates = new ArrayList<>(task.effectiveTemplates());
         spec.persistentPaths = new ArrayList<>(task.persistentPaths);
         spec.env = new java.util.LinkedHashMap<>(task.environmentVariables);
+        de.jadenk.nexonet.node.netdb.NetworkDatabase netdb = networkDatabase;
+        if (task.databaseAccess && netdb != null) {
+            netdb.access().ifPresent(access -> {
+                spec.env.putAll(de.jadenk.nexonet.node.netdb.NetworkDatabase.environment(access));
+                spec.placeholders = new java.util.LinkedHashMap<>(de.jadenk.nexonet.node.netdb.NetworkDatabase.placeholders(access));
+            });
+        }
         if (overrides != null) {
             spec.templates.addAll(overrides.templates());
             spec.env.putAll(overrides.env());

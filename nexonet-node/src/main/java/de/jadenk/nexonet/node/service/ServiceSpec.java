@@ -40,4 +40,6 @@ public final class ServiceSpec {
     public String bridgeToken;
     public boolean eulaAccepted;
     public Map<String, String> env = new LinkedHashMap<>();
+    /** %nexonet_db_…% values for config files; empty if the task has no database access. */
+    public Map<String, String> placeholders = new LinkedHashMap<>();
 }

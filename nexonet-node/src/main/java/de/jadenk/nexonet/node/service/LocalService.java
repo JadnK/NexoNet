@@ -154,6 +154,16 @@ public final class LocalService {
                 host.resources().copyTemplate(template, dir, keepExisting);
             }
             restorePersistent();
+            Placeholders.Result filled = Placeholders.apply(dir, spec.placeholders == null ? Map.of() : spec.placeholders);
+            if (filled.replaced() > 0) {
+                system("Datenbank-Zugang in " + filled.replaced() + " Datei(en) eingesetzt");
+            }
+            if (filled.unfilled() > 0) {
+                system(spec.placeholders == null || spec.placeholders.isEmpty()
+                        ? "Datenbank-Platzhalter gefunden, aber Task " + spec.task
+                                + " hat keinen Datenbank-Zugang (Panel → Datenbank)"
+                        : "Unbekannte Datenbank-Platzhalter in " + filled.unfilled() + " Datei(en)");
+            }
 
             JobManager.Reporter reporter = new JobManager.Reporter() {
                 @Override

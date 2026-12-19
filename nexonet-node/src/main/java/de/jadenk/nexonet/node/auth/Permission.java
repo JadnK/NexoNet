@@ -40,7 +40,8 @@ public enum Permission {
     USERS_MANAGE("users.manage", Scope.GLOBAL, "System", "Benutzer verwalten"),
     ROLES_MANAGE("roles.manage", Scope.GLOBAL, "System", "Rollen und Berechtigungen verwalten"),
     AUDIT_VIEW("audit.view", Scope.GLOBAL, "System", "Protokoll aller Aktionen sehen"),
-    SETTINGS_MANAGE("settings.manage", Scope.GLOBAL, "System", "Netzwerk- und Sicherheitseinstellungen ändern");
+    SETTINGS_MANAGE("settings.manage", Scope.GLOBAL, "System", "Netzwerk- und Sicherheitseinstellungen ändern"),
+    DATABASE_MANAGE("database.manage", Scope.GLOBAL, "System", "Netzwerk-Datenbank einrichten und ihre Zugangsdaten sehen");
 
     public enum Scope { GLOBAL, TASK, TEMPLATE }
 

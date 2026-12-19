@@ -216,10 +216,13 @@ public final class NexoNet {
         de.jadenk.nexonet.node.moderation.PunishmentService punishments = new de.jadenk.nexonet.node.moderation.PunishmentService(db);
         punishments.setBroadcaster(services::broadcastToBridges);
         services.setPunishments(punishments);
+        de.jadenk.nexonet.node.netdb.NetworkDatabase netdb = new de.jadenk.nexonet.node.netdb.NetworkDatabase(settings, config, dataDir);
+        services.setNetworkDatabase(netdb);
+        netdb.startIfManaged();
         HeadServices.SetupState setup = new HeadServices.SetupState(null);
         HeadServices head = new HeadServices(dataDir, config, configFile, db, events, settings, users, sessions, audit,
                 tasks, templates, software, java, jobs, nodes, services, marketplace, cluster, autoScaler, updater, ranks,
-                playerHistory, notifier, punishments, setup, System.currentTimeMillis());
+                playerHistory, notifier, punishments, netdb, setup, System.currentTimeMillis());
 
         // Plugins on the servers call the network through their bridge – checked against the task's API grants.
         services.setPluginApi(new de.jadenk.nexonet.node.pluginapi.PluginApi(head));

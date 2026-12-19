@@ -28,6 +28,8 @@ dependencies {
     implementation(libs.bcrypt)
     implementation(libs.oshi)
     implementation(libs.snakeyaml)
+    implementation(libs.mariadb)
+    implementation(libs.postgresql)
     implementation(libs.slf4j)
     implementation(libs.logback)
 

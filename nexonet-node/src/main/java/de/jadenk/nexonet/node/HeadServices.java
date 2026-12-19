@@ -46,6 +46,7 @@ public record HeadServices(
         de.jadenk.nexonet.node.ranks.PlayerHistory playerHistory,
         de.jadenk.nexonet.node.notify.Notifier notifier,
         de.jadenk.nexonet.node.moderation.PunishmentService punishments,
+        de.jadenk.nexonet.node.netdb.NetworkDatabase netdb,
         SetupState setup,
         long startedAt) {
 

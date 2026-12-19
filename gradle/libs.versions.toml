@@ -6,6 +6,8 @@ sqlite = "3.55.0.0"
 bcrypt = "0.10.2"
 oshi = "6.9.1"
 snakeyaml = "2.5"
+mariadb = "4.0.0"
+postgresql = "42.7.15"
 logback = "1.5.21"
 slf4j = "2.0.17"
 junit = "5.13.4"
@@ -24,6 +26,8 @@ sqlite = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
 bcrypt = { module = "at.favre.lib:bcrypt", version.ref = "bcrypt" }
 oshi = { module = "com.github.oshi:oshi-core", version.ref = "oshi" }
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
+mariadb = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb" }
+postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 logback = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 slf4j = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }

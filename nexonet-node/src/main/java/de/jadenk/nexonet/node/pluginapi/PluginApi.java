@@ -130,6 +130,7 @@ public final class PluginApi {
             case "task" -> taskView(s.tasks().find(text(a, "name")).orElseThrow(() -> new ApiError(404, "Task nicht gefunden")));
             case "players" -> players();
             case "punishments" -> a.hasNonNull("uuid") ? s.punishments().history(text(a, "uuid")) : s.punishments().active();
+            case "database" -> database(caller);
             case "subscribe" -> {
                 services.subscribe(services.find(caller.name).orElse(caller));
                 yield null;
@@ -242,6 +243,7 @@ public final class PluginApi {
                     s.templates().createIfMissing(template);
                 }
                 task.apiPermissions = new ArrayList<>(); // rights for plugins are only given in the panel
+                task.databaseAccess = false;
                 task.validate();
                 ServiceTask created = s.tasks().create(task);
                 log(caller, "task.create", created.name, null);
@@ -255,9 +257,10 @@ public final class PluginApi {
                     throw new IllegalArgumentException("task fehlt");
                 }
                 ObjectNode changes = ((ObjectNode) a.path("task")).deepCopy();
-                changes.remove(List.of("name", "apiPermissions"));
+                changes.remove(List.of("name", "apiPermissions", "databaseAccess"));
                 ServiceTask update = Json.mapper().readerForUpdating(s.tasks().copy(existing.name).orElseThrow()).readValue(changes);
                 update.apiPermissions = existing.apiPermissions; // rights for plugins are only given in the panel
+                update.databaseAccess = existing.databaseAccess;
                 ServiceTask saved = s.tasks().update(existing.name, update);
                 services.updatePersistentPaths(saved);
                 log(caller, "task.update", saved.name, null);
@@ -282,6 +285,25 @@ public final class PluginApi {
     }
 
     /** What plugins see of a task – without environment variables, JVM flags or API rights (may hold secrets). */
+    /** Credentials of the network database – only for servers whose task has database access. */
+    private Object database(ServiceInfo caller) {
+        ServiceTask task = s.tasks().find(caller.task).orElseThrow(() -> new ApiError(404, "Task nicht gefunden"));
+        if (!task.databaseAccess) {
+            throw new ApiError(403, caller.task + " hat keinen Datenbank-Zugang – im Panel unter Datenbank freigeben");
+        }
+        return s.netdb().access().map(d -> {
+            Map<String, Object> view = new java.util.LinkedHashMap<>();
+            view.put("type", d.kind().id);
+            view.put("host", d.host());
+            view.put("port", d.port());
+            view.put("database", d.database());
+            view.put("user", d.user());
+            view.put("password", d.password());
+            view.put("url", d.jdbcUrl());
+            return (Object) view;
+        }).orElse(null);
+    }
+
     static Map<String, Object> taskView(ServiceTask t) {
         java.util.LinkedHashMap<String, Object> view = new java.util.LinkedHashMap<>();
         view.put("name", t.name);
