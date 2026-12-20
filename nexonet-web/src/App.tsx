@@ -31,7 +31,8 @@ function Shell({ children }: { children: ReactNode }) {
   const { status, me, logout } = useAuth();
   const { canAny } = useCan();
   const services = useLive<Service[]>("services", []);
-  const connected = useLiveStatus();
+  const liveInfo = useLiveStatus();
+  const connected = liveInfo.connected;
   const running = services.filter((s) => s.state === "RUNNING").length;
   const players = services.filter((s) => s.environment === "VELOCITY" || s.environment === "BUNGEECORD")
     .reduce((sum, s) => sum + s.onlinePlayers, 0);
@@ -100,9 +101,9 @@ function Shell({ children }: { children: ReactNode }) {
             <b>{running}</b> von {services.length} Services laufen
           </span>
           <Jobs />
-          <span className="stat" title={connected ? "Live-Verbindung steht" : "Live-Verbindung wird aufgebaut"}>
-            <Lamp color={connected ? "green" : "yellow"} blink={!connected} />
-            {connected ? "Live" : "Verbinde"}
+          <span className="stat" title={connected ? "Live-Verbindung steht" : liveInfo.hint}>
+            <Lamp color={connected ? "green" : "yellow"} blink={!connected && !liveInfo.polling} />
+            {connected ? "Live" : liveInfo.polling ? "Abfrage" : "Verbinde"}
           </span>
         </header>
         <main className="content">{children}</main>

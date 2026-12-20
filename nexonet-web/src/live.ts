@@ -30,6 +30,10 @@ class LiveClient {
   private connected = false;
   private stopped = true;
   private failedOnce = false;
+  /** HTTP polling delivers data while the socket is down. */
+  private polling = false;
+  private openedOnce = false;
+  private closeCode: number | undefined;
   private pollTimer: number | null = null;
   private lastPolled = new Map<string, string>();
   /** Last full state of state topics, so a second subscriber does not wait for the next change. */
@@ -60,6 +64,10 @@ class LiveClient {
         .get<unknown>(fallback.url)
         .then((data) => {
           if (this.connected) return;
+          if (!this.polling) {
+            this.polling = true;
+            this.notify();
+          }
           const json = JSON.stringify(data);
           if (this.lastPolled.get(topic) === json) return;
           this.lastPolled.set(topic, json);
@@ -76,6 +84,8 @@ class LiveClient {
     this.socket = socket;
     socket.onopen = () => {
       this.retry = 1000;
+      this.openedOnce = true;
+      this.closeCode = undefined;
       this.setConnected(true);
       for (const topic of this.listeners.keys()) {
         if (topic !== "error") socket.send(JSON.stringify({ op: "sub", topic }));
@@ -89,7 +99,8 @@ class LiveClient {
         /* ignore malformed messages */
       }
     };
-    socket.onclose = () => {
+    socket.onclose = (event) => {
+      this.closeCode = event.code;
       this.setConnected(false);
       if (!this.failedOnce) {
         this.failedOnce = true;
@@ -109,8 +120,28 @@ class LiveClient {
 
   private setConnected(value: boolean) {
     this.connected = value;
-    if (value) this.lastPolled.clear();
-    this.statusListeners.forEach((l) => l(value));
+    if (value) {
+      this.lastPolled.clear();
+      this.polling = false;
+    }
+    this.notify();
+  }
+
+  private notify() {
+    this.statusListeners.forEach((l) => l(this.connected));
+  }
+
+  /** What the status lamp shows: live socket, HTTP polling in its place, or still connecting – and why. */
+  info(): LiveInfo {
+    let hint = "Live-Verbindung wird aufgebaut";
+    if (this.closeCode === 4003) {
+      hint = "Der Server lehnt die Live-Verbindung ab: Origin passt nicht zum Host. Hinter einem Reverse-Proxy den Host-Header weitergeben oder web.trustForwardedHeaders aktivieren.";
+    } else if (this.closeCode === 4001) {
+      hint = "Sitzung abgelaufen – bitte neu anmelden.";
+    } else if (!this.openedOnce && this.failedOnce) {
+      hint = "Der WebSocket kommt nicht durch, meist wegen des Reverse-Proxys. Nginx Proxy Manager: beim Proxy-Host „Websockets Support“ einschalten. Bis dahin aktualisiert das Panel alle paar Sekunden.";
+    }
+    return { connected: this.connected, polling: !this.connected && this.polling, hint };
   }
 
   isConnected() {
@@ -185,8 +216,15 @@ export function useLiveEvents(topic: string | null, handler: Listener) {
   }, [topic]);
 }
 
-export function useLiveStatus() {
-  const [connected, setConnected] = useState(live.isConnected());
-  useEffect(() => live.onStatus(setConnected), []);
-  return connected;
+export interface LiveInfo {
+  connected: boolean;
+  /** Not live, but the panel gets data by polling. */
+  polling: boolean;
+  hint: string;
+}
+
+export function useLiveStatus(): LiveInfo {
+  const [info, setInfo] = useState(() => live.info());
+  useEffect(() => live.onStatus(() => setInfo(live.info())), []);
+  return info;
 }

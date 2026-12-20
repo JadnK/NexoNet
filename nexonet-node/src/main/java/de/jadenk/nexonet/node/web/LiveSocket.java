@@ -69,7 +69,27 @@ final class LiveSocket {
         this.web = web;
     }
 
+    /** Last time /api/ws arrived as a plain request (the reverse proxy dropped the upgrade), and last good connect. */
+    static volatile long lastPlainRequest;
+    static volatile long lastConnected;
+
+    /** True while browsers recently reached /api/ws without a WebSocket upgrade and none got through since. */
+    static boolean upgradeBlocked() {
+        return lastPlainRequest > 0 && lastPlainRequest > lastConnected
+                && System.currentTimeMillis() - lastPlainRequest < TimeUnit.MINUTES.toMillis(10);
+    }
+
     void register(Javalin app) {
+        // A WebSocket handshake never lands here; a plain GET does when a reverse proxy strips "Upgrade".
+        app.get("/api/ws", ctx -> {
+            if (lastPlainRequest == 0 || lastPlainRequest < lastConnected) {
+                LOG.warn("Live-Verbindung kommt ohne WebSocket-Upgrade an – der Reverse-Proxy leitet WebSockets nicht weiter. "
+                        + "Nginx Proxy Manager: beim Proxy-Host \"Websockets Support\" einschalten. Das Panel fragt so lange "
+                        + "alle paar Sekunden per HTTP ab.");
+            }
+            lastPlainRequest = System.currentTimeMillis();
+            ctx.status(426).json(java.util.Map.of("error", "WebSocket erwartet – der Reverse-Proxy lässt den Upgrade nicht durch"));
+        });
         app.ws("/api/ws", ws -> {
             ws.onConnect(this::connect);
             ws.onMessage(ctx -> message(ctx.sessionId(), ctx.message()));
@@ -142,6 +162,7 @@ final class LiveSocket {
         }
         Client client = new Client(ctx, access.get(), token, ip);
         clients.put(ctx.sessionId(), client);
+        lastConnected = System.currentTimeMillis();
         ctx.enableAutomaticPings(20, TimeUnit.SECONDS);
         Threads.daemon("live-" + ctx.sessionId(), () -> pump(client));
     }

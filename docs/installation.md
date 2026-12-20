@@ -233,6 +233,12 @@ dieselbe Version haben; aktualisiere sie direkt danach genauso.
 zwischengespeichert, und lädt ein Skript nicht, lädt sich die Seite einmal selbst neu. Bei älteren
 Versionen hilft Strg+Umschalt+F5.
 
+**Oben rechts steht „Verbinde“ oder „Abfrage“ statt „Live“.** Der Reverse-Proxy lässt den WebSocket
+für Live-Updates nicht durch. Im Nginx Proxy Manager beim Proxy-Host „Websockets Support“ einschalten,
+bei eigenem Nginx die beiden Zeilen `proxy_set_header Upgrade` und `Connection` aus dem Beispiel oben
+eintragen. Das Panel merkt das selbst und zeigt einen Hinweis in der Übersicht; bis dahin aktualisiert
+es alle paar Sekunden per HTTP („Abfrage“). Beim Darüberfahren über die Anzeige steht der genaue Grund.
+
 **Template anlegen oder Datei ändern geht nicht („darf … nicht schreiben“).** Der Ordner gehört einem
 anderen Benutzer – meist, weil er per SSH/SFTP als `root` oder als eigener Benutzer angelegt wurde.
 NexoNet läuft als `nexonet` und nennt den Befehl in der Meldung und beim Start im Log, z. B.:

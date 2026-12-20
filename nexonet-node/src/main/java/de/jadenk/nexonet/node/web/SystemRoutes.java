@@ -71,6 +71,12 @@ final class SystemRoutes {
                         "Mehrere Nodes, aber diese Node meldet 127.0.0.1 als interne Adresse. Proxies auf anderen Nodes erreichen "
                                 + "ihre Server dann nicht – setze network.internalHost auf die private IP."));
             }
+            if (operator && LiveSocket.upgradeBlocked()) {
+                warnings.add(Json.object().put("id", "websocket").put("text",
+                        "Live-Updates kommen nicht durch: Der Reverse-Proxy leitet WebSockets nicht weiter. Im Nginx Proxy Manager "
+                                + "beim Proxy-Host „Websockets Support“ einschalten (bei eigenem Nginx: proxy_set_header Upgrade/Connection, "
+                                + "siehe docs/installation.md). Bis dahin aktualisiert das Panel alle paar Sekunden."));
+            }
             if (operator && (s.config().services.runAsUser == null || s.config().services.runAsUser.isBlank())) {
                 warnings.add(Json.object().put("id", "isolation").put("level", "info").put("text",
                         "Services laufen als derselbe Systembenutzer wie NexoNet. Für Netzwerke mit fremden Plugins: "
