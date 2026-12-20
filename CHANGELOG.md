@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.9.2] – 2026-12-20
+
+### Geändert
+- Die Task-Teilrechte gelten jetzt einzeln: `tasks.software`, `tasks.resources`, `tasks.java` usw. funktionieren auch ohne `tasks.edit`, das nur noch Wartung, Pausieren, Whitelist und Lobby umfasst
+- Neue Rechte `tasks.build` (Build getrennt von der Version) und `tasks.category` (Kategorie, bisher nur mit `tasks.manage`). Rollen mit `tasks.software` bekommen `tasks.build` beim Update einmal dazu
+- Der Task-Name ist im Editor als fest gekennzeichnet
+
 ## [1.9.1] – 2026-12-20
 
 ### Geändert
