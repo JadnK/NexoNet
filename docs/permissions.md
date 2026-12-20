@@ -13,11 +13,36 @@ dafür „Nur ausgewählte“. Intern sieht das so aus:
 | `services.console` | Konsole aller Server |
 | `services.console@Lobby` | Konsole nur der Server des Tasks `Lobby` |
 | `services.console@BedWars*` | Konsole aller Tasks, die mit `BedWars` beginnen |
+| `services.console@#Freunde` | Konsole aller Tasks der Kategorie `Freunde` – auch solcher, die später dazukommen |
 | `services.*` | alle Service-Rechte für alle Tasks |
 | `*` | alles (Administrator) |
 
 Bei Service- und Task-Rechten bezieht sich der Bereich auf den **Task**, bei Template-Rechten auf
-das **Template**.
+das **Template**. Eine Kategorie (`#Freunde`) gilt bei Template-Rechten für die Templates, die Tasks
+dieser Kategorie nutzen – die globalen Templates gehören zu keiner Kategorie.
+
+## Kategorien und Zugriff pro Benutzer
+
+Jeder Task kann eine **Kategorie** haben (Task bearbeiten → Software → Kategorie), z. B. `Freunde`
+für Server, die du nebenbei für Freunde hostest. Tasks ohne Kategorie gehören zum **Netzwerk**.
+Gibt es mindestens eine Kategorie, zeigen Übersicht, Services und Tasks oben eine Umschaltung:
+Netzwerk, jede Kategorie und Alle. Die Zahlen der Übersicht (Spieler, Services, Tasks) gelten dann
+nur für die gewählte Kategorie.
+
+Beim Anlegen oder Bearbeiten eines Benutzers legst du unter **Zugriff** fest, wo seine Rollen
+gelten: überall oder nur für bestimmte Kategorien und Tasks. Ein Freund mit der Rolle Moderator und
+dem Zugriff „Kategorie Freunde“ hat dort Konsole, Befehle und Neustart – sieht vom Netzwerk aber
+nichts, weder Services noch Tasks, Templates oder Spieler. Neue Tasks in der Kategorie sind sofort
+mit drin.
+
+- Der Zugriff schränkt nur Task- und Template-Rechte ein. Globale Rechte wie `users.manage` oder
+  `ranks.manage` gibt man über die Rollen – oder eben nicht.
+- Selbst ein Benutzer mit `*` und beschränktem Zugriff ist kein Administrator.
+- Wer selbst beschränkt ist, kann anderen nur Zugriff innerhalb seines eigenen Bereichs geben,
+  nur dort Tasks anlegen und löschen und keine Tasks aus seinem Bereich herausschieben.
+- Die Kategorie eines Tasks ändern darf nur, wer `tasks.manage` hat. Plugins können sie über die
+  Plugin-API nicht ändern.
+- Wird der Zugriff eines Benutzers geändert, wird er überall abgemeldet.
 
 ## Alle Rechte
 

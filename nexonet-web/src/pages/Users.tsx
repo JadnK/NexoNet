@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type Role, type User } from "../api";
+import { api, type Role, type Task, type User } from "../api";
 import { useAuth } from "../auth";
 import { relTime } from "../format";
 import { Check, Field, Lamp, Modal, PageHeader, useFeedback, useLoad } from "../ui";
@@ -7,6 +7,7 @@ import { Check, Field, Lamp, Modal, PageHeader, useFeedback, useLoad } from "../
 export default function Users() {
   const users = useLoad(() => api.get<User[]>("/api/users"));
   const roles = useLoad(() => api.get<Role[]>("/api/roles"));
+  const tasks = useLoad(() => api.get<Task[]>("/api/tasks"));
   const { me } = useAuth();
   const { toast, fail, confirm } = useFeedback();
   const [editing, setEditing] = useState<User | "new" | null>(null);
@@ -25,7 +26,7 @@ export default function Users() {
     <>
       <PageHeader
         title="Benutzer"
-        sub="Wer ins Panel darf. Was jemand darf, legen die Rollen fest."
+        sub="Wer ins Panel darf. Was jemand darf, legen die Rollen fest – auf Wunsch nur für bestimmte Tasks oder Kategorien."
         actions={
           <button className="btn primary" onClick={() => setEditing("new")}>
             Benutzer anlegen
@@ -38,6 +39,7 @@ export default function Users() {
             <tr>
               <th>Benutzer</th>
               <th>Rollen</th>
+              <th>Zugriff</th>
               <th>2FA</th>
               <th>Letzte Anmeldung</th>
               <th />
@@ -61,6 +63,19 @@ export default function Users() {
                     ))}
                     {user.roles.length === 0 && <span className="faint">keine</span>}
                   </span>
+                </td>
+                <td>
+                  {(user.access ?? []).length === 0 ? (
+                    <span className="faint">alles</span>
+                  ) : (
+                    <span className="tags">
+                      {user.access.map((entry) => (
+                        <span className="tag" key={entry}>
+                          {entry.startsWith("#") ? `Kategorie ${entry.slice(1)}` : entry}
+                        </span>
+                      ))}
+                    </span>
+                  )}
                 </td>
                 <td>
                   <span className="state">
@@ -102,6 +117,7 @@ export default function Users() {
         <UserDialog
           user={editing === "new" ? null : editing}
           roles={roles.data ?? []}
+          tasks={tasks.data ?? []}
           self={editing !== "new" && editing.id === me?.id}
           onClose={() => setEditing(null)}
           onSaved={() => {
@@ -114,21 +130,50 @@ export default function Users() {
   );
 }
 
-function UserDialog({ user, roles, self, onClose, onSaved }: { user: User | null; roles: Role[]; self: boolean; onClose: () => void; onSaved: () => void }) {
+function UserDialog({
+  user,
+  roles,
+  tasks,
+  self,
+  onClose,
+  onSaved,
+}: {
+  user: User | null;
+  roles: Role[];
+  tasks: Task[];
+  self: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { me } = useAuth();
+  const ownLimit = me?.access ?? [];
   const { toast, fail } = useFeedback();
   const [username, setUsername] = useState(user?.username ?? "");
   const [password, setPassword] = useState("");
   const [roleIds, setRoleIds] = useState<number[]>(user?.roles.map((r) => r.id) ?? []);
   const [disabled, setDisabled] = useState(user?.disabled ?? false);
+  const [access, setAccess] = useState<string[]>(user?.access ?? ownLimit);
+  const [limited, setLimited] = useState((user?.access ?? ownLimit).length > 0);
+  const categories = [...new Set(tasks.map((t) => t.category ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+  const has = (entry: string) => access.some((a) => a.toLowerCase() === entry.toLowerCase());
+  const toggle = (entry: string, on: boolean) =>
+    setAccess(on ? [...access, entry] : access.filter((a) => a.toLowerCase() !== entry.toLowerCase()));
+  const coveredByCategory = (task: Task) => !!task.category && has(`#${task.category}`);
+  const others = access.filter((a) => !a.startsWith("#") && !tasks.some((t) => t.name.toLowerCase() === a.toLowerCase()));
 
   const save = async () => {
+    const limit = limited ? access : [];
+    if (limited && limit.length === 0) {
+      fail(new Error("Wähle mindestens eine Kategorie oder einen Task – oder gib Zugriff auf alles."));
+      return;
+    }
     try {
       if (user) {
-        await api.put(`/api/users/${user.id}`, { roleIds, disabled });
+        await api.put(`/api/users/${user.id}`, { roleIds, disabled, access: limit });
         if (password) await api.post(`/api/users/${user.id}/password`, { password });
         toast(`${user.username} gespeichert`);
       } else {
-        await api.post("/api/users", { username, password, roleIds });
+        await api.post("/api/users", { username, password, roleIds, access: limit });
         toast(`${username} angelegt`);
       }
       onSaved();
@@ -172,6 +217,38 @@ function UserDialog({ user, roles, self, onClose, onSaved }: { user: User | null
           />
         ))}
         <span className="hint">Du kannst nur Rollen vergeben, deren Rechte du selbst hast.</span>
+      </div>
+      <div className="field">
+        <span className="label">Zugriff</span>
+        {ownLimit.length === 0 && (
+          <Check checked={!limited} onChange={(on) => setLimited(!on)} label="Alle Tasks und Templates" hint="Was die Rollen erlauben, gilt überall." />
+        )}
+        <Check
+          checked={limited}
+          onChange={(on) => setLimited(ownLimit.length > 0 || on)}
+          label="Nur bestimmte Kategorien und Tasks"
+          hint="Die Rechte der Rollen gelten dann nur hier. Alles andere sieht der Benutzer nicht."
+        />
+        {limited && (
+          <div style={{ marginLeft: 26, marginTop: 4 }}>
+            {categories.map((c) => (
+              <Check key={c} checked={has(`#${c}`)} onChange={(on) => toggle(`#${c}`, on)} label={`Kategorie ${c}`} hint="Auch Tasks, die später in diese Kategorie kommen." />
+            ))}
+            {tasks.map((t) => (
+              <Check
+                key={t.name}
+                checked={has(t.name) || coveredByCategory(t)}
+                disabled={coveredByCategory(t)}
+                onChange={(on) => toggle(t.name, on)}
+                label={t.name}
+                hint={t.category ? `Kategorie ${t.category}` : "Netzwerk"}
+              />
+            ))}
+            {others.map((entry) => (
+              <Check key={entry} checked onChange={() => toggle(entry, false)} label={entry} hint="Muster oder Task, den es nicht mehr gibt" />
+            ))}
+          </div>
+        )}
       </div>
       {user && !self && <Check checked={disabled} onChange={setDisabled} label="Konto deaktivieren" hint="Meldet sofort überall ab." />}
     </Modal>

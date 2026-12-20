@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Me } from "./api";
-import { live } from "./live";
+import { live, useLiveEvents } from "./live";
 
 export interface Status {
   setupRequired: boolean;
@@ -49,6 +49,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refresh();
   }, [refresh]);
 
+  // New or changed tasks change what the user may do there; fetch the server's view again shortly after.
+  const reloadTimer = useRef<number | undefined>(undefined);
+  useLiveEvents(status?.authenticated ? "tasks" : null, () => {
+    window.clearTimeout(reloadTimer.current);
+    reloadTimer.current = window.setTimeout(() => {
+      api
+        .get<Me>("/api/auth/me")
+        .then((me) => setStatus((s) => (s ? { ...s, user: me } : s)))
+        .catch(() => undefined);
+    }, 800);
+  });
+
   const setMe = useCallback((me: Me) => {
     setStatus((s) => (s ? { ...s, authenticated: true, setupRequired: false, user: me } : s));
   }, []);
@@ -81,9 +93,26 @@ function scopeMatches(pattern: string, value: string) {
   return regex.test(value);
 }
 
+function lookup(map: Record<string, string[]> | undefined, name: string) {
+  if (!map) return undefined;
+  if (map[name]) return map[name];
+  const lower = name.toLowerCase();
+  return Object.entries(map).find(([k]) => k.toLowerCase() === lower)?.[1];
+}
+
 /** True when the user holds {@code key} for {@code scope} (or globally when scope is omitted). */
 export function can(me: Me | null, key: string, scope?: string): boolean {
   if (!me) return false;
+  const limited = (me.access?.length ?? 0) > 0;
+  if (scope === undefined) {
+    // "all" is exactly what the server checks for a permission without scope (an access limit included)
+    if (key in me.capabilities) return me.capabilities[key] === "all";
+  } else {
+    // the server worked out task and template permissions per name: categories and access limits included
+    const known = lookup(key.startsWith("templates.") ? me.templateAccess : me.taskAccess, scope);
+    if (known) return known.includes(key);
+    if (limited) return false;
+  }
   for (const grant of me.grants) {
     if (grant === "*") return true;
     const at = grant.indexOf("@");

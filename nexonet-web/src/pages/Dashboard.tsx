@@ -5,13 +5,18 @@ import { useCan } from "../auth";
 import { useLive, useLiveEvents } from "../live";
 import { clock, duration, mb, num } from "../format";
 import Gleisbild from "../components/Gleisbild";
+import { ALL, CategoryTabs, NETWORK, useCategory } from "../components/Categories";
 import { Bar, Lamp, Notice, PageHeader, useLoad } from "../ui";
 
 export default function Dashboard() {
   const { canAny } = useCan();
   const overview = useLoad(() => api.get<Overview>("/api/overview"));
   const tasks = useLoad(() => api.get<Task[]>("/api/tasks"));
-  const services = useLive<Service[]>("services", []);
+  const allServices = useLive<Service[]>("services", []);
+  const category = useCategory(tasks.data);
+  const services = allServices.filter((s) => category.matches(s.task));
+  const shownTasks = (tasks.data ?? []).filter((t) => category.matches(t.name));
+  const newTaskLink = category.categories.includes(category.value) ? `/tasks/new?category=${encodeURIComponent(category.value)}` : "/tasks/new";
   const nodes = useLive<NodeView[]>(canAny("nodes.view") ? "nodes" : null, []);
   const audit = useLoad(() => (canAny("audit.view") ? api.get<AuditEntry[]>("/api/audit?limit=12") : Promise.resolve([])));
 
@@ -26,9 +31,12 @@ export default function Dashboard() {
   }, [overview.reload]);
 
   const o = overview.data;
-  const players = services
-    .filter((s) => s.environment === "VELOCITY" || s.environment === "BUNGEECORD")
-    .reduce((sum, s) => sum + s.onlinePlayers, 0);
+  // Players are counted on the proxies; a category without its own proxy (servers for friends) counts its servers.
+  const proxies = services.filter((s) => s.environment === "VELOCITY" || s.environment === "BUNGEECORD");
+  const counted = proxies.length > 0 || category.value === NETWORK || category.value === ALL ? proxies : services;
+  const players = counted.reduce((sum, s) => sum + s.onlinePlayers, 0);
+  const maxPlayers =
+    category.value === NETWORK || category.value === ALL ? (o?.maxPlayers ?? 0) : counted.reduce((sum, s) => sum + s.maxPlayers, 0);
   const running = services.filter((s) => s.state === "RUNNING").length;
   const reserved = services.reduce((sum, s) => sum + s.memoryMb, 0);
 
@@ -39,7 +47,7 @@ export default function Dashboard() {
         sub={o ? `NexoNet ${o.version} · läuft seit ${duration(o.uptimeMs)} · ${o.proxyType === "VELOCITY" ? "Velocity" : "BungeeCord"}-Netzwerk` : undefined}
         actions={
           canAny("tasks.manage") && (
-            <Link to="/tasks/new" className="btn primary">
+            <Link to={newTaskLink} className="btn primary">
               Task anlegen
             </Link>
           )
@@ -64,12 +72,14 @@ export default function Dashboard() {
         </Notice>
       ))}
 
+      <CategoryTabs category={category} />
+
       <section className="section">
         <div className="section-head">
           <h2>Gleisbild</h2>
           <span className="note">Klick auf einen Server öffnet Konsole und Dateien.</span>
         </div>
-        <Gleisbild services={services} tasks={tasks.data ?? []} />
+        <Gleisbild services={services} tasks={shownTasks} />
       </section>
 
       <section className="section">
@@ -77,7 +87,7 @@ export default function Dashboard() {
           <div className="figure">
             <div className="v">
               {num(players)}
-              <span className="faint" style={{ fontSize: "1rem" }}> / {num(o?.maxPlayers ?? 0)}</span>
+              <span className="faint" style={{ fontSize: "1rem" }}> / {num(maxPlayers)}</span>
             </div>
             <div className="k">Spieler online</div>
           </div>
@@ -89,7 +99,7 @@ export default function Dashboard() {
             <div className="k">Services laufen</div>
           </div>
           <div className="figure">
-            <div className="v">{o?.tasks ?? "–"}</div>
+            <div className="v">{tasks.data ? shownTasks.length : (o?.tasks ?? "–")}</div>
             <div className="k">Tasks</div>
           </div>
           <div className="figure">

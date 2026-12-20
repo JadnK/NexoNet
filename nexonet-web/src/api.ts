@@ -186,7 +186,10 @@ export interface Service {
 }
 
 export interface Task {
-  name: string; environment: string; version: string; build: string; customJar: string;
+  name: string;
+  /** Separates groups of servers in the panel, e.g. "Freunde". Empty = main network. */
+  category?: string;
+  environment: string; version: string; build: string; customJar: string;
   memoryMb: number; minOnline: number; maxOnline: number; maxPlayers: number; startPort: number;
   staticServices: boolean; standalone: boolean; enabled: boolean; maintenance: boolean; whitelist: boolean;
   fallback: boolean; fallbackPriority: number; templates: string[]; jvmPreset: string;
@@ -217,12 +220,19 @@ export interface NodeStats {
 export interface NodeView { name: string; local: boolean; connected: boolean; stats: NodeStats; lastSeenAt?: number | null; createdAt?: number | null }
 
 export interface Role { id: number; name: string; description: string; color: string; permissions: string[]; system: boolean; createdAt: number }
-export interface User { id: number; username: string; totpEnabled: boolean; disabled: boolean; createdAt: number; lastLoginAt?: number | null; roles: Role[] }
+export interface User { id: number; username: string; totpEnabled: boolean; disabled: boolean; createdAt: number; lastLoginAt?: number | null; roles: Role[];
+  /** Tasks, wildcards and #categories the user is limited to. Empty = everything the roles allow. */
+  access: string[] }
 export interface PermissionDef { key: string; scope: "GLOBAL" | "TASK" | "TEMPLATE"; group: string; description: string }
 
 export interface Me {
   id: number; username: string; totpEnabled: boolean; roles: { id: number; name: string; color: string }[];
   grants: string[]; admin: boolean; capabilities: Record<string, "all" | "some" | "none">; require2fa: boolean;
+  /** Own access limit; empty = none. */
+  access?: string[];
+  /** Task and template permissions per name, worked out by the server. */
+  taskAccess?: Record<string, string[]>;
+  templateAccess?: Record<string, string[]>;
 }
 
 export interface Job {

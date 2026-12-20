@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, enc, type EnvironmentInfo, type JavaRuntime, type NodeView, type Task, type TemplateInfo } from "../api";
 import { useCan } from "../auth";
 import VersionPicker from "../components/VersionPicker";
@@ -43,9 +43,11 @@ export default function TaskEditor() {
   const { name } = useParams();
   const creating = !name;
   const navigate = useNavigate();
+  const [query] = useSearchParams();
   const { can } = useCan();
   const { toast, fail, confirm } = useFeedback();
-  const [task, setTask] = useState<Task | null>(creating ? EMPTY : null);
+  const [task, setTask] = useState<Task | null>(creating ? { ...EMPTY, category: query.get("category") ?? "" } : null);
+  const [categories, setCategories] = useState<string[]>([]);
   const [environments, setEnvironments] = useState<EnvironmentInfo[]>([]);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [nodes, setNodes] = useState<NodeView[]>([]);
@@ -68,7 +70,10 @@ export default function TaskEditor() {
     api.get<string[]>("/api/software/custom").then(setCustomJars).catch(() => undefined);
     api
       .get<Task[]>("/api/tasks")
-      .then((list) => setAllTasks(list.map((t) => t.name)))
+      .then((list) => {
+        setAllTasks(list.map((t) => t.name));
+        setCategories([...new Set(list.map((t) => t.category ?? "").filter(Boolean))].sort());
+      })
       .catch(() => undefined);
     if (name) {
       api
@@ -209,6 +214,21 @@ export default function TaskEditor() {
                     </option>
                   ))}
                 </select>
+              </Field>
+              <Field label="Kategorie" hint="Leer = Netzwerk. Eine eigene Kategorie wie Freunde trennt die Server in der Übersicht.">
+                <input
+                  value={task.category ?? ""}
+                  onChange={(e) => set("category", e.target.value.replace(/\s/g, ""))}
+                  placeholder="Netzwerk"
+                  list="task-categories"
+                  maxLength={24}
+                  disabled={!creating && !can("tasks.manage")}
+                />
+                <datalist id="task-categories">
+                  {categories.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
               </Field>
             </div>
             {task.environment === "CUSTOM" ? (

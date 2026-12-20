@@ -86,6 +86,7 @@ export default function Roles() {
               role={selected === "new" ? null : selected}
               defs={defs.data}
               tasks={(tasks.data ?? []).map((t) => t.name)}
+              categories={[...new Set((tasks.data ?? []).map((t) => t.category ?? "").filter(Boolean))].map((c) => `#${c}`)}
               templates={(templates.data ?? []).map((t) => t.name)}
               onSaved={(role) => {
                 roles.reload();
@@ -109,6 +110,7 @@ function RoleEditor({
   role,
   defs,
   tasks,
+  categories,
   templates,
   onSaved,
   onDeleted,
@@ -116,6 +118,8 @@ function RoleEditor({
   role: Role | null;
   defs: PermissionDef[];
   tasks: string[];
+  /** "#Freunde" – every task of a category, also later ones */
+  categories: string[];
   templates: string[];
   onSaved: (role: Role) => void;
   onDeleted: () => void;
@@ -178,7 +182,7 @@ function RoleEditor({
                 .filter((d) => d.group === group)
                 .map((def) => {
                   const sel = selection[def.key];
-                  const options = def.scope === "TASK" ? tasks : def.scope === "TEMPLATE" ? templates : [];
+                  const options = def.scope === "TASK" ? [...categories, ...tasks] : def.scope === "TEMPLATE" ? [...categories, ...templates] : [];
                   return (
                     <div className="perm" key={def.key}>
                       <input
@@ -217,7 +221,7 @@ function RoleEditor({
                                 </span>
                                 <input
                                   list={`scopes-${def.key}`}
-                                  placeholder="Name oder Muster, z. B. BedWars*"
+                                  placeholder="Name, Muster wie BedWars* oder #Kategorie"
                                   value={scopeInput[def.key] ?? ""}
                                   onChange={(e) => setScopeInput({ ...scopeInput, [def.key]: e.target.value })}
                                   onKeyDown={(e) => {

@@ -5,6 +5,7 @@ import { useCan } from "../auth";
 import { useLive } from "../live";
 import { bytes, since } from "../format";
 import { Empty, Modal, Field, PageHeader, StateLabel, useFeedback, useLoad } from "../ui";
+import { CategoryTabs, useCategory } from "../components/Categories";
 
 export default function Services() {
   const services = useLive<Service[]>("services", []);
@@ -17,18 +18,21 @@ export default function Services() {
   const [starting, setStarting] = useState(false);
   const [startTask, setStartTask] = useState("");
   const [count, setCount] = useState(1);
+  const category = useCategory(tasks.data);
+  const shownTasks = (tasks.data ?? []).filter((t) => category.matches(t.name));
 
   const visible = useMemo(
     () =>
       services.filter(
         (s) =>
+          category.matches(s.task) &&
           (!task || s.task === task) &&
           (!filter || `${s.name} ${s.node} ${s.task}`.toLowerCase().includes(filter.toLowerCase())),
       ),
-    [services, filter, task],
+    [services, filter, task, category],
   );
 
-  const startable = (tasks.data ?? []).filter((t) => can("services.power", t.name));
+  const startable = shownTasks.filter((t) => can("services.power", t.name));
 
   const act = async (service: Service, action: "stop" | "restart" | "kill") => {
     try {
@@ -69,11 +73,12 @@ export default function Services() {
           )
         }
       />
+      <CategoryTabs category={category} />
       <div className="row" style={{ marginBottom: 12 }}>
         <input placeholder="Suchen nach Name, Node, Task" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 320 }} />
         <select value={task} onChange={(e) => setTask(e.target.value)} style={{ maxWidth: 220 }}>
           <option value="">Alle Tasks</option>
-          {(tasks.data ?? []).map((t) => (
+          {shownTasks.map((t) => (
             <option key={t.name} value={t.name}>
               {t.name}
             </option>

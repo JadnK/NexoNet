@@ -120,6 +120,7 @@ p code, .hint code, .muted code { white-space: nowrap; }
 
 .nav { padding: 10px 0 16px; flex: 1; }
 .nav-group { margin-top: 14px; }
+.nav-group:not(:has(a)) { display: none; } /* a section with nothing the user may open */
 .nav-group-title {
   padding: 0 18px 4px;
   color: var(--faint);

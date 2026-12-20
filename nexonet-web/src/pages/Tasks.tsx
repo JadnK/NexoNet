@@ -4,12 +4,16 @@ import { useCan } from "../auth";
 import { useLiveEvents } from "../live";
 import { mb } from "../format";
 import { Empty, Lamp, PageHeader, useFeedback, useLoad } from "../ui";
+import { ALL, CategoryTabs, useCategory } from "../components/Categories";
 
 export default function Tasks() {
   const { data, reload } = useLoad(() => api.get<Task[]>("/api/tasks"));
   const { can } = useCan();
   const { toast, fail } = useFeedback();
   const navigate = useNavigate();
+  const category = useCategory(data);
+  const shown = (data ?? []).filter((t) => category.matches(t.name));
+  const newTaskLink = category.categories.includes(category.value) ? `/tasks/new?category=${enc(category.value)}` : "/tasks/new";
   useLiveEvents("tasks", () => reload());
   useLiveEvents("services", () => reload());
 
@@ -35,12 +39,13 @@ export default function Tasks() {
         sub="Ein Task beschreibt eine Art von Server: Software, Speicher, wie viele laufen sollen und welche Templates hineinkommen."
         actions={
           can("tasks.manage") && (
-            <Link className="btn primary" to="/tasks/new">
+            <Link className="btn primary" to={newTaskLink}>
               Task anlegen
             </Link>
           )
         }
       />
+      <CategoryTabs category={category} />
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -56,13 +61,14 @@ export default function Tasks() {
             </tr>
           </thead>
           <tbody>
-            {(data ?? []).map((task) => (
+            {shown.map((task) => (
               <tr key={task.name} className="clickable" onClick={() => navigate(`/tasks/${enc(task.name)}`)}>
                 <td>
                   <span className="state">
                     <Lamp color={!task.enabled ? "off" : task.maintenance ? "yellow" : (task.servicesRunning ?? 0) > 0 ? "green" : "white"} />
                     <span className="name">{task.name}</span>
                   </span>
+                  {category.value === ALL && task.category && <div className="faint small">{task.category}</div>}
                   {task.status && <div className="small" style={{ color: "var(--yellow)" }}>{task.status}</div>}
                 </td>
                 <td className="nowrap">
@@ -108,7 +114,7 @@ export default function Tasks() {
             title="Noch keine Tasks"
             action={
               can("tasks.manage") && (
-                <Link className="btn primary" to="/tasks/new">
+                <Link className="btn primary" to={newTaskLink}>
                   Ersten Task anlegen
                 </Link>
               )
