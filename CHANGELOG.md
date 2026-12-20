@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.8.0] – 2026-12-20
+
+### Neu
+- Kategorien für Tasks, z. B. `Freunde` für Server, die nebenbei laufen: Übersicht, Services und Tasks haben dann oben eine Umschaltung zwischen Netzwerk, jeder Kategorie und Alle. Die Zahlen der Übersicht gelten für die gewählte Kategorie, „Task anlegen“ übernimmt sie
+- Zugriff pro Benutzer: beim Anlegen oder Bearbeiten festlegen, dass die Rollen eines Benutzers nur für bestimmte Kategorien und Tasks gelten. Alles andere – Services, Tasks, Templates, Spieler – sieht er nicht. Neue Tasks einer freigegebenen Kategorie sind automatisch dabei
+- Rollen-Rechte für ganze Kategorien: `services.console@#Freunde`
+
+### Sicherheit
+- Wer selbst auf einen Bereich beschränkt ist, kann nur innerhalb davon Zugriff vergeben, Tasks anlegen, löschen oder verschieben. Die Kategorie eines Tasks ändern braucht `tasks.manage`; Plugins können sie nicht setzen
+
 ## [1.7.2] – 2026-12-20
 
 ### Behoben
