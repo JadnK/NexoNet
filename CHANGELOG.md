@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.9.0] – 2026-12-20
+
+### Neu
+- Update-Countdown: Bevor ein Update NexoNet neu startet, sehen alle Spieler auf jedem Server 10 Sekunden lang „NexoNet startet neu · Softwareupdate“ als Titel und im Chat. Der Countdown beginnt erst, wenn die neue Version geladen und geprüft ist; ist niemand online, wird nicht gewartet. Server mit älterer Bridge bekommen den Hinweis per `say`
+- Netzwerk-Funktionen pro Task abschaltbar (Verhalten → Netzwerk-Funktionen): Solche Server, etwa für Freunde, bekommen keine Ränge, keine Netzwerk-Bans und -Mutes und kein `global-server`-Template, und ihr eigenes LuckPerms landet nicht in den Rängen des Netzwerks. Neue Tasks in einer Kategorie oder „ohne Proxy“ starten so
+- Task-Einstellungen teilweise sperren: neue Rechte `tasks.resources` (RAM, Anzahl, Ports …), `tasks.software` (Version, Java, Flags …) und `tasks.advanced` (Templates, Plugin-API …) zusätzlich zu `tasks.edit`. Gesperrte Bereiche sind im Panel ausgegraut. Bestehende Rollen mit `tasks.edit` behalten beim Update alles
+
+### Behoben
+- CPU über 100 % bei Services: Der Wert ist jetzt der Anteil am ganzen Rechner statt pro Kern (ein voll ausgelasteter Kern auf 4 Kernen = 25 %)
+- Arbeitsspeicher eines Servers zeigt den genutzten Heap von seinem Maximum; der größere Prozesswert (Java braucht mehr als den Heap) steht darunter
+- Oben rechts stand dauerhaft „Verbinde“, wenn der Reverse-Proxy keine WebSockets durchlässt. Jetzt steht dort „Abfrage“ (das Panel aktualisiert per HTTP), beim Darüberfahren der Grund, und die Übersicht sagt, was im Nginx Proxy Manager einzuschalten ist
+- System-Hinweise (EULA, interne Adresse, Absicherung) sehen nur Benutzer mit `settings.manage`
+
 ## [1.8.0] – 2026-12-20
 
 ### Neu
