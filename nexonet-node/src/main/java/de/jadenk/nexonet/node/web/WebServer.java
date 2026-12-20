@@ -105,6 +105,11 @@ public final class WebServer {
                 ctx.status(400).json(Map.of("error", e.getMessage() == null ? "Ungültige Eingabe" : e.getMessage())));
         app.exception(NoSuchFileException.class, (e, ctx) ->
                 ctx.status(404).json(Map.of("error", "Nicht gefunden: " + e.getMessage())));
+        app.exception(java.nio.file.AccessDeniedException.class, (e, ctx) -> {
+            String message = de.jadenk.nexonet.node.util.FileAccess.explain(java.nio.file.Path.of(e.getFile()), s.dataDir());
+            LOG.warn(message);
+            ctx.status(403).json(Map.of("error", message));
+        });
         app.exception(IOException.class, (e, ctx) ->
                 ctx.status(409).json(Map.of("error", e.getMessage() == null ? "Fehler" : e.getMessage())));
         app.exception(Database.DatabaseException.class, (e, ctx) -> {

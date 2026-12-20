@@ -162,6 +162,7 @@ public final class NexoNet {
         TaskService tasks = new TaskService(db, events);
         TemplateService templates = new TemplateService(dataDir.resolve("templates"));
         templates.ensureDefaults();
+        de.jadenk.nexonet.node.util.FileAccess.check(dataDir);
         SoftwareRepository software = new SoftwareRepository(dataDir.resolve("software"), java);
         JobManager jobs = new JobManager(events);
         shutdownSteps.add(jobs::shutdown);
