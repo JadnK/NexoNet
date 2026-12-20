@@ -227,6 +227,23 @@ sudo systemctl start nexonet
 Die Datenbank wird beim Start automatisch auf den neuen Stand gebracht. Weitere Nodes müssen
 dieselbe Version haben; aktualisiere sie direkt danach genauso.
 
+## Häufige Probleme
+
+**Schwarzer Bildschirm nach einem Update.** Ab 1.7.2 behoben: Das Panel wird nicht mehr im Browser
+zwischengespeichert, und lädt ein Skript nicht, lädt sich die Seite einmal selbst neu. Bei älteren
+Versionen hilft Strg+Umschalt+F5.
+
+**Template anlegen oder Datei ändern geht nicht („darf … nicht schreiben“).** Der Ordner gehört einem
+anderen Benutzer – meist, weil er per SSH/SFTP als `root` oder als eigener Benutzer angelegt wurde.
+NexoNet läuft als `nexonet` und nennt den Befehl in der Meldung und beim Start im Log, z. B.:
+
+```bash
+sudo chown -R nexonet:nexonet /opt/nexonet/templates
+```
+
+Wer weiter per SFTP hochladen will, gibt sich und NexoNet gemeinsam Rechte – siehe
+[Absicherung](hardening.md).
+
 ## Backup
 
 Wichtig sind:

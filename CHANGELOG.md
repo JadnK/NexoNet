@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.7.2] – 2026-12-20
+
+### Behoben
+- Schwarzer Bildschirm beim Öffnen des Panels, bis Strg+Umschalt+F5: Alle Dateien im Jar tragen dasselbe Datum, darum meldete NexoNet dem Browser nach einem Update „unverändert“, und der behielt eine alte Seite, deren Skripte es nicht mehr gibt. Panel-Seiten werden jetzt nie zwischengespeichert, fehlende Skripte geben ein echtes 404 statt der Startseite, und schlägt ein Skript trotzdem fehl, lädt sich die Seite einmal selbst neu
+
+### Geändert
+- Fehlen NexoNet die Schreibrechte (z. B. Templates, die per SFTP als root angelegt wurden), sagt das Panel jetzt, welcher Ordner wem gehört, und nennt den passenden `chown`-Befehl. Beim Start prüft NexoNet Templates und statische Server und warnt im Log
+
 ## [1.7.1] – 2026-12-19
 
 ### Neu
@@ -241,6 +249,7 @@ Erste Vorabversion.
 - Web-Panel mit Live-Konsole
 - Unterserver lauschen nur auf `127.0.0.1`, Velocity-Forwarding-Secret wird automatisch gesetzt
 
+[1.7.2]: https://github.com/JadnK/NexoNet/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/JadnK/NexoNet/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/JadnK/NexoNet/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/JadnK/NexoNet/compare/v1.6.0...v1.6.1
