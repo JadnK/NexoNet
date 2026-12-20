@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.9.1] – 2026-12-20
+
+### Geändert
+- Software und Version eines Tasks lassen sich getrennt von Java freigeben: `tasks.software` umfasst nur noch Art, Version, Build und eigene Jar, das neue `tasks.java` Java, JVM-Flags, Programm-Argumente und Umgebungsvariablen. Rollen mit `tasks.software` bekommen `tasks.java` beim Update einmal dazu
+
 ## [1.9.0] – 2026-12-20
 
 ### Neu
