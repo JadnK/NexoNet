@@ -340,11 +340,41 @@ public final class UserService {
                     continue;
                 }
                 String scope = at < 0 ? "" : grant.substring(at);
-                for (String extra : List.of("tasks.resources", "tasks.software", "tasks.advanced")) {
+                for (String extra : List.of("tasks.resources", "tasks.software", "tasks.java", "tasks.advanced")) {
                     if (!grants.contains(extra + scope)) {
                         grants.add(extra + scope);
                         touched = true;
                     }
+                }
+            }
+            if (touched) {
+                db.update("UPDATE roles SET permissions = ? WHERE id = ?", Json.write(grants), role.id());
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * 1.9.1 took Java, JVM flags and environment variables out of tasks.software into tasks.java. Roles that had
+     * tasks.software get tasks.java with the same scope once, so nothing changes for them.
+     *
+     * @return how many roles were changed
+     */
+    public int splitTaskJavaGrants() {
+        int changed = 0;
+        for (Role role : listRoles()) {
+            List<String> grants = new ArrayList<>(role.permissions());
+            boolean touched = false;
+            for (String grant : role.permissions()) {
+                int at = grant.indexOf('@');
+                if (!(at < 0 ? grant : grant.substring(0, at)).equals("tasks.software")) {
+                    continue;
+                }
+                String java = "tasks.java" + (at < 0 ? "" : grant.substring(at));
+                if (!grants.contains(java)) {
+                    grants.add(java);
+                    touched = true;
                 }
             }
             if (touched) {

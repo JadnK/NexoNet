@@ -68,6 +68,7 @@ export default function TaskEditor() {
   // Parts of a task need a right beyond tasks.edit; whoever creates tasks may set everything.
   const mayResources = creating || can("tasks.resources", name);
   const maySoftware = creating || can("tasks.software", name);
+  const mayJava = creating || can("tasks.java", name);
   const mayAdvanced = creating || can("tasks.advanced", name);
 
   useEffect(() => {
@@ -496,7 +497,7 @@ export default function TaskEditor() {
             <p>Für die meisten Server passen die Voreinstellungen.</p>
           </div>
           <div className="fields">
-            <Locked when={!maySoftware} right="tasks.software">
+            <Locked when={!mayJava} right="tasks.java">
             <div className="grid-2">
               <Field label="Java" hint="Automatisch = kleinste passende Version, wird bei Bedarf heruntergeladen.">
                 <select value={task.javaRuntime} onChange={(e) => set("javaRuntime", e.target.value)}>

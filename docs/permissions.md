@@ -29,14 +29,15 @@ Rest braucht es zusätzlich:
 | Recht | Was es freigibt |
 | --- | --- |
 | `tasks.resources` | Arbeitsspeicher, Mindest-/Höchstanzahl, Spieler pro Service, Start-Port, Nodes, Startreihenfolge, Auto-Scale |
-| `tasks.software` | Art, Version, Build, eigene Jar, Java, JVM-Flags, Programm-Argumente, Umgebungsvariablen |
+| `tasks.software` | Server-Software (Art), Version, Build, eigene Jar |
+| `tasks.java` | Java-Version, JVM-Voreinstellung, JVM-Flags, Programm-Argumente, Umgebungsvariablen |
 | `tasks.advanced` | Templates, dauerhafte Pfade, statisch, ohne Proxy, Netzwerk-Funktionen, Plugin-API, Datenbank-Zugang |
 
 Ein Supporter mit `tasks.edit@Lobby` darf so die Lobby in Wartung schicken, aber nicht ihren RAM erhöhen.
 Im Panel sieht er die gesperrten Bereiche ausgegraut; der Server lehnt Änderungen daran ab.
 
-Beim Update auf 1.9.0 bekommen alle Rollen, die `tasks.edit` hatten, die drei neuen Rechte mit demselben
-Bereich dazu – für sie ändert sich also nichts. Wer sperren will, nimmt sie danach im Rollen-Editor weg.
+Beim Update bekommen alle Rollen, die `tasks.edit` hatten, die neuen Rechte mit demselben Bereich dazu
+(ab 1.9.1 hat auch jede Rolle mit `tasks.software` zusätzlich `tasks.java`) – für sie ändert sich also nichts. Wer sperren will, nimmt sie danach im Rollen-Editor weg.
 
 ## Kategorien und Zugriff pro Benutzer
 

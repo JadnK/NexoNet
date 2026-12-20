@@ -21,7 +21,8 @@ public enum Permission {
     TASKS_VIEW("tasks.view", Scope.TASK, "Tasks", "Task-Einstellungen sehen"),
     TASKS_EDIT("tasks.edit", Scope.TASK, "Tasks", "Task-Einstellungen ändern: Wartung, Pausieren, Whitelist, Lobby – mehr nur mit den Rechten darunter"),
     TASKS_RESOURCES("tasks.resources", Scope.TASK, "Tasks", "Zusätzlich zu tasks.edit: Arbeitsspeicher, Anzahl, Spieler, Ports, Nodes und Auto-Scale ändern"),
-    TASKS_SOFTWARE("tasks.software", Scope.TASK, "Tasks", "Zusätzlich zu tasks.edit: Software, Version, Java, JVM-Flags und Umgebungsvariablen ändern"),
+    TASKS_SOFTWARE("tasks.software", Scope.TASK, "Tasks", "Zusätzlich zu tasks.edit: Server-Software (Art), Version, Build und eigene Jar ändern"),
+    TASKS_JAVA("tasks.java", Scope.TASK, "Tasks", "Zusätzlich zu tasks.edit: Java, JVM-Flags, Programm-Argumente und Umgebungsvariablen ändern"),
     TASKS_ADVANCED("tasks.advanced", Scope.TASK, "Tasks", "Zusätzlich zu tasks.edit: Templates, statisch/ohne Proxy, Netzwerk-Funktionen, Plugin-API und Datenbank-Zugang ändern"),
     TASKS_MANAGE("tasks.manage", Scope.GLOBAL, "Tasks", "Tasks anlegen und löschen"),
 

@@ -162,8 +162,16 @@ public final class NexoNet {
         if (settings.raw("migration.taskEditSplit").isEmpty()) {
             int roles = users.splitTaskEditGrants();
             settings.set("migration.taskEditSplit", "1");
+            settings.set("migration.taskJavaSplit", "1"); // the split above already includes tasks.java
             if (roles > 0) {
-                log.info("{} Rolle(n) mit tasks.edit behalten Speicher, Software und Erweitertes (neue Teilrechte vergeben)", roles);
+                log.info("{} Rolle(n) mit tasks.edit behalten Speicher, Software, Java und Erweitertes (neue Teilrechte vergeben)", roles);
+            }
+        }
+        if (settings.raw("migration.taskJavaSplit").isEmpty()) {
+            int roles = users.splitTaskJavaGrants();
+            settings.set("migration.taskJavaSplit", "1");
+            if (roles > 0) {
+                log.info("{} Rolle(n) mit tasks.software behalten Java und Startparameter (tasks.java vergeben)", roles);
             }
         }
         SessionService sessions = new SessionService(db, settings::sessionTtl);
