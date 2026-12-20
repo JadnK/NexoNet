@@ -160,6 +160,7 @@ public final class NexoNet {
         SessionService sessions = new SessionService(db, settings::sessionTtl);
         AuditLog audit = new AuditLog(db, events);
         TaskService tasks = new TaskService(db, events);
+        de.jadenk.nexonet.node.auth.PermissionSet.useIndex(tasks);
         TemplateService templates = new TemplateService(dataDir.resolve("templates"));
         templates.ensureDefaults();
         de.jadenk.nexonet.node.util.FileAccess.check(dataDir);

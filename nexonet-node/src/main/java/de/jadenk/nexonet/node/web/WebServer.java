@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -213,7 +214,7 @@ public final class WebServer {
         return result;
     }
 
-    static Map<String, Object> me(AccessContext access, boolean require2fa) {
+    static Map<String, Object> me(HeadServices s, AccessContext access, boolean require2fa) {
         UserService.User user = access.user();
         Map<String, Object> me = new java.util.LinkedHashMap<>();
         me.put("id", user.id());
@@ -223,8 +224,40 @@ public final class WebServer {
         me.put("grants", access.permissions().grants());
         me.put("admin", access.permissions().isAdmin());
         me.put("capabilities", capabilities(access));
+        me.put("access", access.permissions().limit());
+        // Task and template permissions per name, worked out here so the panel needs no copy of the matching rules.
+        Map<String, List<String>> tasks = new java.util.LinkedHashMap<>();
+        for (de.jadenk.nexonet.node.task.ServiceTask task : s.tasks().list()) {
+            List<String> keys = scoped(access, Permission.Scope.TASK, task.name);
+            if (!keys.isEmpty()) { // names outside the user's reach are not even listed
+                tasks.put(task.name, keys);
+            }
+        }
+        Map<String, List<String>> templates = new java.util.LinkedHashMap<>();
+        try {
+            for (de.jadenk.nexonet.node.template.TemplateService.TemplateInfo template : s.templates().list()) {
+                List<String> keys = scoped(access, Permission.Scope.TEMPLATE, template.name());
+            if (!keys.isEmpty()) { // names outside the user's reach are not even listed
+                templates.put(template.name(), keys);
+            }
+            }
+        } catch (java.io.IOException ignored) {
+            // the panel then falls back to its own matching
+        }
+        me.put("taskAccess", tasks);
+        me.put("templateAccess", templates);
         me.put("require2fa", require2fa && !user.totpEnabled());
         return me;
+    }
+
+    private static List<String> scoped(AccessContext access, Permission.Scope kind, String name) {
+        List<String> keys = new java.util.ArrayList<>();
+        for (Permission permission : Permission.values()) {
+            if (permission.scope() == kind && access.can(permission, name)) {
+                keys.add(permission.key());
+            }
+        }
+        return keys;
     }
 
     private static byte[] readIndex() {

@@ -244,6 +244,7 @@ public final class PluginApi {
                 }
                 task.apiPermissions = new ArrayList<>(); // rights for plugins are only given in the panel
                 task.databaseAccess = false;
+                task.category = ""; // categories decide panel access, so only the panel sets them
                 task.validate();
                 ServiceTask created = s.tasks().create(task);
                 log(caller, "task.create", created.name, null);
@@ -257,10 +258,11 @@ public final class PluginApi {
                     throw new IllegalArgumentException("task fehlt");
                 }
                 ObjectNode changes = ((ObjectNode) a.path("task")).deepCopy();
-                changes.remove(List.of("name", "apiPermissions", "databaseAccess"));
+                changes.remove(List.of("name", "apiPermissions", "databaseAccess", "category"));
                 ServiceTask update = Json.mapper().readerForUpdating(s.tasks().copy(existing.name).orElseThrow()).readValue(changes);
                 update.apiPermissions = existing.apiPermissions; // rights for plugins are only given in the panel
                 update.databaseAccess = existing.databaseAccess;
+                update.category = existing.category;
                 ServiceTask saved = s.tasks().update(existing.name, update);
                 services.updatePersistentPaths(saved);
                 log(caller, "task.update", saved.name, null);

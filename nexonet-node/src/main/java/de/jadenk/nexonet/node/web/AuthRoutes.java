@@ -46,7 +46,7 @@ final class AuthRoutes {
         app.get("/api/auth/status", this::status);
         app.post("/api/auth/login", this::login);
         app.post("/api/auth/logout", this::logout);
-        app.get("/api/auth/me", ctx -> ctx.json(WebServer.me(Api.access(ctx), s.settings().bool("security.require2fa"))));
+        app.get("/api/auth/me", ctx -> ctx.json(WebServer.me(s, Api.access(ctx), s.settings().bool("security.require2fa"))));
         app.post("/api/setup", this::setup);
 
         app.post("/api/account/password", this::changePassword);
@@ -84,7 +84,7 @@ final class AuthRoutes {
         status.put("networkName", s.settings().get("network.name"));
         Optional<AccessContext> access = setupRequired ? Optional.empty() : web.resolve(ctx);
         status.put("authenticated", access.isPresent());
-        access.ifPresent(a -> status.set("user", Json.toTree(WebServer.me(a, s.settings().bool("security.require2fa")))));
+        access.ifPresent(a -> status.set("user", Json.toTree(WebServer.me(s, a, s.settings().bool("security.require2fa")))));
         ctx.json(status);
     }
 
@@ -136,7 +136,7 @@ final class AuthRoutes {
         s.users().touchLogin(user.get().id());
         AccessContext access = new AccessContext(user.get(), s.users().permissions(user.get()), ip, false, token);
         s.audit().log(access, "auth.login", null);
-        ctx.json(WebServer.me(access, s.settings().bool("security.require2fa")));
+        ctx.json(WebServer.me(s, access, s.settings().bool("security.require2fa")));
     }
 
     private void logout(Context ctx) {
@@ -187,7 +187,7 @@ final class AuthRoutes {
         if (body.path("starter").asBoolean(false)) {
             createStarterNetwork(access, proxy.equals("BUNGEECORD") ? Environment.BUNGEECORD : Environment.VELOCITY);
         }
-        ctx.json(WebServer.me(access, false));
+        ctx.json(WebServer.me(s, access, false));
     }
 
     private void createStarterNetwork(AccessContext access, Environment proxyEnvironment) {

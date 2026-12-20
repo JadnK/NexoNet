@@ -15,7 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** Stores tasks in the database and keeps an in-memory copy for the scheduler. */
-public final class TaskService {
+public final class TaskService implements de.jadenk.nexonet.node.auth.ScopeIndex {
 
     private final Database db;
     private final EventBus events;
@@ -44,6 +44,31 @@ public final class TaskService {
         List<ServiceTask> list = new ArrayList<>(tasks.values());
         list.sort(Comparator.comparingInt((ServiceTask t) -> t.startOrder).thenComparing(t -> t.name.toLowerCase(Locale.ROOT)));
         return list;
+    }
+
+    @Override
+    public String categoryOf(String task) {
+        return find(task).map(t -> t.category == null ? "" : t.category).orElse("");
+    }
+
+    @Override
+    public java.util.Set<String> tasksUsingTemplate(String template) {
+        java.util.Set<String> result = new java.util.LinkedHashSet<>();
+        if (template == null || template.equals("global-server") || template.equals("global-proxy")) {
+            return result;
+        }
+        for (ServiceTask task : tasks.values()) {
+            if (task.templates != null && task.templates.stream().anyMatch(t -> t.equalsIgnoreCase(template))) {
+                result.add(task.name);
+            }
+        }
+        return result;
+    }
+
+    /** Categories in use, sorted. */
+    public List<String> categories() {
+        return tasks.values().stream().map(t -> t.category == null ? "" : t.category).filter(c -> !c.isEmpty())
+                .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
     public Optional<ServiceTask> find(String name) {

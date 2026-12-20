@@ -23,8 +23,12 @@ public final class UserService {
                        boolean system, long createdAt) {
     }
 
+    /**
+     * A panel user. {@code access} limits every task and template permission of the roles to these tasks,
+     * wildcards and {@code #categories}; empty means no limit.
+     */
     public record User(long id, String username, boolean totpEnabled, boolean disabled, long createdAt,
-                       Long lastLoginAt, List<Role> roles) {
+                       Long lastLoginAt, List<Role> roles, List<String> access) {
 
         public List<String> grants() {
             List<String> grants = new ArrayList<>();
@@ -122,8 +126,13 @@ public final class UserService {
     }
 
     public User createUser(String username, String password, Collection<Long> roleIds) {
+        return createUser(username, password, roleIds, List.of());
+    }
+
+    public User createUser(String username, String password, Collection<Long> roleIds, List<String> access) {
         validateUsername(username);
         validatePassword(password);
+        String accessJson = Json.write(cleanAccess(access));
         if (findUser(username).isPresent()) {
             throw new IllegalArgumentException("Benutzername ist bereits vergeben");
         }
@@ -131,8 +140,8 @@ public final class UserService {
         String hash = hash(password);
         long id = db.transaction(c -> {
             long newId = Database.insert(c,
-                    "INSERT INTO users (username, password_hash, created_at, password_changed_at) VALUES (?, ?, ?, ?)",
-                    username, hash, now, now);
+                    "INSERT INTO users (username, password_hash, created_at, password_changed_at, access) VALUES (?, ?, ?, ?, ?)",
+                    username, hash, now, now, accessJson);
             for (Long roleId : new LinkedHashSet<>(roleIds)) {
                 Database.update(c, "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", newId, roleId);
             }
@@ -149,6 +158,34 @@ public final class UserService {
             }
             return null;
         });
+    }
+
+    public void setAccess(long userId, List<String> access) {
+        db.update("UPDATE users SET access = ? WHERE id = ?", Json.write(cleanAccess(access)), userId);
+    }
+
+    /** Checks and cleans an access limit: tasks, wildcards ({@code BedWars*}) or categories ({@code #Freunde}). */
+    public static List<String> cleanAccess(List<String> access) {
+        List<String> clean = new ArrayList<>();
+        if (access == null) {
+            return clean;
+        }
+        for (String entry : access) {
+            String value = entry == null ? "" : entry.trim();
+            if (value.isEmpty()) {
+                continue;
+            }
+            if (!value.matches(PermissionSet.SCOPE_PATTERN)) {
+                throw new IllegalArgumentException("Ungültiger Zugriff: " + entry + " (Task, Task* oder #Kategorie)");
+            }
+            if (clean.stream().noneMatch(value::equalsIgnoreCase)) {
+                clean.add(value);
+            }
+        }
+        if (clean.size() > 100) {
+            throw new IllegalArgumentException("Höchstens 100 Einträge beim Zugriff");
+        }
+        return clean;
     }
 
     public void setDisabled(long userId, boolean disabled) {
@@ -181,7 +218,7 @@ public final class UserService {
         if (user == null || user.disabled()) {
             return PermissionSet.EMPTY;
         }
-        return PermissionSet.of(user.grants());
+        return PermissionSet.of(user.grants(), user.access());
     }
 
     /** Number of enabled users that hold the wildcard permission. */
@@ -200,7 +237,8 @@ public final class UserService {
                 rs.getInt("disabled") == 1,
                 rs.getLong("created_at"),
                 Database.nullableLong(rs, "last_login_at"),
-                roles);
+                roles,
+                List.copyOf(Json.read(rs.getString("access"), STRING_LIST)));
     }
 
     /* ---------------------------------------------------------------- roles */

@@ -12,8 +12,14 @@ import java.util.Map;
 public final class ServiceTask {
 
     public static final String NAME_PATTERN = "[A-Za-z0-9_\\-]{1,24}";
+    public static final String CATEGORY_PATTERN = "[A-Za-z0-9_\\-]{1,24}";
 
     public String name;
+    /**
+     * Separates groups of servers in the panel, e.g. "Freunde" for servers hosted on the side. Empty = the main
+     * network. Panel users can be limited to a category ({@code #Freunde}).
+     */
+    public String category = "";
     public Environment environment = Environment.PAPER;
     /** Minecraft or proxy version, e.g. {@code 1.21.4}. */
     public String version = "1.21.4";
@@ -120,6 +126,10 @@ public final class ServiceTask {
     public void validate() {
         if (name == null || !name.matches(NAME_PATTERN)) {
             throw new IllegalArgumentException("Task-Name: 1–24 Zeichen, nur Buchstaben, Zahlen, _ und -");
+        }
+        category = category == null ? "" : category.trim();
+        if (!category.isEmpty() && !category.matches(CATEGORY_PATTERN)) {
+            throw new IllegalArgumentException("Kategorie: bis 24 Zeichen, nur Buchstaben, Zahlen, _ und - (keine Leerzeichen)");
         }
         if (environment == null) {
             throw new IllegalArgumentException("Umgebung fehlt");

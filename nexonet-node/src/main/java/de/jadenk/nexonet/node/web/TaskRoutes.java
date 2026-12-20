@@ -38,6 +38,13 @@ final class TaskRoutes {
         return node;
     }
 
+    /** tasks.manage is a global right; someone limited to some tasks still only touches those. */
+    private static void requireInside(AccessContext access, String task) {
+        if (!access.permissions().withinLimit(Permission.Scope.TASK, task)) {
+            throw new NotFoundResponse("Task nicht gefunden");
+        }
+    }
+
     private ServiceTask task(String name) {
         return s.tasks().find(name).orElseThrow(() -> new NotFoundResponse("Task nicht gefunden"));
     }
@@ -70,6 +77,10 @@ final class TaskRoutes {
                 task.templates = defaults.templates;
             }
             task.validate();
+            if (!access.permissions().limitAllows(task.name, task.category)) {
+                throw new io.javalin.http.ForbiddenResponse("Du darfst nur Tasks in deinem Bereich anlegen: "
+                        + String.join(", ", access.permissions().limit()));
+            }
             for (String template : task.templates) {
                 if (template.equals(task.name) || template.equals(TemplateService.GLOBAL_SERVER)
                         || template.equals(TemplateService.GLOBAL_PROXY)) {
@@ -77,7 +88,8 @@ final class TaskRoutes {
                 }
             }
             s.tasks().create(task);
-            s.audit().log(access, "task.create", task.name, task.environment + " " + task.version);
+            s.audit().log(access, "task.create", task.name, task.environment + " " + task.version
+                    + (task.category.isEmpty() ? "" : " · Kategorie " + task.category));
             ctx.status(201).json(view(task));
         });
 
@@ -86,6 +98,15 @@ final class TaskRoutes {
             ServiceTask existing = task(ctx.pathParam("name"));
             access.require(Permission.TASKS_EDIT, existing.name);
             ServiceTask update = Api.body(ctx, ServiceTask.class);
+            String oldCategory = existing.category == null ? "" : existing.category;
+            String newCategory = update.category == null ? "" : update.category.trim();
+            if (!oldCategory.equalsIgnoreCase(newCategory)) {
+                // the category decides who sees the task, so moving it is like creating it somewhere else
+                access.require(Permission.TASKS_MANAGE);
+                if (!access.permissions().limitAllows(existing.name, newCategory)) {
+                    throw new io.javalin.http.ForbiddenResponse("Damit läge der Task außerhalb deines Bereichs");
+                }
+            }
             ServiceTask saved = s.tasks().update(existing.name, update);
             s.services().updatePersistentPaths(saved);
             s.audit().log(access, "task.update", saved.name);
@@ -128,6 +149,7 @@ final class TaskRoutes {
             AccessContext access = Api.access(ctx);
             access.require(Permission.TASKS_MANAGE);
             ServiceTask task = task(ctx.pathParam("name"));
+            requireInside(access, task.name);
             String service = ctx.pathParam("service");
             if (!service.toLowerCase(Locale.ROOT).startsWith(task.name.toLowerCase(Locale.ROOT) + "-")) {
                 throw new BadRequestResponse("Der Service gehört nicht zu diesem Task");
@@ -141,6 +163,7 @@ final class TaskRoutes {
             AccessContext access = Api.access(ctx);
             access.require(Permission.TASKS_MANAGE);
             ServiceTask existing = task(ctx.pathParam("name"));
+            requireInside(access, existing.name);
             s.tasks().delete(existing.name);
             s.services().stopTask(existing.name);
             s.audit().log(access, "task.delete", existing.name);

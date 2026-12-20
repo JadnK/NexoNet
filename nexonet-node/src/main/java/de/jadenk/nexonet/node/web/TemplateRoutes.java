@@ -47,7 +47,7 @@ final class TemplateRoutes {
             AccessContext access = Api.access(ctx);
             access.require(Permission.TEMPLATES_MANAGE);
             String name = ctx.pathParam("name");
-            if (!s.templates().exists(name)) {
+            if (!s.templates().exists(name) || !access.permissions().withinLimit(Permission.Scope.TEMPLATE, name)) {
                 throw new NotFoundResponse("Template nicht gefunden");
             }
             List<String> users = s.tasks().list().stream().filter(t -> t.templates.contains(name)).map(t -> t.name).toList();

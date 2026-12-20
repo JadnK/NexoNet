@@ -165,7 +165,13 @@ final class ServiceRoutes {
             s.services().list().stream().filter(ServiceInfo::proxy)
                     .forEach(p -> p.players.forEach(pl -> online.add(pl.uuid().toLowerCase(java.util.Locale.ROOT))));
             List<ObjectNode> result = new ArrayList<>();
+            // someone limited to some tasks only sees players that were last on one of them
+            boolean narrow = access.permissions().limited() && !access.can(Permission.RANKS_VIEW);
             for (var seen : s.playerHistory().search(ctx.queryParam("q"), Api.intQuery(ctx, "limit", 200))) {
+                if (narrow && (seen.lastServer() == null
+                        || !access.can(Permission.SERVICES_VIEW, seen.lastServer().replaceFirst("-\\d+$", "")))) {
+                    continue;
+                }
                 ObjectNode node = Json.object();
                 node.put("uuid", seen.uuid());
                 node.put("name", seen.name());

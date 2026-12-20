@@ -35,6 +35,22 @@ final class UserRoutes {
         return ids;
     }
 
+    private List<String> access(JsonNode body) {
+        List<String> access = new ArrayList<>();
+        body.path("access").forEach(n -> access.add(n.asText()));
+        try {
+            return UserService.cleanAccess(access);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestResponse(e.getMessage());
+        }
+    }
+
+    private void requireCoversLimit(AccessContext access, List<String> limit) {
+        if (!access.permissions().coversLimit(limit)) {
+            throw new ForbiddenResponse("Du bist selbst auf bestimmte Tasks beschränkt und kannst nur Zugriff innerhalb davon vergeben");
+        }
+    }
+
     private List<String> grantsOf(List<Long> roleIds) {
         List<String> grants = new ArrayList<>();
         for (Long id : roleIds) {
@@ -45,7 +61,12 @@ final class UserRoutes {
     }
 
     private void requireCovers(AccessContext access, List<String> grants, String what) {
-        if (!access.permissions().coversAll(grants)) {
+        requireCovers(access, grants, List.of(), what);
+    }
+
+    /** For users: their access limit narrows what the roles give, so it counts in the check. */
+    private void requireCovers(AccessContext access, List<String> grants, List<String> limit, String what) {
+        if (!access.permissions().coversAll(grants, limit)) {
             throw new ForbiddenResponse(what + " würde Rechte vergeben, die du selbst nicht hast");
         }
     }
@@ -56,17 +77,18 @@ final class UserRoutes {
 
     private void requireCanManage(AccessContext access, UserService.User target) {
         access.require(Permission.USERS_MANAGE);
-        if (!access.permissions().coversAll(target.grants())) {
+        if (!access.permissions().coversAll(target.grants(), target.access()) || !access.permissions().coversLimit(target.access())) {
             throw new ForbiddenResponse("Dieser Benutzer hat mehr Rechte als du");
         }
     }
 
-    private boolean wouldRemoveLastAdmin(UserService.User target, List<String> newGrants, boolean disable) {
-        boolean isAdmin = !target.disabled() && PermissionSet.of(target.grants()).isAdmin();
+    private boolean wouldRemoveLastAdmin(UserService.User target, List<String> newGrants, List<String> newAccess,
+                                         boolean disable) {
+        boolean isAdmin = !target.disabled() && PermissionSet.of(target.grants(), target.access()).isAdmin();
         if (!isAdmin) {
             return false;
         }
-        boolean staysAdmin = !disable && PermissionSet.of(newGrants).isAdmin();
+        boolean staysAdmin = !disable && PermissionSet.of(newGrants, newAccess).isAdmin();
         return !staysAdmin && s.users().activeAdminCount() <= 1;
     }
 
@@ -87,9 +109,12 @@ final class UserRoutes {
             access.require(Permission.USERS_MANAGE);
             JsonNode body = Api.body(ctx);
             List<Long> roles = roleIds(body);
-            requireCovers(access, grantsOf(roles), "Diese Rollenzuweisung");
-            UserService.User user = s.users().createUser(Api.required(body, "username").trim(), Api.required(body, "password"), roles);
-            s.audit().log(access, "user.create", user.username());
+            List<String> limit = access(body);
+            requireCoversLimit(access, limit);
+            requireCovers(access, grantsOf(roles), limit, "Diese Rollenzuweisung");
+            UserService.User user = s.users().createUser(Api.required(body, "username").trim(), Api.required(body, "password"),
+                    roles, limit);
+            s.audit().log(access, "user.create", user.username(), limit.isEmpty() ? null : "Zugriff: " + String.join(", ", limit));
             ctx.status(201).json(user);
         });
 
@@ -101,21 +126,31 @@ final class UserRoutes {
             List<Long> roles = body.has("roleIds") ? roleIds(body) : target.roles().stream().map(UserService.Role::id).toList();
             boolean disabled = body.has("disabled") ? body.path("disabled").asBoolean() : target.disabled();
             List<String> newGrants = grantsOf(roles);
-            requireCovers(access, newGrants, "Diese Rollenzuweisung");
+            List<String> limit = body.has("access") ? access(body) : target.access();
+            requireCoversLimit(access, limit);
+            requireCovers(access, newGrants, limit, "Diese Rollenzuweisung");
+            if (target.id() == access.userId() && !limit.equals(target.access()) && access.permissions().limited()) {
+                throw new BadRequestResponse("Deinen eigenen Zugriff kann nur jemand ohne Beschränkung ändern");
+            }
             if (target.id() == access.userId() && disabled) {
                 throw new BadRequestResponse("Du kannst dich nicht selbst deaktivieren");
             }
-            if (wouldRemoveLastAdmin(target, newGrants, disabled)) {
+            if (wouldRemoveLastAdmin(target, newGrants, limit, disabled)) {
                 throw new BadRequestResponse("Das ist der letzte aktive Administrator");
             }
             s.users().setRoles(target.id(), roles);
+            if (!limit.equals(target.access())) {
+                s.users().setAccess(target.id(), limit);
+                s.sessions().revokeAll(target.id());
+            }
             if (disabled != target.disabled()) {
                 s.users().setDisabled(target.id(), disabled);
                 if (disabled) {
                     s.sessions().revokeAll(target.id());
                 }
             }
-            s.audit().log(access, "user.update", target.username(), "Rollen: " + roles + (disabled ? ", deaktiviert" : ""));
+            s.audit().log(access, "user.update", target.username(), "Rollen: " + roles
+                    + (limit.isEmpty() ? "" : ", Zugriff: " + String.join(", ", limit)) + (disabled ? ", deaktiviert" : ""));
             ctx.json(user(target.id()));
         });
 
@@ -154,7 +189,7 @@ final class UserRoutes {
             if (target.id() == access.userId()) {
                 throw new BadRequestResponse("Du kannst dich nicht selbst löschen");
             }
-            if (wouldRemoveLastAdmin(target, List.of(), true)) {
+            if (wouldRemoveLastAdmin(target, List.of(), List.of(), true)) {
                 throw new BadRequestResponse("Das ist der letzte aktive Administrator");
             }
             s.users().deleteUser(target.id());

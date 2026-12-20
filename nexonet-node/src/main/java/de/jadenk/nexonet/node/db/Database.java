@@ -170,6 +170,10 @@ public final class Database implements AutoCloseable {
             );
             CREATE INDEX punishments_uuid ON punishments (uuid);
             """,
+            // 8: per-user access limit (tasks, wildcards, #categories); '[]' = everything the roles allow
+            """
+            ALTER TABLE users ADD COLUMN access TEXT NOT NULL DEFAULT '[]';
+            """,
     };
 
     private final Connection connection;
