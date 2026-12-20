@@ -41,7 +41,8 @@ public final class WebServer {
     }
 
     public void start() {
-        boolean hasPanel = WebServer.class.getResource("/web/index.html") != null;
+        byte[] indexHtml = readIndex();
+        boolean hasPanel = indexHtml != null;
         app = Javalin.create(config -> {
             config.showJavalinBanner = false;
             config.jsonMapper(new JavalinJackson(de.jadenk.nexonet.node.util.Json.mapper(), false));
@@ -54,19 +55,36 @@ public final class WebServer {
                 factory.setMaxTextMessageSize(64 * 1024);
             });
             if (hasPanel) {
-                config.staticFiles.add(staticFiles -> {
-                    staticFiles.hostedPath = "/";
-                    staticFiles.directory = "/web";
-                    staticFiles.location = Location.CLASSPATH;
-                    staticFiles.headers = Map.of("Cache-Control", "no-cache");
-                });
+                // build output with hashed names: cached for good, a missing one is a real 404
                 config.staticFiles.add(staticFiles -> {
                     staticFiles.hostedPath = "/assets";
                     staticFiles.directory = "/web/assets";
                     staticFiles.location = Location.CLASSPATH;
                     staticFiles.headers = Map.of("Cache-Control", "public, max-age=31536000, immutable");
                 });
-                config.spaRoot.addFile("/", "/web/index.html", Location.CLASSPATH);
+                // favicon, boot.js …; index.html is served below
+                config.staticFiles.add(staticFiles -> {
+                    staticFiles.hostedPath = "/";
+                    staticFiles.directory = "/web";
+                    staticFiles.location = Location.CLASSPATH;
+                    staticFiles.headers = Map.of("Cache-Control", "no-cache");
+                    staticFiles.skipFileFunction = request -> {
+                        String path = request.getRequestURI();
+                        return path.equals("/") || path.endsWith("/index.html") || path.startsWith("/assets/");
+                    };
+                });
+                // every page of the panel. Never stored: all files in the jar carry the same date, so after an
+                // update the browser was told "unchanged" and kept an old page whose scripts no longer exist –
+                // a black screen until Ctrl+Shift+F5.
+                config.spaRoot.addHandler("/", ctx -> {
+                    if (ctx.path().startsWith("/assets/") || ctx.path().startsWith("/api/")) {
+                        ctx.status(404).result("Not found");
+                        return;
+                    }
+                    ctx.header("Cache-Control", "no-store");
+                    ctx.contentType("text/html; charset=utf-8");
+                    ctx.result(indexHtml);
+                });
             }
         });
 
@@ -202,5 +220,13 @@ public final class WebServer {
         me.put("capabilities", capabilities(access));
         me.put("require2fa", require2fa && !user.totpEnabled());
         return me;
+    }
+
+    private static byte[] readIndex() {
+        try (java.io.InputStream in = WebServer.class.getResourceAsStream("/web/index.html")) {
+            return in == null ? null : in.readAllBytes();
+        } catch (java.io.IOException e) {
+            return null;
+        }
     }
 }
