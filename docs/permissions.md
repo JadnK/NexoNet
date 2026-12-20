@@ -23,21 +23,29 @@ dieser Kategorie nutzen – die globalen Templates gehören zu keiner Kategorie.
 
 ## Task-Einstellungen teilweise sperren
 
-`tasks.edit` erlaubt die Grundeinstellungen eines Tasks: Wartung, Pausieren, Whitelist, Lobby. Für den
-Rest braucht es zusätzlich:
+Jeder Teil der Task-Einstellungen hat ein eigenes Recht. Die Rechte sind unabhängig voneinander: Wer nur
+`tasks.software@Lobby` hat (und `tasks.view@Lobby`, um den Task zu öffnen), darf genau Software und Version
+der Lobby ändern – sonst nichts.
 
 | Recht | Was es freigibt |
 | --- | --- |
+| `tasks.edit` | Grundeinstellungen: Wartung, Pausieren (Automatisch starten), Whitelist, Lobby und Lobby-Priorität |
 | `tasks.resources` | Arbeitsspeicher, Mindest-/Höchstanzahl, Spieler pro Service, Start-Port, Nodes, Startreihenfolge, Auto-Scale |
-| `tasks.software` | Server-Software (Art), Version, Build, eigene Jar |
+| `tasks.software` | Server-Software (Art), Version, eigene Jar |
+| `tasks.build` | Build. Wechselt jemand mit `tasks.software` die Version, springt der Build auch ohne dieses Recht auf „Neuester“ |
 | `tasks.java` | Java-Version, JVM-Voreinstellung, JVM-Flags, Programm-Argumente, Umgebungsvariablen |
 | `tasks.advanced` | Templates, dauerhafte Pfade, statisch, ohne Proxy, Netzwerk-Funktionen, Plugin-API, Datenbank-Zugang |
+| `tasks.category` | Kategorie (oder `tasks.manage`). Bestimmt mit, wer den Task sieht |
+
+Der **Name** eines Tasks ist nach dem Anlegen fest – Services (`Name-1`), Templates und Rechte hängen an ihm.
 
 Ein Supporter mit `tasks.edit@Lobby` darf so die Lobby in Wartung schicken, aber nicht ihren RAM erhöhen.
-Im Panel sieht er die gesperrten Bereiche ausgegraut; der Server lehnt Änderungen daran ab.
+Im Panel sieht er die gesperrten Bereiche ausgegraut; der Server lehnt Änderungen daran ab und nennt das
+fehlende Recht.
 
-Beim Update bekommen alle Rollen, die `tasks.edit` hatten, die neuen Rechte mit demselben Bereich dazu
-(ab 1.9.1 hat auch jede Rolle mit `tasks.software` zusätzlich `tasks.java`) – für sie ändert sich also nichts. Wer sperren will, nimmt sie danach im Rollen-Editor weg.
+Beim Update bekommen Rollen, die `tasks.edit` hatten, die neuen Rechte mit demselben Bereich dazu, und
+Rollen mit `tasks.software` zusätzlich `tasks.java` und `tasks.build` – für sie ändert sich also nichts.
+Wer sperren will, nimmt sie danach im Rollen-Editor weg.
 
 ## Kategorien und Zugriff pro Benutzer
 

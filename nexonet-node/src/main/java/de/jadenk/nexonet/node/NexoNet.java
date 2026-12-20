@@ -162,16 +162,24 @@ public final class NexoNet {
         if (settings.raw("migration.taskEditSplit").isEmpty()) {
             int roles = users.splitTaskEditGrants();
             settings.set("migration.taskEditSplit", "1");
-            settings.set("migration.taskJavaSplit", "1"); // the split above already includes tasks.java
+            settings.set("migration.taskJavaSplit", "1"); // the split above already includes tasks.java …
+            settings.set("migration.taskBuildSplit", "1"); // … and tasks.build
             if (roles > 0) {
                 log.info("{} Rolle(n) mit tasks.edit behalten Speicher, Software, Java und Erweitertes (neue Teilrechte vergeben)", roles);
             }
         }
         if (settings.raw("migration.taskJavaSplit").isEmpty()) {
-            int roles = users.splitTaskJavaGrants();
+            int roles = users.grantAlongside("tasks.software", "tasks.java");
             settings.set("migration.taskJavaSplit", "1");
             if (roles > 0) {
                 log.info("{} Rolle(n) mit tasks.software behalten Java und Startparameter (tasks.java vergeben)", roles);
+            }
+        }
+        if (settings.raw("migration.taskBuildSplit").isEmpty()) {
+            int roles = users.grantAlongside("tasks.software", "tasks.build");
+            settings.set("migration.taskBuildSplit", "1");
+            if (roles > 0) {
+                log.info("{} Rolle(n) mit tasks.software behalten den Build (tasks.build vergeben)", roles);
             }
         }
         SessionService sessions = new SessionService(db, settings::sessionTtl);

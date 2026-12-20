@@ -40,11 +40,13 @@ final class TaskRoutes {
 
     /** Settings that need a right beyond tasks.edit, with the names the panel shows. */
     static final Map<Permission, Map<String, String>> LOCKED_FIELDS = Map.of(
+            Permission.TASKS_EDIT, fields("maintenance", "Wartung", "enabled", "Automatisch starten", "whitelist", "Whitelist",
+                    "fallback", "Lobby (Fallback)", "fallbackPriority", "Lobby-Priorität"),
             Permission.TASKS_RESOURCES, fields("memoryMb", "Arbeitsspeicher", "minOnline", "Mindestanzahl",
                     "maxOnline", "Höchstanzahl", "maxPlayers", "Spieler pro Service", "startPort", "Start-Port",
                     "nodes", "Nodes", "startOrder", "Startreihenfolge", "autoScale", "Auto-Scale"),
-            Permission.TASKS_SOFTWARE, fields("environment", "Art", "version", "Version", "build", "Build",
-                    "customJar", "Eigene Jar"),
+            Permission.TASKS_SOFTWARE, fields("environment", "Art", "version", "Version", "customJar", "Eigene Jar"),
+            Permission.TASKS_BUILD, fields("build", "Build"),
             Permission.TASKS_JAVA, fields("javaRuntime", "Java", "jvmPreset", "JVM-Voreinstellung",
                     "jvmFlags", "JVM-Flags", "processArgs", "Programm-Argumente", "environmentVariables", "Umgebungsvariablen"),
             Permission.TASKS_ADVANCED, fields("templates", "Templates", "persistentPaths", "Dauerhafte Pfade",
@@ -59,19 +61,45 @@ final class TaskRoutes {
         return map;
     }
 
+    /** Every right that lets someone open a task for editing; each one only covers its own fields. */
+    static final List<Permission> EDIT_RIGHTS = List.of(Permission.TASKS_EDIT, Permission.TASKS_RESOURCES,
+            Permission.TASKS_SOFTWARE, Permission.TASKS_BUILD, Permission.TASKS_JAVA, Permission.TASKS_ADVANCED,
+            Permission.TASKS_CATEGORY);
+
+    static boolean canEditSomething(AccessContext access, String task) {
+        return EDIT_RIGHTS.stream().anyMatch(p -> access.can(p, task));
+    }
+
     /** Refuses changes to settings the caller may not touch, naming them and the missing right. */
     static void requireFieldRights(AccessContext access, ServiceTask existing, ServiceTask update) {
         com.fasterxml.jackson.databind.JsonNode before = Json.toTree(existing);
         com.fasterxml.jackson.databind.JsonNode after = Json.toTree(update);
-        for (Map.Entry<Permission, Map<String, String>> group : LOCKED_FIELDS.entrySet()) {
+        boolean versionChanged = !java.util.Objects.equals(before.get("version"), after.get("version"));
+        // a field no group knows (a newer setting) counts as basic setting, so nothing slips through unchecked
+        java.util.Set<String> known = new java.util.HashSet<>(List.of("name", "category"));
+        LOCKED_FIELDS.values().forEach(group -> known.addAll(group.keySet()));
+        Map<Permission, Map<String, String>> groups = new java.util.LinkedHashMap<>(LOCKED_FIELDS);
+        Map<String, String> others = new java.util.LinkedHashMap<>(LOCKED_FIELDS.get(Permission.TASKS_EDIT));
+        after.fieldNames().forEachRemaining(field -> {
+            if (!known.contains(field)) {
+                others.put(field, field);
+            }
+        });
+        groups.put(Permission.TASKS_EDIT, others);
+        for (Map.Entry<Permission, Map<String, String>> group : groups.entrySet()) {
             if (access.can(group.getKey(), existing.name)) {
                 continue;
             }
             List<String> changed = new java.util.ArrayList<>();
             group.getValue().forEach((field, label) -> {
-                if (!java.util.Objects.equals(before.get(field), after.get(field))) {
-                    changed.add(label);
+                if (java.util.Objects.equals(before.get(field), after.get(field))) {
+                    return;
                 }
+                // a new version brings its own builds: back to "latest" is part of changing the version
+                if (field.equals("build") && versionChanged && "latest".equals(after.path("build").asText())) {
+                    return;
+                }
+                changed.add(label);
             });
             if (!changed.isEmpty()) {
                 throw new io.javalin.http.ForbiddenResponse(String.join(", ", changed) + " darfst du nicht ändern (fehlendes Recht "
@@ -138,7 +166,9 @@ final class TaskRoutes {
         app.put("/api/tasks/{name}", ctx -> {
             AccessContext access = Api.access(ctx);
             ServiceTask existing = task(ctx.pathParam("name"));
-            access.require(Permission.TASKS_EDIT, existing.name);
+            if (!canEditSomething(access, existing.name)) {
+                access.require(Permission.TASKS_EDIT, existing.name); // throws with the usual message
+            }
             ServiceTask update = Api.body(ctx, ServiceTask.class);
             update.name = existing.name;
             try {
@@ -150,8 +180,10 @@ final class TaskRoutes {
             String oldCategory = existing.category == null ? "" : existing.category;
             String newCategory = update.category == null ? "" : update.category.trim();
             if (!oldCategory.equalsIgnoreCase(newCategory)) {
-                // the category decides who sees the task, so moving it is like creating it somewhere else
-                access.require(Permission.TASKS_MANAGE);
+                // the category decides who sees the task: tasks.category for this task, or tasks.manage
+                if (!access.can(Permission.TASKS_CATEGORY, existing.name) && !access.can(Permission.TASKS_MANAGE)) {
+                    throw new io.javalin.http.ForbiddenResponse("Kategorie darfst du nicht ändern (fehlendes Recht tasks.category)");
+                }
                 if (!access.permissions().limitAllows(existing.name, newCategory)) {
                     throw new io.javalin.http.ForbiddenResponse("Damit läge der Task außerhalb deines Bereichs");
                 }

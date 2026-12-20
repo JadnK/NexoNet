@@ -8,10 +8,15 @@ export default function VersionPicker({
   version,
   build,
   onChange,
+  lockVersion = false,
+  lockBuild = false,
 }: {
   software: string;
   version: string;
   build: string;
+  /** Shown but not changeable (missing tasks.software / tasks.build). */
+  lockVersion?: boolean;
+  lockBuild?: boolean;
   onChange: (version: string, build: string, javaMin?: number | null) => void;
 }) {
   const [versions, setVersions] = useState<VersionInfo[] | null>(null);
@@ -58,10 +63,11 @@ export default function VersionPicker({
             <option>Lade Versionen …</option>
           </select>
         ) : error ? (
-          <input value={version} onChange={(e) => onChange(e.target.value, build)} />
+          <input value={version} disabled={lockVersion} onChange={(e) => onChange(e.target.value, build)} />
         ) : (
           <select
             value={version}
+            disabled={lockVersion}
             onChange={(e) => {
               const info = versions?.find((v) => v.id === e.target.value);
               onChange(e.target.value, "latest", info?.javaMin);
@@ -78,14 +84,14 @@ export default function VersionPicker({
         )}
         {software !== "CUSTOM" && versions && versions.some((v) => !v.stable) && (
           <label className="check small">
-            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+            <input type="checkbox" checked={showAll} disabled={lockVersion} onChange={(e) => setShowAll(e.target.checked)} />
             <span>Auch Vorabversionen zeigen</span>
           </label>
         )}
       </Field>
       {software !== "CUSTOM" && (
         <Field label="Build" hint="„Neuester“ prüft bei jedem Start auf Updates (alle 30 Minuten).">
-          <select value={build} onChange={(e) => onChange(version, e.target.value)}>
+          <select value={build} disabled={lockBuild} onChange={(e) => onChange(version, e.target.value)}>
             <option value="latest">Neuester</option>
             {builds.map((b) => (
               <option key={b.id} value={b.id}>

@@ -64,12 +64,17 @@ export default function TaskEditor() {
   const [allTasks, setAllTasks] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const editable = creating ? can("tasks.manage") : can("tasks.edit", name);
-  // Parts of a task need a right beyond tasks.edit; whoever creates tasks may set everything.
+  // Each part of a task has its own right; any of them opens the editor. Whoever creates tasks sets everything.
+  const mayBasics = creating || can("tasks.edit", name);
   const mayResources = creating || can("tasks.resources", name);
   const maySoftware = creating || can("tasks.software", name);
+  const mayBuild = creating || can("tasks.build", name);
   const mayJava = creating || can("tasks.java", name);
   const mayAdvanced = creating || can("tasks.advanced", name);
+  const mayCategory = creating || can("tasks.category", name) || can("tasks.manage");
+  const editable = creating
+    ? can("tasks.manage")
+    : mayBasics || mayResources || maySoftware || mayBuild || mayJava || mayAdvanced || mayCategory;
 
   useEffect(() => {
     api.get<EnvironmentInfo[]>("/api/environments").then(setEnvironments).catch(() => undefined);
@@ -211,7 +216,7 @@ export default function TaskEditor() {
           </div>
           <div className="fields">
             <div className="grid-2">
-              <Field label="Name" hint="Services heißen dann Name-1, Name-2 …">
+              <Field label="Name" hint={creating ? "Services heißen dann Name-1, Name-2 …" : "Fest – Services, Templates und Rechte hängen am Namen."}>
                 <input value={task.name} disabled={!creating} onChange={(e) => set("name", e.target.value)} placeholder="Lobby" />
               </Field>
               <Field label="Art">
@@ -231,7 +236,7 @@ export default function TaskEditor() {
                   placeholder="Netzwerk"
                   list="task-categories"
                   maxLength={24}
-                  disabled={!creating && !can("tasks.manage")}
+                  disabled={!mayCategory}
                 />
                 <datalist id="task-categories">
                   {categories.map((c) => (
@@ -240,10 +245,12 @@ export default function TaskEditor() {
                 </datalist>
               </Field>
             </div>
-            <Locked when={!maySoftware} right="tasks.software">
+            {(!maySoftware || !mayBuild) && (
+              <LockNote right={[!maySoftware && "tasks.software", !mayBuild && "tasks.build"].filter(Boolean).join(" bzw. ")} />
+            )}
             {task.environment === "CUSTOM" ? (
               <Field label="Eigene Jar" hint="Hochladen unter Software & Java → Eigene Jars.">
-                <select value={task.customJar} onChange={(e) => setTask({ ...task, customJar: e.target.value, version: "custom" })}>
+                <select value={task.customJar} disabled={!maySoftware} onChange={(e) => setTask({ ...task, customJar: e.target.value, version: "custom" })}>
                   <option value="">Bitte wählen</option>
                   {customJars.map((j) => (
                     <option key={j}>{j}</option>
@@ -257,10 +264,11 @@ export default function TaskEditor() {
                   version={task.version}
                   build={task.build}
                   onChange={(version, build) => setTask({ ...task, version, build })}
+                  lockVersion={!maySoftware}
+                  lockBuild={!mayBuild}
                 />
               )
             )}
-            </Locked>
           </div>
         </div>
 
@@ -343,17 +351,19 @@ export default function TaskEditor() {
             <p>Wie die Services im Netzwerk auftreten.</p>
           </div>
           <div className="fields">
+            {!mayBasics && <LockNote right="tasks.edit" what="Lobby, Wartung, Whitelist und Automatisch starten" />}
             {!proxy && (
               <>
                 <Check
                   checked={task.fallback}
+                  disabled={!mayBasics}
                   onChange={(v) => set("fallback", v)}
                   label="Lobby (Fallback)"
                   hint="Spieler landen beim Betreten und nach einem Kick auf diesen Servern. /hub führt hierher."
                 />
                 {task.fallback && (
                   <Field label="Lobby-Priorität" hint="Höhere Zahl wird bevorzugt">
-                    <input type="number" value={task.fallbackPriority} onChange={(e) => set("fallbackPriority", Number(e.target.value))} style={{ maxWidth: 160 }} />
+                    <input type="number" value={task.fallbackPriority} disabled={!mayBasics} onChange={(e) => set("fallbackPriority", Number(e.target.value))} style={{ maxWidth: 160 }} />
                   </Field>
                 )}
               </>
@@ -381,10 +391,11 @@ export default function TaskEditor() {
                 hint="Eigener öffentlicher Port mit online-mode. Nur für Server, die nicht zum Netzwerk gehören."
               />
             )}
-            <Check checked={task.maintenance} onChange={(v) => set("maintenance", v)} label="Wartung" hint="Nur Spieler mit nexonet.maintenance.bypass kommen hinein." />
+            <Check checked={task.maintenance} disabled={!mayBasics} onChange={(v) => set("maintenance", v)} label="Wartung" hint="Nur Spieler mit nexonet.maintenance.bypass kommen hinein." />
             {!proxy && (
               <Check
                 checked={task.whitelist ?? false}
+                disabled={!mayBasics}
                 onChange={(v) => set("whitelist", v)}
                 label="Whitelist"
                 hint={
@@ -394,7 +405,7 @@ export default function TaskEditor() {
                 }
               />
             )}
-            <Check checked={task.enabled} onChange={(v) => set("enabled", v)} label="Automatisch starten" hint="Aus = der Auto-Scaler startet keine Services dieses Tasks." />
+            <Check checked={task.enabled} disabled={!mayBasics} onChange={(v) => set("enabled", v)} label="Automatisch starten" hint="Aus = der Auto-Scaler startet keine Services dieses Tasks." />
           </div>
         </div>
 
@@ -546,10 +557,10 @@ function Locked({ when, right, children }: { when: boolean; right: string; child
   );
 }
 
-function LockNote({ right }: { right: string }) {
+function LockNote({ right, what }: { right: string; what?: string }) {
   return (
     <p className="faint small" style={{ margin: "0 0 10px" }}>
-      Nur ansehen – zum Ändern fehlt dir das Recht <code>{right}</code>.
+      {what ? `${what}: nur ansehen` : "Nur ansehen"} – zum Ändern fehlt dir das Recht <code>{right}</code>.
     </p>
   );
 }

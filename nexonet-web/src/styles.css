@@ -931,3 +931,6 @@ pre.snippet {
 /* parts of a form the user may only look at */
 .locked-area { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
 .locked-area:disabled { display: block; opacity: 0.6; }
+/* a field the user may look at but not change */
+.field input:disabled, .field select:disabled, .field textarea:disabled { opacity: 0.6; cursor: not-allowed; }
+.locked-area:disabled .field input:disabled, .locked-area:disabled .field select:disabled, .locked-area:disabled .field textarea:disabled { opacity: 1; }

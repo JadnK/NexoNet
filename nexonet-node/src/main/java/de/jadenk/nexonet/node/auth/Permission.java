@@ -19,11 +19,13 @@ public enum Permission {
     SERVICES_PLAYERS("services.players", Scope.TASK, "Services", "Spieler kicken und auf andere Server verschieben"),
 
     TASKS_VIEW("tasks.view", Scope.TASK, "Tasks", "Task-Einstellungen sehen"),
-    TASKS_EDIT("tasks.edit", Scope.TASK, "Tasks", "Task-Einstellungen ändern: Wartung, Pausieren, Whitelist, Lobby – mehr nur mit den Rechten darunter"),
-    TASKS_RESOURCES("tasks.resources", Scope.TASK, "Tasks", "Zusätzlich zu tasks.edit: Arbeitsspeicher, Anzahl, Spieler, Ports, Nodes und Auto-Scale ändern"),
-    TASKS_SOFTWARE("tasks.software", Scope.TASK, "Tasks", "Zusätzlich zu tasks.edit: Server-Software (Art), Version, Build und eigene Jar ändern"),
-    TASKS_JAVA("tasks.java", Scope.TASK, "Tasks", "Zusätzlich zu tasks.edit: Java, JVM-Flags, Programm-Argumente und Umgebungsvariablen ändern"),
-    TASKS_ADVANCED("tasks.advanced", Scope.TASK, "Tasks", "Zusätzlich zu tasks.edit: Templates, statisch/ohne Proxy, Netzwerk-Funktionen, Plugin-API und Datenbank-Zugang ändern"),
+    TASKS_EDIT("tasks.edit", Scope.TASK, "Tasks", "Grundeinstellungen eines Tasks: Wartung, Pausieren, Whitelist, Lobby"),
+    TASKS_RESOURCES("tasks.resources", Scope.TASK, "Tasks", "Arbeitsspeicher, Anzahl, Spieler, Ports, Nodes und Auto-Scale eines Tasks ändern"),
+    TASKS_SOFTWARE("tasks.software", Scope.TASK, "Tasks", "Server-Software (Art), Version und eigene Jar eines Tasks ändern"),
+    TASKS_BUILD("tasks.build", Scope.TASK, "Tasks", "Build eines Tasks ändern (beim Versionswechsel springt er auch ohne dieses Recht auf „Neuester“)"),
+    TASKS_JAVA("tasks.java", Scope.TASK, "Tasks", "Java, JVM-Flags, Programm-Argumente und Umgebungsvariablen eines Tasks ändern"),
+    TASKS_ADVANCED("tasks.advanced", Scope.TASK, "Tasks", "Templates, statisch/ohne Proxy, Netzwerk-Funktionen, Plugin-API und Datenbank-Zugang eines Tasks ändern"),
+    TASKS_CATEGORY("tasks.category", Scope.TASK, "Tasks", "Kategorie eines Tasks ändern (bestimmt mit, wer ihn sieht)"),
     TASKS_MANAGE("tasks.manage", Scope.GLOBAL, "Tasks", "Tasks anlegen und löschen"),
 
     TEMPLATES_VIEW("templates.view", Scope.TEMPLATE, "Templates", "Templates und ihre Dateien sehen"),

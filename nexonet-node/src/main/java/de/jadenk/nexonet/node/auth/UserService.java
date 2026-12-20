@@ -340,7 +340,7 @@ public final class UserService {
                     continue;
                 }
                 String scope = at < 0 ? "" : grant.substring(at);
-                for (String extra : List.of("tasks.resources", "tasks.software", "tasks.java", "tasks.advanced")) {
+                for (String extra : List.of("tasks.resources", "tasks.software", "tasks.build", "tasks.java", "tasks.advanced")) {
                     if (!grants.contains(extra + scope)) {
                         grants.add(extra + scope);
                         touched = true;
@@ -356,24 +356,24 @@ public final class UserService {
     }
 
     /**
-     * 1.9.1 took Java, JVM flags and environment variables out of tasks.software into tasks.java. Roles that had
-     * tasks.software get tasks.java with the same scope once, so nothing changes for them.
+     * When a right is split up, roles that had {@code from} also get {@code to} with the same scope, once, so they
+     * keep what they could do (1.9.1: tasks.software → tasks.java, 1.9.2: tasks.software → tasks.build).
      *
      * @return how many roles were changed
      */
-    public int splitTaskJavaGrants() {
+    public int grantAlongside(String from, String to) {
         int changed = 0;
         for (Role role : listRoles()) {
             List<String> grants = new ArrayList<>(role.permissions());
             boolean touched = false;
             for (String grant : role.permissions()) {
                 int at = grant.indexOf('@');
-                if (!(at < 0 ? grant : grant.substring(0, at)).equals("tasks.software")) {
+                if (!(at < 0 ? grant : grant.substring(0, at)).equals(from)) {
                     continue;
                 }
-                String java = "tasks.java" + (at < 0 ? "" : grant.substring(at));
-                if (!grants.contains(java)) {
-                    grants.add(java);
+                String extra = to + (at < 0 ? "" : grant.substring(at));
+                if (!grants.contains(extra)) {
+                    grants.add(extra);
                     touched = true;
                 }
             }
