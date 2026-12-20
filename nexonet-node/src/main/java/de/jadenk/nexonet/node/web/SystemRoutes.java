@@ -56,7 +56,9 @@ final class SystemRoutes {
             overview.put("autoScalerPaused", s.autoScaler().paused());
 
             ArrayNode warnings = overview.putArray("warnings");
-            if (!s.settings().eulaAccepted()) {
+            // setup hints only for those who can act on them – not for friends with a few servers
+            boolean operator = access.can(Permission.SETTINGS_MANAGE);
+            if (operator && !s.settings().eulaAccepted()) {
                 warnings.add(Json.object().put("id", "eula").put("text",
                         "Die Minecraft-EULA ist noch nicht akzeptiert – Server (außer Proxies) starten erst danach."));
             }
@@ -64,12 +66,12 @@ final class SystemRoutes {
                 warnings.add(Json.object().put("id", "2fa").put("text",
                         "Dein Admin-Konto hat keine Zwei-Faktor-Anmeldung. Richte sie unter Konto ein."));
             }
-            if (nodes.size() > 1 && "127.0.0.1".equals(s.config().advertisedInternalHost())) {
+            if (operator && nodes.size() > 1 && "127.0.0.1".equals(s.config().advertisedInternalHost())) {
                 warnings.add(Json.object().put("id", "internal-host").put("text",
                         "Mehrere Nodes, aber diese Node meldet 127.0.0.1 als interne Adresse. Proxies auf anderen Nodes erreichen "
                                 + "ihre Server dann nicht – setze network.internalHost auf die private IP."));
             }
-            if (s.config().services.runAsUser == null || s.config().services.runAsUser.isBlank()) {
+            if (operator && (s.config().services.runAsUser == null || s.config().services.runAsUser.isBlank())) {
                 warnings.add(Json.object().put("id", "isolation").put("level", "info").put("text",
                         "Services laufen als derselbe Systembenutzer wie NexoNet. Für Netzwerke mit fremden Plugins: "
                                 + "siehe docs/hardening.md (services.runAsUser)."));
