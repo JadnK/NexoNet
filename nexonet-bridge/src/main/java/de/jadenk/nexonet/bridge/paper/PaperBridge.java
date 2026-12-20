@@ -148,7 +148,7 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
 
     /** Minimal MiniMessage → legacy colours for the mute notice (Spigot has no Adventure). */
     private static String legacy(String mini) {
-        return mini.replace("<red>", "§c").replace("<gray>", "§7").replace("<white>", "§f");
+        return de.jadenk.nexonet.bridge.Text.legacy(mini); // all colour tags, not just the three of the mute notice
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -229,6 +229,47 @@ public final class PaperBridge extends JavaPlugin implements Listener, BridgeCli
         if (Protocol.PUNISHMENTS.equals(type)) {
             punishments.update(message); // mutes: the server blocks chat (signed chat cannot be stopped on the proxy)
         }
+        if (Protocol.RESTART_NOTICE.equals(type)) {
+            restartCountdown(Math.max(1, Math.min(120, message.has("seconds") ? message.get("seconds").getAsInt() : 10)),
+                    BridgeClient.string(message, "reason", "Softwareupdate"));
+        }
+    }
+
+    private java.util.concurrent.ScheduledFuture<?> countdown;
+
+    /** Title every second and chat lines at the start and for the last five seconds, on the bridge thread (Folia-safe). */
+    @SuppressWarnings("deprecation") // the String variant also runs on Spigot, which has no Adventure
+    private synchronized void restartCountdown(int seconds, String reason) {
+        if (countdown != null) {
+            countdown.cancel(false);
+        }
+        java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(seconds);
+        countdown = client.scheduler().scheduleAtFixedRate(() -> {
+            int s = left.getAndDecrement();
+            if (s <= 0) {
+                synchronized (this) {
+                    if (countdown != null) {
+                        countdown.cancel(false);
+                    }
+                }
+                return;
+            }
+            String time = s == 1 ? "1 Sekunde" : s + " Sekunden";
+            String title = legacy("<gold>NexoNet startet neu");
+            // no closing tags: in legacy colours they reset to white instead of returning to the colour before
+            String subtitle = legacy("<gray>in <white>" + time + " <gray>· " + reason);
+            String chat = legacy("<gold>[NexoNet] <white>Neustart in <yellow>" + time + " <gray>– " + reason);
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                try {
+                    player.sendTitle(title, subtitle, s == seconds ? 10 : 0, 30, 5);
+                    if (s == seconds || s <= 5) {
+                        player.sendMessage(chat);
+                    }
+                } catch (RuntimeException ignored) {
+                    // player left in the meantime
+                }
+            }
+        }, 0, 1, TimeUnit.SECONDS);
     }
 
     @Override

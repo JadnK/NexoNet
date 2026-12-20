@@ -1,6 +1,7 @@
 package de.jadenk.nexonet.node.task;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,5 +56,19 @@ class ServiceTaskTest {
         stat.persistentPaths = new ArrayList<>(List.of("world"));
         stat.validate();
         assertTrue(stat.persistentPaths.isEmpty(), "static servers keep everything anyway");
+    }
+
+    @Test
+    void tasksApartFromTheNetworkGetNoGlobalTemplate() {
+        ServiceTask friends = ServiceTask.defaults("Survival", Environment.PAPER);
+        friends.networkFeatures = false;
+        friends.validate();
+        assertEquals(List.of("Survival"), friends.effectiveTemplates());
+        friends.staticServices = true;
+        friends.validate();
+        assertTrue(friends.effectiveTemplates().isEmpty(), "static and apart: only its own files");
+        ServiceTask proxy = ServiceTask.defaults("Proxy2", Environment.VELOCITY);
+        proxy.networkFeatures = false;
+        assertFalse(proxy.effectiveTemplates().contains("global-proxy"));
     }
 }

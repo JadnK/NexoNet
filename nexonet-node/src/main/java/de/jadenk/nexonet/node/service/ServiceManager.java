@@ -118,10 +118,13 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         this.ranks = ranks;
     }
 
-    /** Sends a message to the bridge of every running server and proxy. */
+    /**
+     * Sends network data (ranks, bans and mutes) to the bridge of every running server and proxy – except those
+     * of tasks that are kept apart from the network.
+     */
     public void broadcastToBridges(JsonNode message) {
         for (ServiceInfo info : services.values()) {
-            if (info.bridgeConnected) {
+            if (info.bridgeConnected && networkFeatures(info)) {
                 nodes.handle(info.node).ifPresent(handle -> handle.sendBridge(info.name, message));
             }
         }
@@ -615,6 +618,38 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 .put("reason", reason == null || reason.isBlank() ? "Vom Server geworfen" : reason));
     }
 
+    /** False for servers of tasks kept apart from the network: no ranks, network bans and mutes. */
+    public boolean networkFeatures(ServiceInfo info) {
+        return tasks.find(info.task).map(t -> t.networkFeatures).orElse(true);
+    }
+
+    /**
+     * Tells every running game server that NexoNet restarts in {@code seconds}: servers with a current bridge
+     * show a countdown, older ones get a console {@code say}. Proxies are left out, so nobody sees it twice.
+     *
+     * @return how many players are online on the servers that were told
+     */
+    public int announceRestart(int seconds, String reason) {
+        int players = 0;
+        for (ServiceInfo info : services.values()) {
+            if (info.proxy() || info.state != ServiceState.RUNNING) {
+                continue;
+            }
+            players += info.onlinePlayers;
+            if (info.bridgeConnected && !info.bridgeOutdated) {
+                nodes.handle(info.node).ifPresent(h -> h.sendBridge(info.name, Json.object()
+                        .put("t", Protocol.RESTART_NOTICE).put("seconds", seconds).put("reason", reason)));
+            } else {
+                try {
+                    command(info.name, "say NexoNet startet in " + seconds + " Sekunden neu - " + reason);
+                } catch (IOException | RuntimeException e) {
+                    LOG.debug("Neustart-Hinweis an {} nicht möglich: {}", info.name, e.getMessage());
+                }
+            }
+        }
+        return players;
+    }
+
     public int broadcast(String message) {
         int count = 0;
         for (ServiceInfo info : services.values()) {
@@ -737,12 +772,14 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             if (info.proxy()) {
                 handle.sendBridge(info.name, servicesMessage());
             }
+            // Servers kept apart from the network (e.g. hosted for friends) get neither ranks nor bans and mutes.
+            boolean network = networkFeatures(info);
             de.jadenk.nexonet.node.ranks.RankService r = ranks;
-            if (r != null) {
+            if (r != null && network) {
                 handle.sendBridge(info.name, r.snapshot());
             }
             de.jadenk.nexonet.node.moderation.PunishmentService p = punishments;
-            if (p != null) {
+            if (p != null && network) {
                 handle.sendBridge(info.name, p.snapshot());
             }
         });
@@ -826,7 +863,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             }
             case Protocol.PERM_CHANGE, Protocol.PERM_STATUS -> {
                 de.jadenk.nexonet.node.ranks.RankService r = ranks;
-                if (r != null) {
+                if (r != null && networkFeatures(info)) { // their own LuckPerms stays theirs
                     r.onBridgeMessage(info, message);
                 }
             }

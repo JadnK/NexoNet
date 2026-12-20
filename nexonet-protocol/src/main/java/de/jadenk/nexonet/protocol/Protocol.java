@@ -66,6 +66,8 @@ public final class Protocol {
     public static final String CONNECT_PLAYER = "connect_player";
     public static final String KICK_PLAYER = "kick_player";
     public static final String BROADCAST = "broadcast";
+    /** NexoNet restarts soon: {@code seconds} until then, {@code reason} for the players. Servers show a countdown. */
+    public static final String RESTART_NOTICE = "restart_notice";
     public static final String PING = "ping";
     public static final String ERROR = "error";
 

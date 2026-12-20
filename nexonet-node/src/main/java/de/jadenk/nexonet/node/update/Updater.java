@@ -58,6 +58,12 @@ public final class Updater {
     private volatile Release latest;
     private volatile String announced;
     private volatile java.util.function.Consumer<Release> onAvailable = release -> { };
+    /** Runs after the new version is in place and before the restart, e.g. to warn players. May block. */
+    private volatile Runnable beforeRestart = () -> { };
+
+    public void beforeRestart(Runnable hook) {
+        this.beforeRestart = hook == null ? () -> { } : hook;
+    }
 
     /** Called once per new version found by the automatic check. */
     public void onAvailable(java.util.function.Consumer<Release> listener) {
@@ -246,8 +252,14 @@ public final class Updater {
                 pendingRelaunch = relaunch(jar, windows ? download : null);
             }
             state = State.RESTARTING;
-            message = "NexoNet " + release.version() + " ist installiert und startet neu";
+            message = "NexoNet " + release.version() + " ist installiert – die Server zählen herunter, dann startet NexoNet neu";
             progress = 100;
+            try {
+                beforeRestart.run();
+            } catch (RuntimeException e) {
+                LOG.warn("Neustart-Hinweis fehlgeschlagen: {}", e.getMessage());
+            }
+            message = "NexoNet " + release.version() + " ist installiert und startet neu";
             LOG.info("Update auf NexoNet {} installiert – starte neu{}", release.version(),
                     systemd ? " (über systemd)" : "");
             exit.accept(systemd ? RESTART_EXIT_CODE : 0);

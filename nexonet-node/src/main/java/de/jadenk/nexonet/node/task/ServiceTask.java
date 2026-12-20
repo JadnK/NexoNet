@@ -42,6 +42,11 @@ public final class ServiceTask {
      * without a proxy in front of them.
      */
     public boolean standalone = false;
+    /**
+     * Ranks, network bans and mutes and the global template (global-server / global-proxy). Off for servers that
+     * are kept apart from the network, e.g. ones hosted for friends with their own plugins and permissions.
+     */
+    public boolean networkFeatures = true;
     public boolean enabled = true;
     public boolean maintenance = false;
     /** Vanilla whitelist of backend servers; NexoNet writes it on every start. Off by default. */
@@ -114,6 +119,15 @@ public final class ServiceTask {
      */
     public List<String> effectiveTemplates() {
         List<String> out = new ArrayList<>();
+        if (!networkFeatures) {
+            // kept apart from the network: none of the shared plugins (LuckPerms …) of the global templates
+            for (String template : templates) {
+                if (!isGlobalTemplate(template) && !staticServices && !out.contains(template)) {
+                    out.add(template);
+                }
+            }
+            return out;
+        }
         out.add(environment != null && environment.proxy() ? "global-proxy" : "global-server");
         for (String template : templates) {
             if ((!staticServices || isGlobalTemplate(template)) && !out.contains(template)) {
