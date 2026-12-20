@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api, enc, type Service, type Task } from "../api";
 import { useCan } from "../auth";
 import { useLive } from "../live";
-import { bytes, since } from "../format";
+import { bytes, cpuPercent, since } from "../format";
 import { Empty, Modal, Field, PageHeader, StateLabel, useFeedback, useLoad } from "../ui";
 import { CategoryTabs, useCategory } from "../components/Categories";
 
@@ -135,7 +135,7 @@ export default function Services() {
                 </td>
                 <td className="right">{s.tps != null ? s.tps.toFixed(1) : "–"}</td>
                 <td className="right nowrap">{s.rss ? bytes(s.rss) : "–"}</td>
-                <td className="right">{s.state === "RUNNING" ? `${Math.round(s.cpu * 100)} %` : "–"}</td>
+                <td className="right">{s.state === "RUNNING" ? cpuPercent(s.cpu) : "–"}</td>
                 <td className="nowrap muted">{s.startedAt ? since(s.startedAt) : "–"}</td>
                 <td className="actions" onClick={(e) => e.stopPropagation()}>
                   {can("services.power", s.task) && (

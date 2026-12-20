@@ -414,6 +414,9 @@ public final class LocalServiceHost {
             }
             lastCpuTicks = ticks;
             OperatingSystem os = systemInfo.getOperatingSystem();
+            // OSHI counts one fully used core as 1.0, so a busy server reads 2.0 or more on a multi-core machine.
+            // The panel shows the share of the whole machine instead, like the node's own CPU value.
+            int cores = Math.max(1, cpu.getLogicalProcessorCount());
             Map<Long, OSProcess> seen = new HashMap<>();
             for (LocalService service : services.values()) {
                 long pid = service.javaPid();
@@ -427,7 +430,7 @@ public final class LocalServiceHost {
                 OSProcess previous = lastProcessSnapshot.get(pid);
                 double load = previous == null ? 0 : process.getProcessCpuLoadBetweenTicks(previous);
                 seen.put(pid, process);
-                events.serviceStats(nodeName, service.name(), Math.max(0, load), process.getResidentSetSize());
+                events.serviceStats(nodeName, service.name(), Math.max(0, Math.min(1, load / cores)), process.getResidentSetSize());
             }
             lastProcessSnapshot.clear();
             lastProcessSnapshot.putAll(seen);

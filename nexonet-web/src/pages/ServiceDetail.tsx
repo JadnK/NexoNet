@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, enc, type Service } from "../api";
 import { useCan } from "../auth";
 import { useLive } from "../live";
-import { bytes, dateTime, since } from "../format";
+import { bytes, cpuPercent, dateTime, since } from "../format";
 import FileManager from "../components/FileManager";
 import PluginList from "../components/PluginList";
 import { Empty, PageHeader, Sparkline, StateLabel, Tabs, useFeedback } from "../ui";
@@ -240,17 +240,26 @@ export default function ServiceDetail() {
         <div className="grid-3">
           <div className="panel">
             <div className="panel-body">
-              <div className="muted small">CPU</div>
-              <h2>{service.state === "RUNNING" ? `${Math.round(service.cpu * 100)} %` : "–"}</h2>
+              <div className="muted small">CPU (Anteil am ganzen Rechner)</div>
+              <h2>{service.state === "RUNNING" ? cpuPercent(service.cpu) : "–"}</h2>
               <Sparkline values={history.current.cpu} max={1} />
             </div>
           </div>
           <div className="panel">
             <div className="panel-body">
-              <div className="muted small">Arbeitsspeicher (Prozess)</div>
-              <h2>
-                {bytes(service.rss)} <span className="faint small">von {service.memoryMb} MB Heap</span>
-              </h2>
+              <div className="muted small">Arbeitsspeicher</div>
+              {service.heapMax > 0 ? (
+                <>
+                  <h2>
+                    {bytes(service.heapUsed)} <span className="faint small">von {bytes(service.heapMax)} Heap</span>
+                  </h2>
+                  <div className="faint small">Prozess insgesamt {bytes(service.rss)} – Java braucht über den Heap hinaus Speicher</div>
+                </>
+              ) : (
+                <h2>
+                  {bytes(service.rss)} <span className="faint small">Prozess · {service.memoryMb} MB Heap eingestellt</span>
+                </h2>
+              )}
               <Sparkline values={history.current.rss} />
             </div>
           </div>

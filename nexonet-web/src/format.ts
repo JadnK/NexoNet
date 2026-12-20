@@ -64,3 +64,8 @@ export function compact(value: number) {
   if (value >= 10_000) return `${Math.round(value / 1000)} Tsd.`;
   return num(value);
 }
+
+/** CPU share (0–1) as percent; older worker nodes reported per core, so it is capped at 100. */
+export function cpuPercent(value: number) {
+  return `${Math.round(Math.min(1, Math.max(0, value)) * 100)} %`;
+}
