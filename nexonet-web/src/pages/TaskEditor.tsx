@@ -18,6 +18,7 @@ const EMPTY: Task = {
   startPort: 40000,
   staticServices: false,
   standalone: false,
+  networkFeatures: true,
   enabled: true,
   maintenance: false,
   whitelist: false,
@@ -46,7 +47,10 @@ export default function TaskEditor() {
   const [query] = useSearchParams();
   const { can } = useCan();
   const { toast, fail, confirm } = useFeedback();
-  const [task, setTask] = useState<Task | null>(creating ? { ...EMPTY, category: query.get("category") ?? "" } : null);
+  // A new task in a category (servers for friends …) starts apart from the network: no ranks, no network bans.
+  const [task, setTask] = useState<Task | null>(
+    creating ? { ...EMPTY, category: query.get("category") ?? "", networkFeatures: !query.get("category") } : null,
+  );
   const [categories, setCategories] = useState<string[]>([]);
   const [environments, setEnvironments] = useState<EnvironmentInfo[]>([]);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
@@ -61,6 +65,10 @@ export default function TaskEditor() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const editable = creating ? can("tasks.manage") : can("tasks.edit", name);
+  // Parts of a task need a right beyond tasks.edit; whoever creates tasks may set everything.
+  const mayResources = creating || can("tasks.resources", name);
+  const maySoftware = creating || can("tasks.software", name);
+  const mayAdvanced = creating || can("tasks.advanced", name);
 
   useEffect(() => {
     api.get<EnvironmentInfo[]>("/api/environments").then(setEnvironments).catch(() => undefined);
@@ -206,7 +214,7 @@ export default function TaskEditor() {
                 <input value={task.name} disabled={!creating} onChange={(e) => set("name", e.target.value)} placeholder="Lobby" />
               </Field>
               <Field label="Art">
-                <select value={task.environment} onChange={(e) => changeEnvironment(e.target.value)}>
+                <select value={task.environment} onChange={(e) => changeEnvironment(e.target.value)} disabled={!maySoftware}>
                   {environments.map((e) => (
                     <option key={e.id} value={e.id}>
                       {e.name}
@@ -231,6 +239,7 @@ export default function TaskEditor() {
                 </datalist>
               </Field>
             </div>
+            <Locked when={!maySoftware} right="tasks.software">
             {task.environment === "CUSTOM" ? (
               <Field label="Eigene Jar" hint="Hochladen unter Software & Java → Eigene Jars.">
                 <select value={task.customJar} onChange={(e) => setTask({ ...task, customJar: e.target.value, version: "custom" })}>
@@ -250,6 +259,7 @@ export default function TaskEditor() {
                 />
               )
             )}
+            </Locked>
           </div>
         </div>
 
@@ -259,6 +269,7 @@ export default function TaskEditor() {
             <p>Der Auto-Scaler hält immer mindestens so viele Services online.</p>
           </div>
           <div className="fields">
+            <Locked when={!mayResources} right="tasks.resources">
             <Field label={`Arbeitsspeicher: ${task.memoryMb} MB`}>
               <input type="range" min={256} max={16384} step={256} value={task.memoryMb} onChange={(e) => set("memoryMb", Number(e.target.value))} />
             </Field>
@@ -321,6 +332,7 @@ export default function TaskEditor() {
                 </Field>
               </div>
             )}
+            </Locked>
           </div>
         </div>
 
@@ -346,7 +358,15 @@ export default function TaskEditor() {
               </>
             )}
             <Check
+              checked={task.networkFeatures !== false}
+              onChange={(v) => set("networkFeatures", v)}
+              disabled={!mayAdvanced}
+              label="Netzwerk-Funktionen"
+              hint={`Ränge, Bans und Mutes des Netzwerks und das Template ${proxy ? "global-proxy" : "global-server"} (z. B. LuckPerms). Aus für Server, die nicht zum Netzwerk gehören – etwa für Freunde mit eigenen Plugins und Rechten.`}
+            />
+            <Check
               checked={task.staticServices}
+              disabled={!mayAdvanced}
               onChange={(v) => set("staticServices", v)}
               label="Statische Services"
               hint="Dateien bleiben erhalten (z. B. Survival-Welten). Templates werden beim ersten Start kopiert; danach kommen nur fehlende Dateien und Plugin-Updates dazu. Ohne Haken startet jeder Service frisch aus den Templates."
@@ -354,7 +374,8 @@ export default function TaskEditor() {
             {!proxy && (
               <Check
                 checked={task.standalone}
-                onChange={(v) => set("standalone", v)}
+                disabled={!mayAdvanced}
+                onChange={(v) => setTask({ ...task, standalone: v, networkFeatures: creating && v ? false : task.networkFeatures })}
                 label="Ohne Proxy erreichbar"
                 hint="Eigener öffentlicher Port mit online-mode. Nur für Server, die nicht zum Netzwerk gehören."
               />
@@ -381,6 +402,8 @@ export default function TaskEditor() {
             <h2>Templates</h2>
             <p>Werden in dieser Reihenfolge in jeden Service kopiert. Spätere überschreiben frühere.</p>
           </div>
+          <fieldset disabled={!mayAdvanced} className="locked-area">
+          {!mayAdvanced && <LockNote right="tasks.advanced" />}
           {task.staticServices ? (
             <div className="fields">
               <p className="muted">
@@ -436,6 +459,7 @@ export default function TaskEditor() {
             </Field>
           </div>
           )}
+          </fieldset>
         </div>
 
         {!creating && task.staticServices && <StaticData task={task.name} canDelete={can("tasks.manage")} />}
@@ -450,6 +474,7 @@ export default function TaskEditor() {
             <p>Alles andere gibst du hier frei, z. B. „Lobby darf BedWars-Server starten“. Plugins können diese Rechte nicht selbst ändern.</p>
           </div>
           <div className="fields">
+            <Locked when={!mayAdvanced} right="tasks.advanced">
             <ApiGrants
               value={task.apiPermissions ?? []}
               onChange={(grants) => set("apiPermissions", grants)}
@@ -461,6 +486,7 @@ export default function TaskEditor() {
               label="Datenbank-Zugang"
               hint="Server bekommen die Netzwerk-Datenbank (Panel → Datenbank): Platzhalter %nexonet_db_…% in Configs, Umgebungsvariablen und NexoNetApi.get().database()."
             />
+            </Locked>
           </div>
         </div>
 
@@ -470,6 +496,7 @@ export default function TaskEditor() {
             <p>Für die meisten Server passen die Voreinstellungen.</p>
           </div>
           <div className="fields">
+            <Locked when={!maySoftware} right="tasks.software">
             <div className="grid-2">
               <Field label="Java" hint="Automatisch = kleinste passende Version, wird bei Bedarf heruntergeladen.">
                 <select value={task.javaRuntime} onChange={(e) => set("javaRuntime", e.target.value)}>
@@ -500,10 +527,29 @@ export default function TaskEditor() {
                 <textarea value={env} onChange={(e) => setEnv(e.target.value)} className="mono" />
               </Field>
             </div>
+            </Locked>
           </div>
         </div>
       </fieldset>
     </>
+  );
+}
+
+/** A part of the task form that the role may not change: shown, greyed out, with the missing right. */
+function Locked({ when, right, children }: { when: boolean; right: string; children: React.ReactNode }) {
+  return (
+    <fieldset disabled={when} className="locked-area">
+      {when && <LockNote right={right} />}
+      {children}
+    </fieldset>
+  );
+}
+
+function LockNote({ right }: { right: string }) {
+  return (
+    <p className="faint small" style={{ margin: "0 0 10px" }}>
+      Nur ansehen – zum Ändern fehlt dir das Recht <code>{right}</code>.
+    </p>
   );
 }
 

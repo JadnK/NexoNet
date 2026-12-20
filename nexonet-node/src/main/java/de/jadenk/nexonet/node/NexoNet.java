@@ -52,6 +52,8 @@ import java.util.Locale;
 public final class NexoNet {
 
     private static Logger log;
+    /** Players see this countdown on every server before an update restarts NexoNet. */
+    static final int RESTART_COUNTDOWN_SECONDS = 10;
     /** Kept for the relaunch after an update. */
     private static String[] programArgs = new String[0];
 
@@ -157,6 +159,13 @@ public final class NexoNet {
         SettingsService settings = new SettingsService(db);
         UserService users = new UserService(db);
         users.ensureDefaultRoles();
+        if (settings.raw("migration.taskEditSplit").isEmpty()) {
+            int roles = users.splitTaskEditGrants();
+            settings.set("migration.taskEditSplit", "1");
+            if (roles > 0) {
+                log.info("{} Rolle(n) mit tasks.edit behalten Speicher, Software und Erweitertes (neue Teilrechte vergeben)", roles);
+            }
+        }
         SessionService sessions = new SessionService(db, settings::sessionTtl);
         AuditLog audit = new AuditLog(db, events);
         TaskService tasks = new TaskService(db, events);
@@ -264,6 +273,18 @@ public final class NexoNet {
                     └───────────────────────────────────────────────────────────┘""", url, token);
         }
         autoScaler.start();
+        // Players get a 10 second countdown on every server before an update restarts NexoNet (and its servers).
+        updater.beforeRestart(() -> {
+            int players = services.announceRestart(RESTART_COUNTDOWN_SECONDS, "Softwareupdate");
+            if (players > 0) {
+                log.info("Update: {} Spieler online – Neustart in {} Sekunden", players, RESTART_COUNTDOWN_SECONDS);
+                try {
+                    Thread.sleep(RESTART_COUNTDOWN_SECONDS * 1000L + 500);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
         updater.startAutoCheck(() -> !"false".equals(settings.get("updates.check")));
         if (!config.resources.hostServices) {
             log.info("Diese Head-Node startet selbst keine Services – nur verbundene Worker werden genutzt.");

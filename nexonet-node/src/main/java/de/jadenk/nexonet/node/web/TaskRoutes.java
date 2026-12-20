@@ -38,6 +38,47 @@ final class TaskRoutes {
         return node;
     }
 
+    /** Settings that need a right beyond tasks.edit, with the names the panel shows. */
+    static final Map<Permission, Map<String, String>> LOCKED_FIELDS = Map.of(
+            Permission.TASKS_RESOURCES, fields("memoryMb", "Arbeitsspeicher", "minOnline", "Mindestanzahl",
+                    "maxOnline", "Höchstanzahl", "maxPlayers", "Spieler pro Service", "startPort", "Start-Port",
+                    "nodes", "Nodes", "startOrder", "Startreihenfolge", "autoScale", "Auto-Scale"),
+            Permission.TASKS_SOFTWARE, fields("environment", "Art", "version", "Version", "build", "Build",
+                    "customJar", "Eigene Jar", "javaRuntime", "Java", "jvmPreset", "JVM-Voreinstellung",
+                    "jvmFlags", "JVM-Flags", "processArgs", "Programm-Argumente", "environmentVariables", "Umgebungsvariablen"),
+            Permission.TASKS_ADVANCED, fields("templates", "Templates", "persistentPaths", "Dauerhafte Pfade",
+                    "staticServices", "Statische Services", "standalone", "Ohne Proxy", "networkFeatures",
+                    "Netzwerk-Funktionen", "apiPermissions", "Plugin-API", "databaseAccess", "Datenbank-Zugang"));
+
+    private static Map<String, String> fields(String... pairs) {
+        Map<String, String> map = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            map.put(pairs[i], pairs[i + 1]);
+        }
+        return map;
+    }
+
+    /** Refuses changes to settings the caller may not touch, naming them and the missing right. */
+    static void requireFieldRights(AccessContext access, ServiceTask existing, ServiceTask update) {
+        com.fasterxml.jackson.databind.JsonNode before = Json.toTree(existing);
+        com.fasterxml.jackson.databind.JsonNode after = Json.toTree(update);
+        for (Map.Entry<Permission, Map<String, String>> group : LOCKED_FIELDS.entrySet()) {
+            if (access.can(group.getKey(), existing.name)) {
+                continue;
+            }
+            List<String> changed = new java.util.ArrayList<>();
+            group.getValue().forEach((field, label) -> {
+                if (!java.util.Objects.equals(before.get(field), after.get(field))) {
+                    changed.add(label);
+                }
+            });
+            if (!changed.isEmpty()) {
+                throw new io.javalin.http.ForbiddenResponse(String.join(", ", changed) + " darfst du nicht ändern (fehlendes Recht "
+                        + group.getKey().key() + ")");
+            }
+        }
+    }
+
     /** tasks.manage is a global right; someone limited to some tasks still only touches those. */
     private static void requireInside(AccessContext access, String task) {
         if (!access.permissions().withinLimit(Permission.Scope.TASK, task)) {
@@ -98,6 +139,13 @@ final class TaskRoutes {
             ServiceTask existing = task(ctx.pathParam("name"));
             access.require(Permission.TASKS_EDIT, existing.name);
             ServiceTask update = Api.body(ctx, ServiceTask.class);
+            update.name = existing.name;
+            try {
+                update.validate(); // normalized like the stored task, so untouched fields compare equal
+            } catch (IllegalArgumentException e) {
+                throw new BadRequestResponse(e.getMessage());
+            }
+            requireFieldRights(access, existing, update);
             String oldCategory = existing.category == null ? "" : existing.category;
             String newCategory = update.category == null ? "" : update.category.trim();
             if (!oldCategory.equalsIgnoreCase(newCategory)) {

@@ -322,6 +322,39 @@ public final class UserService {
         }
     }
 
+    /**
+     * 1.9.0 split task editing: tasks.edit alone no longer covers memory, software and the advanced settings.
+     * Roles that had tasks.edit get the three new rights with the same scope once, so nothing changes for them.
+     *
+     * @return how many roles were changed
+     */
+    public int splitTaskEditGrants() {
+        int changed = 0;
+        for (Role role : listRoles()) {
+            List<String> grants = new ArrayList<>(role.permissions());
+            boolean touched = false;
+            for (String grant : role.permissions()) {
+                int at = grant.indexOf('@');
+                String key = at < 0 ? grant : grant.substring(0, at);
+                if (!key.equals("tasks.edit")) {
+                    continue;
+                }
+                String scope = at < 0 ? "" : grant.substring(at);
+                for (String extra : List.of("tasks.resources", "tasks.software", "tasks.advanced")) {
+                    if (!grants.contains(extra + scope)) {
+                        grants.add(extra + scope);
+                        touched = true;
+                    }
+                }
+            }
+            if (touched) {
+                db.update("UPDATE roles SET permissions = ? WHERE id = ?", Json.write(grants), role.id());
+                changed++;
+            }
+        }
+        return changed;
+    }
+
     private static void validateRoleName(String name) {
         if (name == null || name.isBlank() || name.trim().length() > 40) {
             throw new IllegalArgumentException("Rollenname: 1–40 Zeichen");

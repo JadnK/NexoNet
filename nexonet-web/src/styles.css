@@ -927,3 +927,7 @@ pre.snippet {
 
 /* inline validation text, e.g. a custom ban duration that does not parse */
 .error-text { color: var(--red); }
+
+/* parts of a form the user may only look at */
+.locked-area { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
+.locked-area:disabled { display: block; opacity: 0.6; }

@@ -191,7 +191,9 @@ export interface Task {
   category?: string;
   environment: string; version: string; build: string; customJar: string;
   memoryMb: number; minOnline: number; maxOnline: number; maxPlayers: number; startPort: number;
-  staticServices: boolean; standalone: boolean; enabled: boolean; maintenance: boolean; whitelist: boolean;
+  staticServices: boolean; standalone: boolean;
+  /** Ranks, network bans/mutes and the global template. Off = kept apart from the network. */
+  networkFeatures?: boolean; enabled: boolean; maintenance: boolean; whitelist: boolean;
   fallback: boolean; fallbackPriority: number; templates: string[]; jvmPreset: string;
   jvmFlags: string[]; processArgs: string[]; javaRuntime: string; nodes: string[];
   environmentVariables: Record<string, string>; startOrder: number;

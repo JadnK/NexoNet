@@ -21,6 +21,23 @@ Bei Service- und Task-Rechten bezieht sich der Bereich auf den **Task**, bei Tem
 das **Template**. Eine Kategorie (`#Freunde`) gilt bei Template-Rechten für die Templates, die Tasks
 dieser Kategorie nutzen – die globalen Templates gehören zu keiner Kategorie.
 
+## Task-Einstellungen teilweise sperren
+
+`tasks.edit` erlaubt die Grundeinstellungen eines Tasks: Wartung, Pausieren, Whitelist, Lobby. Für den
+Rest braucht es zusätzlich:
+
+| Recht | Was es freigibt |
+| --- | --- |
+| `tasks.resources` | Arbeitsspeicher, Mindest-/Höchstanzahl, Spieler pro Service, Start-Port, Nodes, Startreihenfolge, Auto-Scale |
+| `tasks.software` | Art, Version, Build, eigene Jar, Java, JVM-Flags, Programm-Argumente, Umgebungsvariablen |
+| `tasks.advanced` | Templates, dauerhafte Pfade, statisch, ohne Proxy, Netzwerk-Funktionen, Plugin-API, Datenbank-Zugang |
+
+Ein Supporter mit `tasks.edit@Lobby` darf so die Lobby in Wartung schicken, aber nicht ihren RAM erhöhen.
+Im Panel sieht er die gesperrten Bereiche ausgegraut; der Server lehnt Änderungen daran ab.
+
+Beim Update auf 1.9.0 bekommen alle Rollen, die `tasks.edit` hatten, die drei neuen Rechte mit demselben
+Bereich dazu – für sie ändert sich also nichts. Wer sperren will, nimmt sie danach im Rollen-Editor weg.
+
 ## Kategorien und Zugriff pro Benutzer
 
 Jeder Task kann eine **Kategorie** haben (Task bearbeiten → Software → Kategorie), z. B. `Freunde`
@@ -43,6 +60,11 @@ mit drin.
 - Die Kategorie eines Tasks ändern darf nur, wer `tasks.manage` hat. Plugins können sie über die
   Plugin-API nicht ändern.
 - Wird der Zugriff eines Benutzers geändert, wird er überall abgemeldet.
+
+Server für Freunde haben oft eigene Plugins und Rechte. Schalte dafür im Task unter Verhalten die
+**Netzwerk-Funktionen** aus: Dann bekommen sie weder die Ränge noch die Bans und Mutes des Netzwerks
+noch das Template `global-server` (LuckPerms & Co.), und ihr eigenes LuckPerms wird nicht in die Ränge
+des Netzwerks übernommen. Neue Tasks in einer Kategorie und neue Tasks „ohne Proxy“ starten so.
 
 ## Alle Rechte
 
