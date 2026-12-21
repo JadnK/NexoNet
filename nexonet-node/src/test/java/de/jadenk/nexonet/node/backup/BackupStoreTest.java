@@ -5,7 +5,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -39,5 +43,64 @@ class BackupStoreTest {
         assertThrows(IllegalArgumentException.class, () -> store.create("../outside", source, 5));
         assertThrows(java.io.IOException.class, () -> store.create("CityBuild-1", temp.resolve("missing"), 5));
         assertTrue(Files.exists(original));
+    }
+
+    @Test
+    void restoresVerifiedBackupToNewDirectoryWithoutReplacingExistingData() throws Exception {
+        Path source = Files.createDirectory(temp.resolve("world"));
+        Files.createDirectory(source.resolve("region"));
+        Files.writeString(source.resolve("region").resolve("r.0.0.mca"), "world data");
+        BackupStore store = new BackupStore(temp.resolve("backup"));
+        Path archive = store.create("CityBuild-1", source, 5);
+        Path restored = temp.resolve("restored");
+        store.restoreToNewDirectory(archive, restored, 1024);
+        assertEquals("world data", Files.readString(restored.resolve("region").resolve("r.0.0.mca")));
+        assertThrows(IOException.class, () -> store.restoreToNewDirectory(archive, restored, 1024));
+        assertEquals("world data", Files.readString(restored.resolve("region").resolve("r.0.0.mca")));
+    }
+
+    @Test
+    void rejectsOversizedAndEscapingArchivesWithoutPublishingPartialRestore() throws Exception {
+        BackupStore store = new BackupStore(temp.resolve("backup"));
+        Path archive = temp.resolve("bad.zip");
+        try (OutputStream out = Files.newOutputStream(archive); ZipOutputStream zip = new ZipOutputStream(out)) {
+            zip.putNextEntry(new ZipEntry("../outside"));
+            zip.write("malicious".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        Path target = temp.resolve("restored");
+        assertThrows(IOException.class, () -> store.restoreToNewDirectory(archive, target, 1024));
+        assertFalse(Files.exists(target));
+        assertFalse(Files.exists(temp.resolve("outside")));
+
+        Path source = Files.createDirectory(temp.resolve("source"));
+        Files.writeString(source.resolve("file"), "too large");
+        Path good = store.create("test", source, 5);
+        assertThrows(IOException.class, () -> store.restoreToNewDirectory(good, target, 1));
+        assertFalse(Files.exists(target));
+        try (var files = Files.list(temp)) {
+            assertFalse(files.anyMatch(path -> path.getFileName().toString().startsWith(".nexonet-restore-")));
+        }
+    }
+
+    @Test
+    void failedSixthBackupKeepsAllFiveExistingArchives() throws Exception {
+        Path source = Files.createDirectory(temp.resolve("source"));
+        Files.writeString(source.resolve("data"), "original");
+        BackupStore store = new BackupStore(temp.resolve("backup"));
+        for (int i = 0; i < 5; i++) {
+            store.create("CityBuild-1", source, 5);
+        }
+        try {
+            Files.createSymbolicLink(source.resolve("link"), source.resolve("data"));
+        } catch (UnsupportedOperationException | IOException | SecurityException e) {
+            org.junit.jupiter.api.Assumptions.abort("Symlinks sind auf diesem System nicht verfügbar");
+        }
+        assertThrows(IOException.class, () -> store.create("CityBuild-1", source, 5));
+        try (var files = Files.list(temp.resolve("backup").resolve("CityBuild-1"))) {
+            var names = files.map(path -> path.getFileName().toString()).toList();
+            assertEquals(5, names.size());
+            assertTrue(names.stream().allMatch(name -> name.endsWith(".zip")));
+        }
     }
 }

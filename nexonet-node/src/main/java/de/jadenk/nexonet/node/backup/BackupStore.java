@@ -1,5 +1,7 @@
 package de.jadenk.nexonet.node.backup;
 
+import de.jadenk.nexonet.node.util.SafeFs;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.FileVisitResult;
@@ -76,7 +78,7 @@ public final class BackupStore {
                     }
                 });
             }
-            verify(temp);
+            verify(temp, Long.MAX_VALUE);
             Files.move(temp, archive, StandardCopyOption.ATOMIC_MOVE);
             prune(directory, retain);
             return archive;
@@ -85,10 +87,40 @@ public final class BackupStore {
         }
     }
 
-    private static void verify(Path archive) throws IOException {
+    /**
+     * Restores into a new directory without replacing existing data. The caller is responsible
+     * for keeping the service stopped and for switching the restored directory into use.
+     */
+    public synchronized void restoreToNewDirectory(Path archive, Path target, long maxTotalBytes) throws IOException {
+        if (maxTotalBytes < 0) {
+            throw new IllegalArgumentException("Ungültige maximale Archivgröße");
+        }
+        Path destination = target.toAbsolutePath().normalize();
+        Path parent = destination.getParent();
+        if (parent == null || !Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Wiederherstellungsziel muss ein neues Verzeichnis sein");
+        }
+        if (!Files.isRegularFile(archive, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Backup-Archiv nicht gefunden");
+        }
+        verify(archive, maxTotalBytes);
+        Path staging = Files.createTempDirectory(parent, ".nexonet-restore-");
+        try {
+            try (InputStream input = Files.newInputStream(archive)) {
+                SafeFs.extractZip(input, staging, maxTotalBytes);
+            }
+            Files.move(staging, destination);
+        } finally {
+            SafeFs.deleteRecursively(staging);
+        }
+    }
+
+    private static void verify(Path archive, long maxTotalBytes) throws IOException {
         try (ZipFile zip = new ZipFile(archive.toFile())) {
             var entries = zip.entries();
             byte[] buffer = new byte[64 * 1024];
+            long total = 0;
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
                 java.util.zip.CRC32 crc = new java.util.zip.CRC32();
@@ -96,6 +128,10 @@ public final class BackupStore {
                 try (InputStream in = zip.getInputStream(entry)) {
                     int count;
                     while ((count = in.read(buffer)) != -1) {
+                        if (count > maxTotalBytes - total) {
+                            throw new IOException("Archiv ist entpackt zu groß");
+                        }
+                        total += count;
                         crc.update(buffer, 0, count);
                         size += count;
                     }

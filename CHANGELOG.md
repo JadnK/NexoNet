@@ -7,7 +7,7 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 ## [Unveröffentlicht]
 
 ### In Vorbereitung
-- Interner Speicherbaustein für geprüfte Server-Backups mit begrenzter Aufbewahrung; noch nicht im Panel oder für automatische Backups verfügbar.
+- Interner Speicherbaustein für geprüfte Server-Backups mit begrenzter Aufbewahrung und Wiederherstellung in ein neues Verzeichnis; noch nicht im Panel oder für automatische Backups verfügbar.
 
 ## [2.1.0] – 2026-12-21
 
