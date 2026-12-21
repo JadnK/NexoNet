@@ -9,6 +9,7 @@ export default function Setup() {
   const [step, setStep] = useState(0);
   const [token, setToken] = useState("");
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [networkName, setNetworkName] = useState("");
@@ -33,7 +34,7 @@ export default function Setup() {
     setBusy(true);
     setError(null);
     try {
-      const me = await api.post<Me>("/api/setup", { token, username, password, networkName, proxy, eula, starter });
+      const me = await api.post<Me>("/api/setup", { token, username, email, password, networkName, proxy, eula, starter });
       await refresh();
       setMe(me);
       window.history.replaceState(null, "", "/");
@@ -91,6 +92,9 @@ export default function Setup() {
                 <p className="muted">Dieses Konto hat alle Rechte. Weitere Benutzer mit eingeschränkten Rechten legst du später an.</p>
                 <Field label="Benutzername" hint="3–32 Zeichen: Buchstaben, Zahlen, Punkt, Unterstrich, Bindestrich">
                   <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required />
+                </Field>
+                <Field label="E-Mail-Adresse">
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
                 </Field>
                 <div className="grid-2">
                   <Field label="Passwort" hint="Mindestens 10 Zeichen">

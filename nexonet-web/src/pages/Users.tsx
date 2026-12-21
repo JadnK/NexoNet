@@ -38,6 +38,7 @@ export default function Users() {
           <thead>
             <tr>
               <th>Benutzer</th>
+              <th>E-Mail</th>
               <th>Rollen</th>
               <th>Zugriff</th>
               <th>2FA</th>
@@ -53,6 +54,7 @@ export default function Users() {
                   {user.id === me?.id && <span className="faint small"> (du)</span>}
                   {user.disabled && <div className="tag red">Deaktiviert</div>}
                 </td>
+                <td className="muted">{user.email || "Nicht hinterlegt"}</td>
                 <td>
                   <span className="tags">
                     {user.roles.map((role) => (
@@ -149,6 +151,7 @@ function UserDialog({
   const ownLimit = me?.access ?? [];
   const { toast, fail } = useFeedback();
   const [username, setUsername] = useState(user?.username ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
   const [password, setPassword] = useState("");
   const [roleIds, setRoleIds] = useState<number[]>(user?.roles.map((r) => r.id) ?? []);
   const [disabled, setDisabled] = useState(user?.disabled ?? false);
@@ -169,11 +172,11 @@ function UserDialog({
     }
     try {
       if (user) {
-        await api.put(`/api/users/${user.id}`, { roleIds, disabled, access: limit });
+        await api.put(`/api/users/${user.id}`, { email, roleIds, disabled, access: limit });
         if (password) await api.post(`/api/users/${user.id}/password`, { password });
         toast(`${user.username} gespeichert`);
       } else {
-        await api.post("/api/users", { username, password, roleIds, access: limit });
+        await api.post("/api/users", { username, email, password, roleIds, access: limit });
         toast(`${username} angelegt`);
       }
       onSaved();
@@ -202,6 +205,9 @@ function UserDialog({
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />
         </Field>
       )}
+      <Field label="E-Mail-Adresse" hint={user ? "Für Passwort-Wiederherstellung und ausgewählte Benachrichtigungen." : "Für dieses Konto erforderlich."}>
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+      </Field>
       <Field label={user ? "Neues Passwort" : "Passwort"} hint={user ? "Leer lassen, um es nicht zu ändern. Ändern meldet den Benutzer überall ab." : "Mindestens 10 Zeichen"}>
         <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
       </Field>

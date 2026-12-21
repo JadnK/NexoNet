@@ -30,6 +30,7 @@ dependencies {
     implementation(libs.snakeyaml)
     implementation(libs.mariadb)
     implementation(libs.postgresql)
+    implementation(libs.angus.mail)
     implementation(libs.slf4j)
     implementation(libs.logback)
 

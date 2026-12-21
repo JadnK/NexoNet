@@ -222,7 +222,7 @@ export interface NodeStats {
 export interface NodeView { name: string; local: boolean; connected: boolean; stats: NodeStats; lastSeenAt?: number | null; createdAt?: number | null }
 
 export interface Role { id: number; name: string; description: string; color: string; permissions: string[]; system: boolean; createdAt: number }
-export interface User { id: number; username: string; totpEnabled: boolean; disabled: boolean; createdAt: number; lastLoginAt?: number | null; roles: Role[];
+export interface User { id: number; username: string; email: string; totpEnabled: boolean; disabled: boolean; createdAt: number; lastLoginAt?: number | null; roles: Role[];
   /** Tasks, wildcards and #categories the user is limited to. Empty = everything the roles allow. */
   access: string[] }
 export interface PermissionDef { key: string; scope: "GLOBAL" | "TASK" | "TEMPLATE"; group: string; description: string }

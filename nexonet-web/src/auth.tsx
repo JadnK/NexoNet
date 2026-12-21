@@ -7,6 +7,7 @@ export interface Status {
   authenticated: boolean;
   version: string;
   networkName: string;
+  passwordResetAvailable?: boolean;
   user?: Me;
 }
 

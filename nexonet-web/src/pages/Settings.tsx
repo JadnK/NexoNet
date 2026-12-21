@@ -24,6 +24,23 @@ interface CommandRule {
   mode: CommandMode;
 }
 
+interface MailRecipient {
+  id: number;
+  username: string;
+  email: string;
+  disabled: boolean;
+}
+
+const MAIL_EVENTS = [
+  ["crash", "Server abgestürzt"],
+  ["crashloop", "Mehrere Abstürze hintereinander"],
+  ["node", "Node getrennt"],
+  ["maintenance", "Wartung an oder aus"],
+  ["punish", "Bans und Mutes"],
+  ["pending", "Rang-Änderung aus dem Spiel wartet"],
+  ["update", "Neue NexoNet-Version"],
+] as const;
+
 const SUGGESTED: CommandRule[] = [
   { command: "server", mode: "PERMISSION" },
   { command: "send", mode: "PERMISSION" },
@@ -160,6 +177,10 @@ export default function Settings() {
   const [values, setValues] = useState<Record<string, string>>({});
   const [paused, setPaused] = useState(false);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [recipients, setRecipients] = useState<MailRecipient[]>([]);
+  const [mailPassword, setMailPassword] = useState("");
+  const [clearMailPassword, setClearMailPassword] = useState(false);
+  const [testEmail, setTestEmail] = useState("");
   const { toast, fail, confirm } = useFeedback();
 
   const load = async () => {
@@ -168,6 +189,7 @@ export default function Settings() {
     const strings: Record<string, string> = {};
     Object.entries(result.values).forEach(([k, v]) => (strings[k] = String(v)));
     setValues(strings);
+    setRecipients(await api.get<MailRecipient[]>("/api/settings/mail/recipients"));
     const overview = await api.get<Overview>("/api/overview");
     setPaused(overview.autoScalerPaused);
     api.get<UpdateInfo>("/api/system/update").then(setUpdate).catch(() => undefined);
@@ -184,15 +206,36 @@ export default function Settings() {
   const set = (key: string, value: string) => setValues({ ...values, [key]: value });
   const bool = (key: string) => v(key) === "true";
 
-  const save = async () => {
+  const saveValues = async () => {
     const body = { ...values };
     delete body["minecraft.eulaAccepted"];
+    delete body["mail.passwordSet"];
+    if (clearMailPassword || mailPassword) body["mail.password"] = clearMailPassword ? "" : mailPassword;
     if (body["network.commandRules"] !== undefined) {
       body["network.commandRules"] = JSON.stringify(parseRules(body["network.commandRules"]).filter((r) => r.command.trim()));
     }
+    await api.put("/api/settings", body);
+    if (clearMailPassword || mailPassword) {
+      setMailPassword("");
+      setValues((current) => ({ ...current, "mail.passwordSet": String(!clearMailPassword) }));
+      setClearMailPassword(false);
+    }
+  };
+
+  const save = async () => {
     try {
-      await api.put("/api/settings", body);
+      await saveValues();
       toast("Einstellungen gespeichert – Proxies übernehmen sie sofort");
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const testMail = async () => {
+    try {
+      await saveValues();
+      await api.post("/api/settings/mail/test", { email: testEmail });
+      toast("Test-E-Mail versendet");
     } catch (e) {
       fail(e);
     }
@@ -298,6 +341,50 @@ export default function Settings() {
                 label={label}
               />
             ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="form-block">
+        <div className="explain">
+          <h2>E-Mail</h2>
+          <p>SMTP für Passwort-Wiederherstellung und ausgewählte Netzwerkereignisse. Deaktivieren schaltet den gesamten Versand ab.</p>
+          <p>Ereignis-Mails können Informationen über das gesamte Netzwerk enthalten. Wähle nur vertrauenswürdige Empfänger.</p>
+        </div>
+        <div className="fields">
+          <Check checked={bool("mail.enabled")} onChange={(c) => set("mail.enabled", String(c))} label="E-Mail-Dienst aktivieren" />
+          <div className="grid-2">
+            <Field label="SMTP-Server"><input value={v("mail.host")} onChange={(e) => set("mail.host", e.target.value)} placeholder="smtp.example.com" /></Field>
+            <Field label="Port"><input type="number" min={1} max={65535} value={v("mail.port")} onChange={(e) => set("mail.port", e.target.value)} /></Field>
+            <Field label="Verschlüsselung"><select value={v("mail.security")} onChange={(e) => set("mail.security", e.target.value)}><option value="STARTTLS">STARTTLS</option><option value="TLS">TLS</option></select></Field>
+            <Field label="Absenderadresse"><input type="email" value={v("mail.from")} onChange={(e) => set("mail.from", e.target.value)} /></Field>
+            <Field label="SMTP-Benutzername"><input value={v("mail.username")} onChange={(e) => set("mail.username", e.target.value)} autoComplete="off" /></Field>
+            <Field label="SMTP-Passwort" hint={bool("mail.passwordSet") ? "Gespeichert; leer lassen, um es zu behalten." : "Optional, abhängig vom SMTP-Anbieter."}>
+              <input type="password" value={mailPassword} disabled={clearMailPassword} onChange={(e) => setMailPassword(e.target.value)} autoComplete="new-password" />
+            </Field>
+          </div>
+          {bool("mail.passwordSet") && <Check checked={clearMailPassword} onChange={setClearMailPassword} label="Gespeichertes SMTP-Passwort löschen" />}
+          <Field label="Öffentliche Panel-Adresse" hint="HTTPS-Adresse ohne Pfad, z. B. https://panel.example.com; wird für Passwort-Links benötigt.">
+            <input type="url" value={v("mail.publicUrl")} onChange={(e) => set("mail.publicUrl", e.target.value)} placeholder="https://panel.example.com" />
+          </Field>
+          <Field label="Test-E-Mail" hint="Speichert die Einstellungen und sendet eine Testnachricht.">
+            <div className="row" style={{ flexWrap: "nowrap" }}>
+              <input type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="name@example.com" />
+              <button className="btn" disabled={!bool("mail.enabled") || !testEmail.trim()} onClick={testMail}>Test senden</button>
+            </div>
+          </Field>
+          <div className="field">
+            <span className="label">Empfänger für Ereignisse</span>
+            {recipients.map((recipient) => {
+              const selected: number[] = JSON.parse(v("mail.recipients") || "[]");
+              return <Check key={recipient.id} checked={selected.includes(recipient.id)} disabled={recipient.disabled || !recipient.email}
+                onChange={(on) => set("mail.recipients", JSON.stringify(on ? [...selected, recipient.id] : selected.filter((id) => id !== recipient.id)))}
+                label={recipient.username} hint={recipient.disabled ? "Konto deaktiviert" : recipient.email || "Keine E-Mail-Adresse hinterlegt"} />;
+            })}
+          </div>
+          <div className="notify-kinds">
+            {MAIL_EVENTS.map(([kind, label]) => <Check key={kind} checked={bool(`mail.on.${kind}`)}
+              onChange={(c) => set(`mail.on.${kind}`, String(c))} label={label} />)}
           </div>
         </div>
       </div>

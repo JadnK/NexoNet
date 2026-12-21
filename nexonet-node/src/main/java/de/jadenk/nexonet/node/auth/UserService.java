@@ -27,7 +27,7 @@ public final class UserService {
      * A panel user. {@code access} limits every task and template permission of the roles to these tasks,
      * wildcards and {@code #categories}; empty means no limit.
      */
-    public record User(long id, String username, boolean totpEnabled, boolean disabled, long createdAt,
+    public record User(long id, String username, String email, boolean totpEnabled, boolean disabled, long createdAt,
                        Long lastLoginAt, List<Role> roles, List<String> access) {
 
         public List<String> grants() {
@@ -67,6 +67,35 @@ public final class UserService {
         if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new IllegalArgumentException("Das Passwort darf höchstens 72 Byte lang sein");
         }
+    }
+
+    public static String validateEmail(String email, boolean required) {
+        String value = email == null ? "" : email.trim();
+        if (value.isEmpty() && !required) return "";
+        try {
+            jakarta.mail.internet.InternetAddress address = new jakarta.mail.internet.InternetAddress(value, true);
+            address.validate();
+            if (value.length() > 254 || !value.equals(address.getAddress()) || !value.contains("@")
+                    || value.chars().anyMatch(Character::isWhitespace)) {
+                throw new IllegalArgumentException("Ungültige E-Mail-Adresse");
+            }
+        } catch (jakarta.mail.internet.AddressException e) {
+            throw new IllegalArgumentException("Ungültige E-Mail-Adresse");
+        }
+        return value;
+    }
+
+    public void setEmail(long userId, String email) {
+        String value = validateEmail(email, true);
+        if (!value.isEmpty() && db.one("SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id <> ?",
+                rs -> rs.getLong(1), value, userId).isPresent()) {
+            throw new IllegalArgumentException("Diese E-Mail-Adresse wird bereits verwendet");
+        }
+        db.transaction(c -> {
+            Database.update(c, "UPDATE users SET email = ? WHERE id = ?", value, userId);
+            Database.update(c, "DELETE FROM password_resets WHERE user_id = ?", userId);
+            return null;
+        });
     }
 
     private static String hash(String password) {
@@ -130,8 +159,17 @@ public final class UserService {
     }
 
     public User createUser(String username, String password, Collection<Long> roleIds, List<String> access) {
+        return createUser(username, password, "", roleIds, access);
+    }
+
+    public User createUser(String username, String password, String email, Collection<Long> roleIds, List<String> access) {
         validateUsername(username);
         validatePassword(password);
+        String cleanEmail = validateEmail(email, false);
+        if (!cleanEmail.isEmpty() && db.one("SELECT id FROM users WHERE email = ? COLLATE NOCASE",
+                rs -> rs.getLong(1), cleanEmail).isPresent()) {
+            throw new IllegalArgumentException("Diese E-Mail-Adresse wird bereits verwendet");
+        }
         String accessJson = Json.write(cleanAccess(access));
         if (findUser(username).isPresent()) {
             throw new IllegalArgumentException("Benutzername ist bereits vergeben");
@@ -140,8 +178,8 @@ public final class UserService {
         String hash = hash(password);
         long id = db.transaction(c -> {
             long newId = Database.insert(c,
-                    "INSERT INTO users (username, password_hash, created_at, password_changed_at, access) VALUES (?, ?, ?, ?, ?)",
-                    username, hash, now, now, accessJson);
+                    "INSERT INTO users (username, password_hash, created_at, password_changed_at, access, email) VALUES (?, ?, ?, ?, ?, ?)",
+                    username, hash, now, now, accessJson, cleanEmail);
             for (Long roleId : new LinkedHashSet<>(roleIds)) {
                 Database.update(c, "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", newId, roleId);
             }
@@ -189,13 +227,52 @@ public final class UserService {
     }
 
     public void setDisabled(long userId, boolean disabled) {
-        db.update("UPDATE users SET disabled = ? WHERE id = ?", disabled, userId);
+        db.transaction(c -> {
+            Database.update(c, "UPDATE users SET disabled = ? WHERE id = ?", disabled, userId);
+            if (disabled) Database.update(c, "DELETE FROM password_resets WHERE user_id = ?", userId);
+            return null;
+        });
+    }
+
+    public Optional<User> findByEmail(String email) {
+        return db.one("SELECT id FROM users WHERE email = ? COLLATE NOCASE AND email <> ''",
+                rs -> rs.getLong(1), email).flatMap(this::findUser);
+    }
+
+    public void createPasswordReset(long userId, String token, long expiresAt) {
+        db.update("INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?) "
+                        + "ON CONFLICT(user_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at",
+                userId, de.jadenk.nexonet.node.util.Ids.sha256Hex(token), expiresAt);
+    }
+
+    public boolean resetPassword(String token, String password) {
+        validatePassword(password);
+        if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) return false;
+        String hashed = hash(password);
+        String tokenHash = de.jadenk.nexonet.node.util.Ids.sha256Hex(token);
+        return db.transaction(c -> {
+            List<Long> users = Database.query(c, "SELECT r.user_id FROM password_resets r JOIN users u ON u.id = r.user_id "
+                            + "WHERE r.token_hash = ? AND r.expires_at > ? AND u.disabled = 0",
+                    rs -> rs.getLong(1), tokenHash, System.currentTimeMillis());
+            if (users.isEmpty()) return false;
+            long id = users.get(0);
+            Database.update(c, "DELETE FROM password_resets WHERE user_id = ?", id);
+            Database.update(c, "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
+                    hashed, System.currentTimeMillis(), id);
+            Database.update(c, "DELETE FROM sessions WHERE user_id = ?", id);
+            return true;
+        });
     }
 
     public void setPassword(long userId, String password) {
         validatePassword(password);
-        db.update("UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
-                hash(password), System.currentTimeMillis(), userId);
+        String hashed = hash(password);
+        db.transaction(c -> {
+            Database.update(c, "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
+                    hashed, System.currentTimeMillis(), userId);
+            Database.update(c, "DELETE FROM password_resets WHERE user_id = ?", userId);
+            return null;
+        });
     }
 
     public void deleteUser(long userId) {
@@ -233,6 +310,7 @@ public final class UserService {
         return new User(
                 rs.getLong("id"),
                 rs.getString("username"),
+                rs.getString("email"),
                 rs.getInt("totp_enabled") == 1,
                 rs.getInt("disabled") == 1,
                 rs.getLong("created_at"),

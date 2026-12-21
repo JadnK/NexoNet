@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.10.0] – 2026-12-21
+
+### Neu
+- Optionaler E-Mail-Dienst mit SMTP über STARTTLS oder TLS und HTML-Nachrichten. In den Einstellungen können einzelne Ereignisse und ihre Empfänger unabhängig von Discord gewählt und Testnachrichten versendet werden
+- Benutzer haben eine E-Mail-Adresse, die in der Benutzerverwaltung geändert werden kann. Bestehende Konten behalten zunächst eine leere Adresse
+- Passwort vergessen: zeitlich begrenzter, einmaliger E-Mail-Link; bestehende Sitzungen werden abgemeldet, eine aktivierte Zwei-Faktor-Anmeldung bleibt bestehen
+
+### Sicherheit
+- Der E-Mail-Dienst ist beim Update ausgeschaltet. Passwort-Links benötigen eine ausdrücklich konfigurierte HTTPS-Panel-Adresse; SMTP-Passwörter werden nicht im Panel zurückgegeben
+
 ## [1.9.2] – 2026-12-20
 
 ### Geändert

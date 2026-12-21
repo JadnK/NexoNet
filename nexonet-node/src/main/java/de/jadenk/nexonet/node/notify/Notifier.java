@@ -49,6 +49,7 @@ public final class Notifier {
     private static final Logger LOG = LoggerFactory.getLogger(Notifier.class);
 
     private final SettingsService settings;
+    private final MailService mail;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final ExecutorService sender = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "nexonet-notify");
@@ -59,7 +60,12 @@ public final class Notifier {
     private final Deque<Long> recent = new ArrayDeque<>();
 
     public Notifier(SettingsService settings) {
+        this(settings, null);
+    }
+
+    public Notifier(SettingsService settings, MailService mail) {
         this.settings = settings;
+        this.mail = mail;
     }
 
     public boolean enabled(Kind kind) {
@@ -71,7 +77,7 @@ public final class Notifier {
      * a minute, and at most 20 messages a minute overall – a crash loop does not flood the channel.
      */
     public void send(Kind kind, String title, String text) {
-        if (!enabled(kind)) {
+        if (!enabled(kind) && (mail == null || !mail.enabled() || !settings.bool("mail.on." + kind.key))) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -88,13 +94,14 @@ public final class Notifier {
             }
             recent.addLast(now);
         }
-        String webhook = settings.get(WEBHOOK);
-        sender.execute(() -> {
-            String error = post(webhook, kind.color, title, text);
-            if (error != null) {
-                LOG.warn("Discord-Benachrichtigung fehlgeschlagen: {}", error);
-            }
-        });
+        if (mail != null) mail.event(kind, title, text);
+        if (enabled(kind)) {
+            String webhook = settings.get(WEBHOOK);
+            sender.execute(() -> {
+                String error = post(webhook, kind.color, title, text);
+                if (error != null) LOG.warn("Discord-Benachrichtigung fehlgeschlagen: {}", error);
+            });
+        }
     }
 
     /** Sends a test message right away; returns null on success, otherwise what went wrong. */

@@ -127,6 +127,9 @@ export default function App() {
   if (status.setupRequired) {
     return location.pathname === "/setup" ? <Setup /> : <Navigate to="/setup" replace />;
   }
+  if (location.pathname === "/reset-password") {
+    return <Login />;
+  }
   if (!status.authenticated || !me) {
     return <Login />;
   }

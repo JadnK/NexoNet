@@ -42,13 +42,13 @@ Rechte vergeben.
 - MOTD, Wartungsmodus, Spielerlimit, `/hub` – direkt im Panel, ohne Proxy-Neustart
 - Proxy-Befehle sperren: `/server`, `/plugins` & Co. nur fürs Team, ohne Extra-Plugin
 - Bans und Mutes netzwerkweit, befristet, mit Grund und Verlauf – direkt im Spieler-Fenster
-- Discord-Benachrichtigungen bei Abstürzen, getrennten Nodes, Wartung, Strafen und Updates – siehe [Benachrichtigungen](docs/notifications.md)
+- Discord- und optionale E-Mail-Benachrichtigungen bei Abstürzen, getrennten Nodes, Wartung, Strafen und Updates – siehe [Benachrichtigungen](docs/notifications.md)
 - Netzwerk-Datenbank: NexoNet erstellt eine MariaDB oder PostgreSQL in Docker oder verbindet deine eigene; freigegebene Tasks bekommen die Zugangsdaten als Platzhalter (`%nexonet_db_host%` …) in ihren Configs, als Umgebungsvariablen und über die Java-API – siehe [Datenbank](docs/database.md)
 - Java-API für eigene Plugins – ohne Panel-Adresse oder Token direkt über die Bridge: Runden mit eigener Map starten, Spieler verschieben, Tasks anlegen, Events; was ein Plugin darf, legst du pro Task fest – siehe [Java-API](docs/plugin-api.md)
 - Das Gleisbild zeigt, welcher Proxy auf welche Server verteilt und was gerade läuft
 
 **Benutzer und Rechte**
-- Benutzer mit Rollen, Zwei-Faktor-Anmeldung und API-Tokens
+- Benutzer mit Rollen, Zwei-Faktor-Anmeldung, API-Tokens und optionaler Passwort-Wiederherstellung per E-Mail
 - Rechte pro Task oder Template: „Konsole nur für die Lobby“ ist eine Zeile im Rollen-Editor
 - Niemand kann Rechte vergeben, die er selbst nicht hat
 - Jede Aktion steht im Protokoll – mit Benutzer, Zeit und IP

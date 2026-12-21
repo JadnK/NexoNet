@@ -46,6 +46,8 @@ final class AuthRoutes {
         app.get("/api/auth/status", this::status);
         app.post("/api/auth/login", this::login);
         app.post("/api/auth/logout", this::logout);
+        app.post("/api/auth/forgot-password", this::forgotPassword);
+        app.post("/api/auth/reset-password", this::resetPassword);
         app.get("/api/auth/me", ctx -> ctx.json(WebServer.me(s, Api.access(ctx), s.settings().bool("security.require2fa"))));
         app.post("/api/setup", this::setup);
 
@@ -82,6 +84,7 @@ final class AuthRoutes {
         status.put("setupRequired", setupRequired);
         status.put("version", Version.get());
         status.put("networkName", s.settings().get("network.name"));
+        status.put("passwordResetAvailable", s.mail().resetAvailable());
         Optional<AccessContext> access = setupRequired ? Optional.empty() : web.resolve(ctx);
         status.put("authenticated", access.isPresent());
         access.ifPresent(a -> status.set("user", Json.toTree(WebServer.me(s, a, s.settings().bool("security.require2fa")))));
@@ -146,6 +149,41 @@ final class AuthRoutes {
         ctx.json(Api.ok());
     }
 
+    private void forgotPassword(Context ctx) {
+        String email = Api.body(ctx).path("email").asText("").trim();
+        String ipKey = "reset-ip:" + Api.ip(ctx, s.config());
+        String emailKey = "reset-email:" + Ids.sha256Hex(email.toLowerCase(Locale.ROOT));
+        if (s.sessions().lockedFor(ipKey) > 0 || s.sessions().lockedFor(emailKey) > 0) {
+            throw new io.javalin.http.TooManyRequestsResponse("Zu viele Anfragen. Bitte später erneut versuchen.");
+        }
+        s.sessions().recordFailure(ipKey);
+        s.sessions().recordFailure(emailKey);
+        if (s.mail().resetAvailable() && email.length() <= 254) {
+            s.users().findByEmail(email).filter(user -> !user.disabled()).ifPresent(user -> {
+                String token = Ids.token(32);
+                s.users().createPasswordReset(user.id(), token, System.currentTimeMillis() + 30 * 60_000L);
+                s.mail().passwordReset(user, token);
+            });
+        }
+        ctx.json(Api.ok());
+    }
+
+    private void resetPassword(Context ctx) {
+        String ipKey = "reset-confirm-ip:" + Api.ip(ctx, s.config());
+        if (s.sessions().lockedFor(ipKey) > 0) {
+            throw new io.javalin.http.TooManyRequestsResponse("Zu viele Anfragen. Bitte später erneut versuchen.");
+        }
+        s.sessions().recordFailure(ipKey);
+        JsonNode body = Api.body(ctx);
+        if (!s.mail().resetAvailable() || !s.users().resetPassword(body.path("token").asText(""),
+                body.path("password").asText(""))) {
+            throw new BadRequestResponse("Der Link ist ungültig oder abgelaufen");
+        }
+        s.sessions().resetFailures(ipKey);
+        s.audit().anonymous("", Api.ip(ctx, s.config()), "account.password.reset", "Passwort per E-Mail zurückgesetzt");
+        ctx.json(Api.ok());
+    }
+
     private void setup(Context ctx) {
         if (s.users().countUsers() > 0) {
             throw new ConflictResponse("Die Einrichtung wurde bereits abgeschlossen");
@@ -162,7 +200,8 @@ final class AuthRoutes {
         UserService.validateUsername(username);
         UserService.validatePassword(password);
         long adminRole = s.users().findRole(UserService.ADMIN_ROLE).orElseThrow().id();
-        UserService.User user = s.users().createUser(username, password, List.of(adminRole));
+        String email = UserService.validateEmail(body.path("email").asText(""), true);
+        UserService.User user = s.users().createUser(username, password, email, List.of(adminRole), List.of());
 
         String networkName = body.path("networkName").asText("").trim();
         if (!networkName.isEmpty()) {

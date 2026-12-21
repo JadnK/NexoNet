@@ -112,8 +112,9 @@ final class UserRoutes {
             List<String> limit = access(body);
             requireCoversLimit(access, limit);
             requireCovers(access, grantsOf(roles), limit, "Diese Rollenzuweisung");
+            String email = UserService.validateEmail(body.path("email").asText(""), true);
             UserService.User user = s.users().createUser(Api.required(body, "username").trim(), Api.required(body, "password"),
-                    roles, limit);
+                    email, roles, limit);
             s.audit().log(access, "user.create", user.username(), limit.isEmpty() ? null : "Zugriff: " + String.join(", ", limit));
             ctx.status(201).json(user);
         });
@@ -137,6 +138,9 @@ final class UserRoutes {
             }
             if (wouldRemoveLastAdmin(target, newGrants, limit, disabled)) {
                 throw new BadRequestResponse("Das ist der letzte aktive Administrator");
+            }
+            if (body.has("email") && !body.path("email").asText("").trim().equals(target.email())) {
+                s.users().setEmail(target.id(), body.path("email").asText(""));
             }
             s.users().setRoles(target.id(), roles);
             if (!limit.equals(target.access())) {

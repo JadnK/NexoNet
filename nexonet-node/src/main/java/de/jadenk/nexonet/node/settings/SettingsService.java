@@ -41,7 +41,16 @@ public final class SettingsService {
         EDITABLE.put("notify.discordWebhook", "");
         for (String kind : List.of("crash", "crashloop", "node", "update", "pending", "maintenance", "punish")) {
             EDITABLE.put("notify.on." + kind, "true");
+            EDITABLE.put("mail.on." + kind, "false");
         }
+        EDITABLE.put("mail.enabled", "false");
+        EDITABLE.put("mail.host", "");
+        EDITABLE.put("mail.port", "587");
+        EDITABLE.put("mail.security", "STARTTLS");
+        EDITABLE.put("mail.username", "");
+        EDITABLE.put("mail.from", "");
+        EDITABLE.put("mail.publicUrl", "");
+        EDITABLE.put("mail.recipients", "[]");
     }
 
     private final Database db;
@@ -112,7 +121,9 @@ public final class SettingsService {
             }
             String value = entry.getValue() == null ? "" : entry.getValue().trim();
             validate(entry.getKey(), value);
-            set(entry.getKey(), value);
+        }
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            set(entry.getKey(), entry.getValue() == null ? "" : entry.getValue().trim());
         }
     }
 
@@ -131,6 +142,34 @@ public final class SettingsService {
                 }
             }
             case "network.commandRules" -> validateCommandRules(value);
+            case "mail.port" -> {
+                int port = Integer.parseInt(value);
+                if (port < 1 || port > 65535) throw new IllegalArgumentException("SMTP-Port: 1–65535");
+            }
+            case "mail.security" -> {
+                if (!List.of("STARTTLS", "TLS").contains(value)) throw new IllegalArgumentException("Ungültige SMTP-Verschlüsselung");
+            }
+            case "mail.from" -> {
+                if (!value.isEmpty()) de.jadenk.nexonet.node.auth.UserService.validateEmail(value, true);
+            }
+            case "mail.publicUrl" -> {
+                if (!value.isEmpty()) {
+                    java.net.URI uri = java.net.URI.create(value);
+                    if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                            || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null
+                            || !(uri.getPath().isEmpty() || uri.getPath().equals("/"))) {
+                        throw new IllegalArgumentException("Panel-Adresse muss eine HTTPS-Adresse ohne Pfad sein");
+                    }
+                }
+            }
+            case "mail.recipients" -> {
+                var ids = de.jadenk.nexonet.node.util.Json.tree(value);
+                if (!ids.isArray() || ids.size() > 500) throw new IllegalArgumentException("Ungültige Empfängerliste");
+                for (var id : ids) {
+                    if (!id.isIntegralNumber() || !id.canConvertToLong() || id.asLong() < 1)
+                        throw new IllegalArgumentException("Ungültiger Empfänger");
+                }
+            }
             case "notify.discordWebhook" -> {
                 if (!value.isEmpty() && !value.matches(de.jadenk.nexonet.node.notify.Notifier.WEBHOOK_PATTERN)) {
                     throw new IllegalArgumentException("Das ist keine Discord-Webhook-Adresse (https://discord.com/api/webhooks/…)");

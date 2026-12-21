@@ -174,6 +174,16 @@ public final class Database implements AutoCloseable {
             """
             ALTER TABLE users ADD COLUMN access TEXT NOT NULL DEFAULT '[]';
             """,
+            // 9: addresses and short-lived, single-use password reset tokens
+            """
+            ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT '';
+            CREATE UNIQUE INDEX users_email ON users(email COLLATE NOCASE) WHERE email <> '';
+            CREATE TABLE password_resets (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                expires_at INTEGER NOT NULL
+            );
+            """,
     };
 
     private final Connection connection;

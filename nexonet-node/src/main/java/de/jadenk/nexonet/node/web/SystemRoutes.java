@@ -136,6 +136,7 @@ final class SystemRoutes {
         app.get("/api/settings", ctx -> {
             Api.access(ctx).require(Permission.SETTINGS_MANAGE);
             Map<String, Object> result = new LinkedHashMap<>(s.settings().editable());
+            result.put("mail.passwordSet", s.settings().raw("secret.smtpPassword").filter(v -> !v.isBlank()).isPresent());
             result.put("minecraft.eulaAccepted", s.settings().eulaAccepted());
             ObjectNode node = Json.object();
             node.set("values", Json.toTree(result));
@@ -156,13 +157,36 @@ final class SystemRoutes {
             JsonNode body = Api.body(ctx);
             Map<String, String> values = new LinkedHashMap<>();
             body.properties().forEach(e -> {
-                if (!e.getKey().equals("minecraft.eulaAccepted")) {
+                if (!e.getKey().equals("minecraft.eulaAccepted") && !e.getKey().equals("mail.passwordSet")
+                        && !e.getKey().equals("mail.password")) {
                     values.put(e.getKey(), e.getValue().asText());
                 }
             });
+            if (body.has("mail.password")) {
+                String password = body.path("mail.password").asText("");
+                if (password.length() > 300 || password.contains("\n") || password.contains("\r"))
+                    throw new BadRequestResponse("Ungültiges SMTP-Passwort");
+            }
             s.settings().update(values);
+            if (body.has("mail.password")) s.settings().set("secret.smtpPassword", body.path("mail.password").asText(""));
             s.services().refreshProxies();
             s.audit().log(access, "settings.update", null, String.join(", ", values.keySet()));
+            ctx.json(Api.ok());
+        });
+
+        app.get("/api/settings/mail/recipients", ctx -> {
+            Api.access(ctx).require(Permission.SETTINGS_MANAGE);
+            ctx.json(s.users().listUsers().stream().map(u -> Map.of("id", u.id(), "username", u.username(),
+                    "email", u.email(), "disabled", u.disabled())).toList());
+        });
+
+        app.post("/api/settings/mail/test", ctx -> {
+            Api.access(ctx).require(Permission.SETTINGS_MANAGE);
+            try {
+                s.mail().test(Api.required(Api.body(ctx), "email"));
+            } catch (jakarta.mail.MessagingException e) {
+                throw new BadRequestResponse("E-Mail-Versand fehlgeschlagen: " + e.getMessage());
+            }
             ctx.json(Api.ok());
         });
 

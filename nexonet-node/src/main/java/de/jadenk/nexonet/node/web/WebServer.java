@@ -30,7 +30,8 @@ import java.util.Set;
 public final class WebServer {
 
     private static final Logger LOG = LoggerFactory.getLogger(WebServer.class);
-    private static final Set<String> PUBLIC = Set.of("/api/auth/status", "/api/auth/login", "/api/setup");
+    private static final Set<String> PUBLIC = Set.of("/api/auth/status", "/api/auth/login", "/api/setup",
+            "/api/auth/forgot-password", "/api/auth/reset-password");
     private static final Set<String> TWO_FACTOR_SETUP = Set.of("/api/auth/me", "/api/auth/logout",
             "/api/account/totp/setup", "/api/account/totp/enable", "/api/account/password");
 

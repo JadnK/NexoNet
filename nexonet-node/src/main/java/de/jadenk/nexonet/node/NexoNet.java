@@ -233,7 +233,9 @@ public final class NexoNet {
         de.jadenk.nexonet.node.ranks.PlayerHistory playerHistory = new de.jadenk.nexonet.node.ranks.PlayerHistory(db);
         services.setPlayerHistory(playerHistory);
         // Discord notifications and network-wide bans and mutes
-        de.jadenk.nexonet.node.notify.Notifier notifier = new de.jadenk.nexonet.node.notify.Notifier(settings);
+        de.jadenk.nexonet.node.notify.MailService mail = new de.jadenk.nexonet.node.notify.MailService(settings, users);
+        shutdownSteps.add(mail::shutdown);
+        de.jadenk.nexonet.node.notify.Notifier notifier = new de.jadenk.nexonet.node.notify.Notifier(settings, mail);
         services.setNotifier(notifier);
         ranks.setOnPending(text -> notifier.send(de.jadenk.nexonet.node.notify.Notifier.Kind.PENDING,
                 "Rang-Änderung aus dem Spiel wartet auf Freigabe", text + " – Panel → Ränge → Aus dem Spiel"));
@@ -249,7 +251,7 @@ public final class NexoNet {
         HeadServices.SetupState setup = new HeadServices.SetupState(null);
         HeadServices head = new HeadServices(dataDir, config, configFile, db, events, settings, users, sessions, audit,
                 tasks, templates, software, java, jobs, nodes, services, marketplace, cluster, autoScaler, updater, ranks,
-                playerHistory, notifier, punishments, netdb, setup, System.currentTimeMillis());
+                playerHistory, notifier, mail, punishments, netdb, setup, System.currentTimeMillis());
 
         // Plugins on the servers call the network through their bridge – checked against the task's API grants.
         services.setPluginApi(new de.jadenk.nexonet.node.pluginapi.PluginApi(head));

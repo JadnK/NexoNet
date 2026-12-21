@@ -1,22 +1,49 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import { api, ApiError, type Me } from "../api";
 import { useAuth } from "../auth";
 import { Field, Notice, SignalMark } from "../ui";
 
 export default function Login() {
-  const { status, setMe } = useAuth();
+  const { status, setMe, refresh } = useAuth();
+  const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [needCode, setNeedCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resetToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("reset") ?? "");
+  const [mode, setMode] = useState<"login" | "forgot" | "reset">(resetToken ? "reset" : "login");
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+  const [repeat, setRepeat] = useState("");
+
+  useEffect(() => {
+    if (resetToken) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, [resetToken]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
+      if (mode === "forgot") {
+        await api.post("/api/auth/forgot-password", { email });
+        setMessage("Falls ein aktives Konto mit dieser Adresse existiert, wurde eine E-Mail versendet.");
+        return;
+      }
+      if (mode === "reset") {
+        if (password !== repeat) throw new Error("Die Passwörter stimmen nicht überein.");
+        await api.post("/api/auth/reset-password", { token: resetToken, password });
+        await refresh();
+        navigate("/", { replace: true });
+        setMessage("Das Passwort wurde geändert. Du kannst dich jetzt anmelden.");
+        setMode("login");
+        setPassword("");
+        setRepeat("");
+        return;
+      }
       const me = await api.post<Me>("/api/auth/login", { username, password, code: needCode ? code : undefined });
       setMe(me);
     } catch (err) {
@@ -45,7 +72,21 @@ export default function Login() {
           <div className="panel-body">
             <form onSubmit={submit}>
               {error && <Notice kind="error">{error}</Notice>}
-              {!needCode ? (
+              {message && <Notice>{message}</Notice>}
+              {mode === "forgot" ? (
+                <Field label="E-Mail-Adresse">
+                  <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus required />
+                </Field>
+              ) : mode === "reset" ? (
+                <>
+                  <Field label="Neues Passwort" hint="Mindestens 10 Zeichen">
+                    <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus required />
+                  </Field>
+                  <Field label="Passwort wiederholen">
+                    <input type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} required />
+                  </Field>
+                </>
+              ) : !needCode ? (
                 <>
                   <Field label="Benutzername">
                     <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus required />
@@ -68,9 +109,14 @@ export default function Login() {
                 </Field>
               )}
               <button className="btn primary" disabled={busy} type="submit">
-                {needCode ? "Bestätigen" : "Anmelden"}
+                {mode === "forgot" ? "Link anfordern" : mode === "reset" ? "Passwort ändern" : needCode ? "Bestätigen" : "Anmelden"}
               </button>
-              {needCode && (
+              {mode !== "login" && (
+                <button type="button" className="btn ghost" onClick={() => { setMode("login"); setError(null); setMessage(""); if (resetToken) navigate("/", { replace: true }); }}>
+                  Zurück zur Anmeldung
+                </button>
+              )}
+              {mode === "login" && needCode && (
                 <button type="button" className="btn ghost" onClick={() => { setNeedCode(false); setCode(""); }}>
                   Zurück
                 </button>
@@ -78,9 +124,10 @@ export default function Login() {
             </form>
           </div>
         </div>
-        <p className="muted small" style={{ marginTop: 14 }}>
-          Passwort vergessen? Auf der Konsole der Head-Node <span className="kbd">reset-password name</span> eingeben.
-        </p>
+        {mode === "login" && <p className="muted small" style={{ marginTop: 14 }}>
+          {status?.passwordResetAvailable && <button type="button" className="btn ghost small" onClick={() => { setMode("forgot"); setError(null); setMessage(""); }}>Passwort vergessen?</button>}
+          Alternativ auf der Konsole der Head-Node <span className="kbd">reset-password name</span> eingeben.
+        </p>}
       </div>
     </div>
   );
