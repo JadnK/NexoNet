@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.4.1] – 2026-12-22
+
+### Behoben
+- Discord-Rollen: Nur der Rang, der vergeben oder entfernt wurde, ändert seine Rolle. Geerbte Ränge geben keine Rollen mehr (Owner bekam z. B. auch die Bürger-Rolle).
+
 ## [2.4.0] – 2026-12-22
 
 ### Neu
