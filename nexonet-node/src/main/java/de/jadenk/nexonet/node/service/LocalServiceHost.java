@@ -84,6 +84,20 @@ public final class LocalServiceHost {
                 deleteServiceDir(leftover);
             }
         }
+        if (runAsUser() != null) {
+            // Static servers stopped by an older version or a crash of the node may still hold private files.
+            scheduler.execute(() -> {
+                try (DirectoryStream<Path> stream = Files.newDirectoryStream(staticDir())) {
+                    for (Path dir : stream) {
+                        if (Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+                            reclaim(dir);
+                        }
+                    }
+                } catch (IOException e) {
+                    LOG.warn("Statische Service-Ordner konnten nicht freigegeben werden: {}", e.getMessage());
+                }
+            });
+        }
         scheduler.scheduleAtFixedRate(this::flushLogs, 200, 200, TimeUnit.MILLISECONDS);
         scheduler.scheduleAtFixedRate(this::sampleStats, 3, 5, TimeUnit.SECONDS);
     }
@@ -161,6 +175,10 @@ public final class LocalServiceHost {
                     .start();
             if (!chmod.waitFor(60, TimeUnit.SECONDS)) {
                 chmod.destroyForcibly();
+                LOG.warn("Freigabe von {} als {} dauert zu lange – abgebrochen", dir, user);
+            } else if (chmod.exitValue() != 0) {
+                LOG.warn("Konnte {} nicht vollständig als {} freigeben (Exit-Code {}) – sudo-Regel prüfen, siehe docs/hardening.md",
+                        dir, user, chmod.exitValue());
             }
         } catch (IOException e) {
             LOG.warn("Konnte {} nicht als {} freigeben: {}", dir, user, e.getMessage());

@@ -471,6 +471,11 @@ public final class LocalService {
             } catch (IOException e) {
                 LOG.debug("Konnte {} nicht löschen: {}", dir, e.getMessage());
             }
+        } else {
+            // Plugins like spark leave private files (mode 600) of the service user behind; hand them back to
+            // the shared group right away, so backups, exports and the file manager can read the stopped server.
+            waitForExit();
+            host.reclaim(dir);
         }
         setState(finalState, exitCode, message);
         host.removed(this);
