@@ -128,7 +128,7 @@ final class ServiceRoutes {
                     case WRITE -> access.require(Permission.SERVICES_FILES, info.task);
                     case PLUGINS -> access.require(Permission.SERVICES_PLUGINS, info.task);
                 }
-                return remote(s.services().filesNode(info.name), info.name);
+                return remote(s.services().filesNode(info.name), info.name, s.services().fileLock(info.name));
             }
 
             @Override
@@ -242,7 +242,7 @@ final class ServiceRoutes {
         return uuid;
     }
 
-    static FileRoutes.Target remote(NodeHandle node, String service) {
+    static FileRoutes.Target remote(NodeHandle node, String service, Object fileLock) {
         return new FileRoutes.Target() {
             @Override
             public List<SafeFs.FileEntry> list(String path) throws IOException {
@@ -256,22 +256,30 @@ final class ServiceRoutes {
 
             @Override
             public void write(String path, byte[] data) throws IOException {
-                node.writeFile(service, path, data);
+                synchronized (fileLock) {
+                    node.writeFile(service, path, data);
+                }
             }
 
             @Override
             public void delete(String path) throws IOException {
-                node.deleteFile(service, path);
+                synchronized (fileLock) {
+                    node.deleteFile(service, path);
+                }
             }
 
             @Override
             public void mkdir(String path) throws IOException {
-                node.mkdir(service, path);
+                synchronized (fileLock) {
+                    node.mkdir(service, path);
+                }
             }
 
             @Override
             public void rename(String from, String to) throws IOException {
-                node.rename(service, from, to);
+                synchronized (fileLock) {
+                    node.rename(service, from, to);
+                }
             }
 
             @Override

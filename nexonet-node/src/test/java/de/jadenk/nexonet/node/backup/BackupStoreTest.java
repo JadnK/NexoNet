@@ -46,6 +46,25 @@ class BackupStoreTest {
     }
 
     @Test
+    void listsAndOpensOnlyValidArchives() throws Exception {
+        Path source = Files.createDirectory(temp.resolve("world"));
+        Files.writeString(source.resolve("data"), "original");
+        BackupStore store = new BackupStore(temp.resolve("backup"));
+        assertTrue(store.list().isEmpty());
+        Path archive = store.create("CityBuild-1", source, 5);
+        var backups = store.list();
+        assertEquals(1, backups.size());
+        assertEquals("CityBuild-1", backups.get(0).service());
+        assertEquals(archive.getFileName().toString(), backups.get(0).file());
+        assertEquals(Files.size(archive), backups.get(0).size());
+        try (var in = store.open(backups.get(0).service(), backups.get(0).file())) {
+            assertArrayEquals(Files.readAllBytes(archive), in.readAllBytes());
+        }
+        assertThrows(IOException.class, () -> store.open("../CityBuild-1", archive.getFileName().toString()));
+        assertThrows(IOException.class, () -> store.open("CityBuild-1", "../" + archive.getFileName()));
+    }
+
+    @Test
     void restoresVerifiedBackupToNewDirectoryWithoutReplacingExistingData() throws Exception {
         Path source = Files.createDirectory(temp.resolve("world"));
         Files.createDirectory(source.resolve("region"));

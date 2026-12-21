@@ -20,7 +20,10 @@ import java.util.zip.ZipOutputStream;
 
 /** Storage for complete, independently verified server archives. */
 public final class BackupStore {
+    private static final String ARCHIVE_PATTERN = "\\d{19}-[0-9a-f-]{36}\\.zip";
     private final Path root;
+
+    public record Entry(String service, String file, long createdAt, long size) {}
 
     public BackupStore(Path root) {
         this.root = root.toAbsolutePath().normalize();
@@ -38,6 +41,9 @@ public final class BackupStore {
         if (!Files.isDirectory(base, LinkOption.NOFOLLOW_LINKS) || root.startsWith(base) || base.startsWith(root)) {
             throw new IOException("Ungültiger Sicherungsordner");
         }
+        if (Files.exists(root, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Backup-Ordner ist kein Verzeichnis");
+        }
         Files.createDirectories(root);
         Path directory = root.resolve(service);
         if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
@@ -47,7 +53,7 @@ public final class BackupStore {
         long sequence = System.currentTimeMillis();
         try (var files = Files.list(directory)) {
             long last = files.map(path -> path.getFileName().toString())
-                    .filter(name -> name.matches("\\d{19}-[0-9a-f-]{36}\\.zip"))
+                    .filter(name -> name.matches(ARCHIVE_PATTERN))
                     .mapToLong(name -> Long.parseLong(name.substring(0, 19))).max().orElse(0);
             sequence = Math.max(sequence, Math.addExact(last, 1));
         }
@@ -85,6 +91,43 @@ public final class BackupStore {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    public synchronized List<Entry> list() throws IOException {
+        if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) return List.of();
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Backup-Ordner ist kein Verzeichnis");
+        java.util.ArrayList<Entry> result = new java.util.ArrayList<>();
+        try (var directories = Files.list(root)) {
+            for (Path dir : directories.toList()) {
+                if (!dir.getFileName().toString().matches("[A-Za-z0-9_-]{1,100}")
+                        || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) continue;
+                try (var files = Files.list(dir)) {
+                    for (Path file : files.toList()) {
+                        String name = file.getFileName().toString();
+                        if (name.matches(ARCHIVE_PATTERN) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                            result.add(new Entry(dir.getFileName().toString(), name, Long.parseLong(name.substring(0, 19)),
+                                    Files.size(file)));
+                        }
+                    }
+                }
+            }
+        }
+        result.sort(Comparator.comparingLong(Entry::createdAt).reversed());
+        return result;
+    }
+
+    public synchronized InputStream open(String service, String file) throws IOException {
+        if (service == null || !service.matches("[A-Za-z0-9_-]{1,100}") || file == null || !file.matches(ARCHIVE_PATTERN)) {
+            throw new IOException("Ungültiges Backup");
+        }
+        Path dir = root.resolve(service);
+        Path archive = dir.resolve(file);
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)
+                || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)
+                || !Files.isRegularFile(archive, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Backup nicht gefunden");
+        }
+        return Files.newInputStream(archive);
     }
 
     /**
@@ -146,7 +189,7 @@ public final class BackupStore {
     private static void prune(Path directory, int retain) throws IOException {
         List<Path> archives;
         try (var files = Files.list(directory)) {
-            archives = files.filter(path -> path.getFileName().toString().matches("\\d{19}-[0-9a-f-]{36}\\.zip"))
+            archives = files.filter(path -> path.getFileName().toString().matches(ARCHIVE_PATTERN))
                     .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
                     .sorted(Comparator.comparing((Path path) -> path.getFileName().toString()).reversed())
                     .toList();

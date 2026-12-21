@@ -1,0 +1,89 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, enc } from "../api";
+import { bytes, dateTime } from "../format";
+import { useLiveEvents } from "../live";
+import { Empty, Notice, PageHeader, useFeedback } from "../ui";
+
+interface BackupEntry {
+  service: string;
+  file: string;
+  createdAt: number;
+  size: number;
+}
+
+export default function Backups() {
+  const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [candidates, setCandidates] = useState<string[]>([]);
+  const [selected, setSelected] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const { fail, toast } = useFeedback();
+
+  const load = useCallback(async () => {
+    try {
+      const [entries, services] = await Promise.all([
+        api.get<BackupEntry[]>("/api/backups"),
+        api.get<string[]>("/api/backups/candidates"),
+      ]);
+      setBackups(entries);
+      setCandidates(services);
+      setSelected((value) => services.includes(value) ? value : services[0] ?? "");
+      setLoaded(true);
+    } catch (error) {
+      fail(error);
+    }
+  }, [fail]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useLiveEvents("jobs", (data) => {
+    const job = data as { title?: string; state?: string };
+    if (job.title?.startsWith("Backup ") && job.state === "DONE") void load();
+  });
+
+  const create = async () => {
+    try {
+      await api.post("/api/backups", { service: selected });
+      toast("Backup gestartet. Den Fortschritt findest du bei den Jobs oben.");
+    } catch (error) {
+      fail(error);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader title="Backups" sub="Manuelle Sicherungen angehaltener statischer Services auf der Head-Node." />
+      <Notice>
+        Nur manuell gestoppte statische Services auf der Head-Node können derzeit gesichert werden.
+        Während der Sicherung keine Dateien außerhalb des Panels bearbeiten. Zeitpläne, Worker,
+        vollständige NexoNet-Backups und Wiederherstellung im Panel sind noch nicht verfügbar.
+      </Notice>
+      <div className="row" style={{ margin: "16px 0" }}>
+        <select value={selected} onChange={(event) => setSelected(event.target.value)} aria-label="Service">
+          {candidates.length === 0 && <option value="">Kein geeigneter Service</option>}
+          {candidates.map((service) => <option key={service} value={service}>{service}</option>)}
+        </select>
+        <button className="btn primary" disabled={!selected} onClick={create}>Backup erstellen</button>
+        <button className="btn" onClick={() => void load()}>Aktualisieren</button>
+      </div>
+      <p className="muted small">Pro Service bleiben die letzten fünf erfolgreich erstellten Backups erhalten.</p>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Service</th><th>Erstellt</th><th>Größe</th><th /></tr></thead>
+          <tbody>
+            {backups.map((backup) => (
+              <tr key={`${backup.service}/${backup.file}`}>
+                <td>{backup.service}</td><td>{dateTime(backup.createdAt)}</td><td>{bytes(backup.size)}</td>
+                <td className="actions">
+                  <a className="btn small" href={`/api/backups/${enc(backup.service)}/${enc(backup.file)}`}>Herunterladen</a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {loaded && backups.length === 0 && <Empty title="Noch keine Backups vorhanden" />}
+      </div>
+    </>
+  );
+}

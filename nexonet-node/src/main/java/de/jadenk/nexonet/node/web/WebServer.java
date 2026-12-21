@@ -125,6 +125,7 @@ public final class WebServer {
 
         new AuthRoutes(s, this).register(app);
         new ServiceRoutes(s).register(app);
+        new BackupRoutes(s).register(app);
         new TaskRoutes(s).register(app);
         new TemplateRoutes(s).register(app);
         new SoftwareRoutes(s).register(app);

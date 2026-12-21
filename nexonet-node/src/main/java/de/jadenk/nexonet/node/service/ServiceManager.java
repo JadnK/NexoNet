@@ -136,6 +136,8 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     private final EvacuationReservations evacuationReservations = new EvacuationReservations();
     private final Map<String, RingBuffer<String>> consoles = new ConcurrentHashMap<>();
     private final Set<String> restartRequests = ConcurrentHashMap.newKeySet();
+    private final Map<String, Object> fileLocks = new ConcurrentHashMap<>();
+    private final Set<String> backingUp = ConcurrentHashMap.newKeySet();
     private final Map<String, Deque<Long>> crashes = new ConcurrentHashMap<>();
     private final Map<String, Long> backoffUntil = new ConcurrentHashMap<>();
     private final Map<String, String> taskStatus = new ConcurrentHashMap<>();
@@ -162,6 +164,40 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
 
     private static String key(String name) {
         return name.toLowerCase(Locale.ROOT);
+    }
+
+    public Object fileLock(String name) {
+        return fileLocks.computeIfAbsent(key(name), ignored -> new Object());
+    }
+
+    @FunctionalInterface
+    public interface StoppedStaticWork {
+        void run(NodeHandle node, ServiceInfo info) throws IOException;
+    }
+
+    public void withStoppedStaticBackup(String name, StoppedStaticWork work) throws IOException {
+        synchronized (fileLock(name)) {
+            ServiceInfo info;
+            NodeHandle node;
+            synchronized (this) {
+                info = findAny(name).orElseThrow(() -> new IOException("Service nicht gefunden"));
+                if (!info.staticService || info.state != ServiceState.STOPPED || !info.held) {
+                    throw new IOException("Nur manuell angehaltene statische Services können gesichert werden");
+                }
+                node = filesNode(info.name);
+                if (!node.local()) {
+                    throw new IOException("Worker-Backups sind noch nicht verfügbar");
+                }
+                if (!backingUp.add(key(info.name))) {
+                    throw new IOException("Backup für diesen Service läuft bereits");
+                }
+            }
+            try {
+                work.run(node, info);
+            } finally {
+                backingUp.remove(key(info.name));
+            }
+        }
     }
 
     /* ---------------------------------------------------------------- queries */
@@ -307,6 +343,9 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
 
     /** Deletes the saved files of a stopped static service on the node it last ran on. */
     public synchronized void deleteStaticData(String name) throws IOException {
+        if (backingUp.contains(key(name))) {
+            throw new IOException("Service wird gerade gesichert");
+        }
         if (services.containsKey(key(name))) {
             throw new IOException(name + " läuft noch – stoppe den Service zuerst");
         }
@@ -436,6 +475,9 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             throw new IOException("Die Minecraft-EULA wurde noch nicht akzeptiert (Einstellungen → Netzwerk)");
         }
         String name = forcedName != null ? forcedName : nextName(task);
+        if (backingUp.contains(key(name))) {
+            throw new IOException("Service wird gerade gesichert");
+        }
         if (services.containsKey(key(name))) {
             throw new IOException("Service " + name + " läuft bereits");
         }

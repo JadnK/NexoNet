@@ -252,6 +252,12 @@ Wer weiter per SFTP hochladen will, gibt sich und NexoNet gemeinsam Rechte – s
 
 ## Backup
 
+Im Panel unter **Backups** können manuell gestoppte statische Services auf der Head-Node
+gesichert und die letzten fünf Archive heruntergeladen werden. Während der Sicherung dürfen
+Dateien nicht außerhalb des Panels verändert werden. Worker, laufende und dynamische Services,
+automatische Sicherungen und ein Import über das Panel werden noch nicht unterstützt.
+Der Zugriff erfordert das globale Recht `backup.manage`; Backups können sensible Daten enthalten.
+
 Wichtig sind:
 
 | Pfad | Inhalt |

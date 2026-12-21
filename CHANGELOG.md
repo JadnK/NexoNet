@@ -7,7 +7,7 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 ## [Unveröffentlicht]
 
 ### In Vorbereitung
-- Interner Speicherbaustein für geprüfte Server-Backups mit begrenzter Aufbewahrung und Wiederherstellung in ein neues Verzeichnis; noch nicht im Panel oder für automatische Backups verfügbar.
+- Neuer Backup-Bereich für manuelle Sicherungen gestoppter statischer Services auf der Head-Node, mit Download und fünf Sicherungen pro Service. Automatische Sicherungen, Worker und Wiederherstellung im Panel sind noch nicht verfügbar.
 
 ## [2.1.0] – 2026-12-21
 
