@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.4.2] – 2026-12-22
+
+### Behoben
+- Strafen in derselben Millisekunde wurden in zufälliger Reihenfolge angezeigt; die neueste steht jetzt immer oben. Damit schlägt auch der Test im Build nicht mehr gelegentlich fehl.
+
 ## [2.4.1] – 2026-12-22
 
 ### Behoben
