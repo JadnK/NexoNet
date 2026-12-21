@@ -71,4 +71,26 @@ class ServiceTaskTest {
         proxy.networkFeatures = false;
         assertFalse(proxy.effectiveTemplates().contains("global-proxy"));
     }
+
+    @Test
+    void restartScheduleChecksTimeZoneDaysAndWarning() {
+        ServiceTask task = ServiceTask.defaults("Lobby", Environment.PAPER);
+        task.validate();
+        assertFalse(task.autoRestart.enabled);
+        task.autoRestart.enabled = true;
+        task.autoRestart.time = "25:00";
+        assertThrows(IllegalArgumentException.class, task::validate);
+        task.autoRestart.time = "04:30";
+        task.autoRestart.zone = "Not/AZone";
+        assertThrows(IllegalArgumentException.class, task::validate);
+        task.autoRestart.zone = "Europe/Berlin";
+        task.autoRestart.days = new ArrayList<>();
+        assertThrows(IllegalArgumentException.class, task::validate);
+        task.autoRestart.days = new ArrayList<>(List.of(1, 7, 1));
+        task.autoRestart.warningSeconds = 121;
+        assertThrows(IllegalArgumentException.class, task::validate);
+        task.autoRestart.warningSeconds = 60;
+        task.validate();
+        assertEquals(List.of(1, 7), task.autoRestart.days);
+    }
 }

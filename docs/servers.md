@@ -44,6 +44,20 @@ weiterhin dazu, wenn sie fehlen oder aktualisiert wurden.
 
 *Dateien löschen* oben rechts setzt den Server komplett zurück – beim nächsten Start beginnt er neu.
 
+## Geplanter Neustart
+
+Im Task-Editor unter **Automatischer Neustart** Uhrzeit, Zeitzone, Wochentage, Vorwarnung
+(0–120 Sekunden) und Nachricht einstellen. Der Plan betrifft laufende Services des Tasks;
+gestoppte Services bleiben gestoppt. Dynamische Services behalten wie üblich nur ihre
+konfigurierten dauerhaften Pfade. Änderungen benötigen `tasks.resources`. Die Vorwarnung
+erfolgt bei verbundenen Bridges im Spiel, andernfalls über `say`; bei Proxies ist eine
+verbundene Bridge für die Meldung erforderlich. Fehler stehen im Node-Log.
+
+Der Plan läuft nur, während die Head-Node läuft. Ein Termin wird pro Tag höchstens einmal
+ausgelöst und nicht nachgeholt, wenn NexoNet zum Zeitpunkt der Vorwarnung ausgeschaltet war.
+Bei der Zeitumstellung werden übersprungene Uhrzeiten auf die nächste gültige Uhrzeit verschoben;
+eine doppelt vorkommende Uhrzeit wird nur beim ersten Auftreten berücksichtigt.
+
 ### Ältere Tasks
 
 Hatte ein statischer Task vor Version 1.4 ein eigenes Template, nutzt NexoNet es nicht mehr. Das

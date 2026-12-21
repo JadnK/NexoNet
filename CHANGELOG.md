@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.11.0] – 2026-12-21
+
+### Neu
+- Planmäßige Service-Neustarts pro Task mit Uhrzeit, Zeitzone, Wochentagen und Vorwarnung
+
 ## [1.10.0] – 2026-12-21
 
 ### Neu

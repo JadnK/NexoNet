@@ -34,6 +34,7 @@ const EMPTY: Task = {
   persistentPaths: [],
   startOrder: 10,
   autoScale: { enabled: false, playerThreshold: 80, idleStopSeconds: 300 },
+  autoRestart: { enabled: false, time: "04:00", zone: "Europe/Berlin", days: [1, 2, 3, 4, 5, 6, 7], warningSeconds: 60, message: "Geplanter Server-Neustart" },
 };
 
 function lines(value: string) {
@@ -341,6 +342,33 @@ export default function TaskEditor() {
                 </Field>
               </div>
             )}
+            </Locked>
+          </div>
+        </div>
+
+        <div className="form-block">
+          <div className="explain">
+            <h2>Automatischer Neustart</h2>
+            <p>Startet laufende Services dieses Tasks zur gewählten Uhrzeit neu. Gestoppte Services bleiben aus.</p>
+            <p>Bei dynamischen Services bleiben wie sonst nur die eingestellten dauerhaften Dateien erhalten.</p>
+          </div>
+          <div className="fields">
+            <Locked when={!mayResources} right="tasks.resources">
+              <Check checked={task.autoRestart.enabled} onChange={(v) => set("autoRestart", { ...task.autoRestart, enabled: v })}
+                label="Automatischen Neustart aktivieren" />
+              {task.autoRestart.enabled && <>
+                <div className="grid-2">
+                  <Field label="Uhrzeit"><input type="time" value={task.autoRestart.time} onChange={(e) => set("autoRestart", { ...task.autoRestart, time: e.target.value })} /></Field>
+                  <Field label="Zeitzone" hint="IANA-Name, z. B. Europe/Berlin"><input value={task.autoRestart.zone} onChange={(e) => set("autoRestart", { ...task.autoRestart, zone: e.target.value })} /></Field>
+                  <Field label="Vorwarnung in Sekunden" hint="0 bis 120; 0 deaktiviert die Meldung"><input type="number" min={0} max={120} value={task.autoRestart.warningSeconds} onChange={(e) => set("autoRestart", { ...task.autoRestart, warningSeconds: Number(e.target.value) })} /></Field>
+                  <Field label="Nachricht"><input maxLength={120} value={task.autoRestart.message} onChange={(e) => set("autoRestart", { ...task.autoRestart, message: e.target.value })} /></Field>
+                </div>
+                <div className="field"><span className="label">Wochentage</span>
+                  {["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"].map((day, i) =>
+                    <Check key={day} label={day} checked={task.autoRestart.days.includes(i + 1)}
+                      onChange={(on) => set("autoRestart", { ...task.autoRestart, days: on ? [...task.autoRestart.days, i + 1] : task.autoRestart.days.filter((d) => d !== i + 1) })} />)}
+                </div>
+              </>}
             </Locked>
           </div>
         </div>

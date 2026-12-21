@@ -566,8 +566,28 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
 
     public void restart(String name) throws IOException {
         ServiceInfo info = require(name);
-        restartRequests.add(key(info.name));
-        nodeOf(info).stopService(info.name);
+        String key = key(info.name);
+        restartRequests.add(key);
+        try {
+            nodeOf(info).stopService(info.name);
+        } catch (IOException | RuntimeException e) {
+            restartRequests.remove(key);
+            throw e;
+        }
+    }
+
+    /** Warns players of one service, rather than the whole network. */
+    public void announceServiceRestart(ServiceInfo info, int seconds, String reason) throws IOException {
+        if (info.proxy()) {
+            if (!info.bridgeConnected) throw new IOException("Proxy-Bridge nicht verbunden");
+            nodeOf(info).sendBridge(info.name, Json.object().put("t", Protocol.BROADCAST)
+                    .put("message", info.name + " startet in " + seconds + " Sekunden neu: " + reason));
+        } else if (info.bridgeConnected && !info.bridgeOutdated) {
+            nodeOf(info).sendBridge(info.name, Json.object().put("t", Protocol.RESTART_NOTICE)
+                    .put("seconds", seconds).put("reason", reason).put("title", "Server startet neu"));
+        } else {
+            command(info.name, "say Server startet in " + seconds + " Sekunden neu: " + reason);
+        }
     }
 
     public void command(String name, String line) throws IOException {

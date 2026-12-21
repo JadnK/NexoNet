@@ -225,6 +225,8 @@ public final class NexoNet {
         }
 
         AutoScaler autoScaler = new AutoScaler(tasks, services);
+        de.jadenk.nexonet.node.scheduler.RestartScheduler restarts =
+                new de.jadenk.nexonet.node.scheduler.RestartScheduler(tasks, services, settings);
         Updater updater = new Updater(programArgs, NexoNet::exitAsync);
         // In-game ranks: NexoNet keeps them and pushes them to LuckPerms on every server and proxy.
         RankService ranks = new RankService(db, audit, settings);
@@ -263,6 +265,7 @@ public final class NexoNet {
         final BridgeServer finalBridge = bridge;
         shutdownSteps.add(0, () -> {
             autoScaler.stop();
+            restarts.stop();
             if (finalHost != null) {
                 finalHost.shutdown();
             }
@@ -291,6 +294,7 @@ public final class NexoNet {
                     └───────────────────────────────────────────────────────────┘""", url, token);
         }
         autoScaler.start();
+        restarts.start();
         // Players get a 10 second countdown on every server before an update restarts NexoNet (and its servers).
         updater.beforeRestart(() -> {
             int players = services.announceRestart(RESTART_COUNTDOWN_SECONDS, "Softwareupdate");

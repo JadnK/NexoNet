@@ -75,6 +75,17 @@ public final class ServiceTask {
     public int startOrder = 10;
 
     public AutoScale autoScale = new AutoScale();
+    public AutoRestart autoRestart = new AutoRestart();
+
+    public static final class AutoRestart {
+        public boolean enabled = false;
+        /** Time and weekdays in the configured time zone; ISO weekdays: Monday = 1. */
+        public String time = "04:00";
+        public String zone = "Europe/Berlin";
+        public List<Integer> days = new ArrayList<>(List.of(1, 2, 3, 4, 5, 6, 7));
+        public int warningSeconds = 60;
+        public String message = "Geplanter Server-Neustart";
+    }
 
     public static final class AutoScale {
         public boolean enabled = false;
@@ -138,6 +149,23 @@ public final class ServiceTask {
     }
 
     public void validate() {
+        if (autoRestart == null) autoRestart = new AutoRestart();
+        try {
+            if (autoRestart.time == null || !autoRestart.time.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]"))
+                throw new IllegalArgumentException("Neustart-Uhrzeit: HH:mm");
+            java.time.ZoneId.of(autoRestart.zone);
+        } catch (java.time.DateTimeException | NullPointerException e) {
+            throw new IllegalArgumentException("Ungültige Zeitzone für den automatischen Neustart");
+        }
+        if (autoRestart.days == null || autoRestart.days.isEmpty()
+                || autoRestart.days.stream().anyMatch(d -> d == null || d < 1 || d > 7))
+            throw new IllegalArgumentException("Mindestens einen gültigen Wochentag auswählen");
+        autoRestart.days = new ArrayList<>(new java.util.LinkedHashSet<>(autoRestart.days));
+        if (autoRestart.warningSeconds < 0 || autoRestart.warningSeconds > 120)
+            throw new IllegalArgumentException("Neustart-Vorwarnung: 0 bis 120 Sekunden");
+        if (autoRestart.message == null || autoRestart.message.isBlank() || autoRestart.message.length() > 120
+                || autoRestart.message.chars().anyMatch(Character::isISOControl))
+            throw new IllegalArgumentException("Neustart-Nachricht: 1–120 Zeichen, ohne Zeilenumbrüche");
         if (name == null || !name.matches(NAME_PATTERN)) {
             throw new IllegalArgumentException("Task-Name: 1–24 Zeichen, nur Buchstaben, Zahlen, _ und -");
         }
