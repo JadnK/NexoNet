@@ -109,7 +109,7 @@ export default function Login() {
                 </Field>
               )}
               <button className="btn primary" disabled={busy} type="submit">
-                {mode === "forgot" ? "Link anfordern" : mode === "reset" ? "Passwort ändern" : needCode ? "Bestätigen" : "Anmelden"}
+                {mode === "forgot" ? "Link anfordern" : mode === "reset" ? "Passwort festlegen" : needCode ? "Bestätigen" : "Anmelden"}
               </button>
               {mode !== "login" && (
                 <button type="button" className="btn ghost" onClick={() => { setMode("login"); setError(null); setMessage(""); if (resetToken) navigate("/", { replace: true }); }}>

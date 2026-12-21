@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- Neue Benutzer können per E-Mail eingeladen werden und ihr Passwort über einen einmaligen Link selbst festlegen; alternativ bleibt die manuelle Passwortvergabe möglich.
+
 ## [1.14.0] – 2026-12-21
 
 ### Neu

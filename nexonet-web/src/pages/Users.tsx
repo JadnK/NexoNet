@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type Role, type Task, type User } from "../api";
+import { api, ApiError, type Role, type Task, type User } from "../api";
 import { useAuth } from "../auth";
 import { relTime } from "../format";
 import { Check, Field, Lamp, Modal, PageHeader, useFeedback, useLoad } from "../ui";
@@ -90,6 +90,16 @@ export default function Users() {
                   <button className="btn ghost small" onClick={() => setEditing(user)}>
                     Bearbeiten
                   </button>
+                  {!user.disabled && user.email && (
+                    <button className="btn ghost small" onClick={async () => {
+                      if (await confirm({ title: `Passwort-Link an ${user.username} senden?`,
+                        text: "Der neue Link ersetzt vorherige Passwort-Links. Das aktuelle Passwort bleibt bis zur Verwendung gültig.",
+                        confirm: "Link senden" }))
+                        run(() => api.post(`/api/users/${user.id}/invitation`), `Passwort-Link an ${user.username} gesendet`);
+                    }}>
+                      Passwort-Link senden
+                    </button>
+                  )}
                   {user.totpEnabled && (
                     <button className="btn ghost small" onClick={() => run(() => api.post(`/api/users/${user.id}/reset-2fa`), `2FA von ${user.username} entfernt`)}>
                       2FA zurücksetzen
@@ -153,6 +163,8 @@ function UserDialog({
   const [username, setUsername] = useState(user?.username ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [password, setPassword] = useState("");
+  const [invite, setInvite] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [roleIds, setRoleIds] = useState<number[]>(user?.roles.map((r) => r.id) ?? []);
   const [disabled, setDisabled] = useState(user?.disabled ?? false);
   const [access, setAccess] = useState<string[]>(user?.access ?? ownLimit);
@@ -165,23 +177,32 @@ function UserDialog({
   const others = access.filter((a) => !a.startsWith("#") && !tasks.some((t) => t.name.toLowerCase() === a.toLowerCase()));
 
   const save = async () => {
+    if (saving) return;
     const limit = limited ? access : [];
     if (limited && limit.length === 0) {
       fail(new Error("Wähle mindestens eine Kategorie oder einen Task – oder gib Zugriff auf alles."));
       return;
     }
+    if (!user && !invite && !password) {
+      fail(new Error("Bitte ein Passwort festlegen oder die Einladung per E-Mail wählen."));
+      return;
+    }
+    setSaving(true);
     try {
       if (user) {
         await api.put(`/api/users/${user.id}`, { email, roleIds, disabled, access: limit });
         if (password) await api.post(`/api/users/${user.id}/password`, { password });
         toast(`${user.username} gespeichert`);
       } else {
-        await api.post("/api/users", { username, email, password, roleIds, access: limit });
-        toast(`${username} angelegt`);
+        await api.post("/api/users", { username, email, password: invite ? "" : password, roleIds, access: limit });
+        toast(invite ? `${username} angelegt und Einladungs-E-Mail gesendet` : `${username} angelegt`);
       }
       onSaved();
     } catch (e) {
       fail(e);
+      if (e instanceof ApiError && e.data.userCreated === true) onSaved();
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -194,7 +215,7 @@ function UserDialog({
           <button className="btn ghost" onClick={onClose}>
             Abbrechen
           </button>
-          <button className="btn primary" onClick={save}>
+          <button className="btn primary" onClick={save} disabled={saving}>
             {user ? "Speichern" : "Anlegen"}
           </button>
         </>
@@ -208,9 +229,11 @@ function UserDialog({
       <Field label="E-Mail-Adresse" hint={user ? "Für Passwort-Wiederherstellung und ausgewählte Benachrichtigungen." : "Für dieses Konto erforderlich."}>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
       </Field>
-      <Field label={user ? "Neues Passwort" : "Passwort"} hint={user ? "Leer lassen, um es nicht zu ändern. Ändern meldet den Benutzer überall ab." : "Mindestens 10 Zeichen"}>
+      {!user && <Check checked={invite} onChange={setInvite} label="Einladungslink per E-Mail senden"
+        hint="Der Benutzer legt sein Passwort selbst fest. Erfordert den E-Mail-Dienst und eine öffentliche HTTPS-Panel-Adresse. Der Link ist 24 Stunden gültig." />}
+      {(user || !invite) && <Field label={user ? "Neues Passwort" : "Passwort"} hint={user ? "Leer lassen, um es nicht zu ändern. Ändern meldet den Benutzer überall ab." : "Mindestens 10 Zeichen"}>
         <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-      </Field>
+      </Field>}
       <div className="field">
         <span className="label">Rollen</span>
         {roles.map((role) => (

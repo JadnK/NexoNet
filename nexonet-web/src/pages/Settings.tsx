@@ -414,7 +414,7 @@ export default function Settings() {
       <div className="form-block">
         <div className="explain">
           <h2>E-Mail</h2>
-          <p>SMTP für Passwort-Wiederherstellung und ausgewählte Netzwerkereignisse. Deaktivieren schaltet den gesamten Versand ab.</p>
+          <p>SMTP für Einladungen, Passwort-Wiederherstellung und ausgewählte Netzwerkereignisse. Deaktivieren schaltet den gesamten Versand ab.</p>
           <p>Ereignis-Mails können Informationen über das gesamte Netzwerk enthalten. Wähle nur vertrauenswürdige Empfänger.</p>
         </div>
         <div className="fields">

@@ -73,6 +73,16 @@ public final class MailService {
                 base + "/reset-password#reset=" + token));
     }
 
+    public void invitation(UserService.User user, String token) throws MessagingException {
+        if (!resetAvailable()) throw new IllegalArgumentException("E-Mail-Dienst und öffentliche HTTPS-Panel-Adresse müssen eingerichtet sein");
+        String base = settings.get("mail.publicUrl").replaceAll("/+$", "");
+        send(user.email(), "Einladung zu NexoNet",
+                "Für dich gibt es das Konto " + user.username() + ". "
+                        + "Lege über den Link dein eigenes Passwort fest. Der Link ist 24 Stunden gültig und kann nur einmal verwendet werden. "
+                        + "Falls du keine Einladung erwartest, ignoriere diese Nachricht.",
+                base + "/reset-password#reset=" + token, "Passwort festlegen");
+    }
+
     @FunctionalInterface
     private interface Delivery {
         void send() throws MessagingException;
@@ -96,6 +106,10 @@ public final class MailService {
     }
 
     private void send(String recipient, String subject, String text, String link) throws MessagingException {
+        send(recipient, subject, text, link, "Passwort zurücksetzen");
+    }
+
+    private void send(String recipient, String subject, String text, String link, String linkLabel) throws MessagingException {
         String host = settings.get("mail.host");
         String from = settings.get("mail.from");
         if (host.isBlank() || from.isBlank()) throw new IllegalArgumentException("SMTP-Server und Absender fehlen");
@@ -117,7 +131,7 @@ public final class MailService {
         message.setFrom(new InternetAddress(from));
         message.setRecipient(Message.RecipientType.TO, new InternetAddress(recipient));
         message.setSubject(subject, StandardCharsets.UTF_8.name());
-        message.setContent(html(settings.get("network.name"), subject, text, link), "text/html; charset=UTF-8");
+        message.setContent(html(settings.get("network.name"), subject, text, link, linkLabel), "text/html; charset=UTF-8");
         String username = settings.get("mail.username");
         try (Transport transport = session.getTransport("smtp")) {
             if (username.isBlank()) transport.connect();
@@ -127,13 +141,18 @@ public final class MailService {
     }
 
     static String html(String network, String title, String text, String link) {
+        return html(network, title, text, link, "Passwort zurücksetzen");
+    }
+
+    static String html(String network, String title, String text, String link, String linkLabel) {
         return "<!doctype html><html lang=\"de\"><body style=\"margin:0;background:#111b18;color:#e9eee9;font-family:Arial,sans-serif\">"
                 + "<div style=\"max-width:560px;margin:32px auto;padding:32px;background:#1c2a24;border-top:4px solid #e3b23c;border-radius:8px\">"
                 + "<p style=\"color:#e3b23c;font-weight:bold\">NEXONET · " + escape(network) + "</p>"
                 + "<h1 style=\"font-size:24px\">" + escape(title) + "</h1><p style=\"line-height:1.6\">"
                 + escape(text).replace("\n", "<br>") + "</p>"
                 + (link == null ? "" : "<p><a style=\"display:inline-block;background:#e3b23c;color:#17221c;padding:12px 20px;"
-                        + "border-radius:4px;text-decoration:none;font-weight:bold\" href=\"" + escape(link) + "\">Passwort zurücksetzen</a></p>")
+                        + "border-radius:4px;text-decoration:none;font-weight:bold\" href=\"" + escape(link) + "\">"
+                        + escape(linkLabel) + "</a></p>")
                 + "<p style=\"color:#aab8ad;font-size:12px\">Automatische Nachricht von NexoNet</p></div></body></html>";
     }
 

@@ -6,6 +6,7 @@ import de.jadenk.nexonet.node.auth.AccessContext;
 import de.jadenk.nexonet.node.auth.Permission;
 import de.jadenk.nexonet.node.auth.PermissionSet;
 import de.jadenk.nexonet.node.auth.UserService;
+import de.jadenk.nexonet.node.util.Ids;
 import io.javalin.Javalin;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.ForbiddenResponse;
@@ -15,6 +16,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Users and roles. Every change goes through an escalation check: nobody can create, assign or
@@ -23,10 +26,22 @@ import java.util.Map;
  */
 final class UserRoutes {
 
+    private static final Logger LOG = LoggerFactory.getLogger(UserRoutes.class);
+    private static final long INVITATION_TTL_MS = 24 * 60 * 60_000L;
     private final HeadServices s;
 
     UserRoutes(HeadServices services) {
         this.s = services;
+    }
+
+    private boolean deliverInvitation(UserService.User user, String token) {
+        try {
+            s.mail().invitation(user, token);
+            return true;
+        } catch (jakarta.mail.MessagingException | IllegalArgumentException e) {
+            LOG.warn("Einladungs-E-Mail für Benutzer {} konnte nicht versendet werden: {}", user.username(), e.getMessage());
+            return false;
+        }
     }
 
     private List<Long> roleIds(JsonNode body) {
@@ -113,10 +128,39 @@ final class UserRoutes {
             requireCoversLimit(access, limit);
             requireCovers(access, grantsOf(roles), limit, "Diese Rollenzuweisung");
             String email = UserService.validateEmail(body.path("email").asText(""), true);
-            UserService.User user = s.users().createUser(Api.required(body, "username").trim(), Api.required(body, "password"),
-                    email, roles, limit);
+            String username = Api.required(body, "username").trim();
+            String password = body.path("password").asText("");
+            boolean invite = password.isEmpty();
+            if (invite && !s.mail().resetAvailable())
+                throw new BadRequestResponse("Für Einladungen E-Mail und die öffentliche HTTPS-Panel-Adresse einrichten oder ein Passwort festlegen");
+            String token = invite ? Ids.token(32) : null;
+            UserService.User user = invite
+                    ? s.users().createInvitedUser(username, email, roles, limit, token, System.currentTimeMillis() + INVITATION_TTL_MS)
+                    : s.users().createUser(username, password, email, roles, limit);
             s.audit().log(access, "user.create", user.username(), limit.isEmpty() ? null : "Zugriff: " + String.join(", ", limit));
+            if (invite && !deliverInvitation(user, token)) {
+                ctx.status(502).json(Map.of("error", "Konto wurde angelegt, aber die Einladungs-E-Mail konnte nicht versendet werden. "
+                        + "SMTP-Einstellungen prüfen und den Passwort-Link bei diesem Benutzer erneut senden.", "userCreated", true));
+                return;
+            }
             ctx.status(201).json(user);
+        });
+
+        app.post("/api/users/{id}/invitation", ctx -> {
+            AccessContext access = Api.access(ctx);
+            UserService.User target = user(Long.parseLong(ctx.pathParam("id")));
+            requireCanManage(access, target);
+            if (target.disabled()) throw new BadRequestResponse("Deaktivierte Konten können keine Einladung erhalten");
+            UserService.validateEmail(target.email(), true);
+            if (!s.mail().resetAvailable()) throw new BadRequestResponse("E-Mail-Dienst und öffentliche HTTPS-Panel-Adresse müssen eingerichtet sein");
+            String token = Ids.token(32);
+            s.users().createPasswordReset(target.id(), token, System.currentTimeMillis() + INVITATION_TTL_MS);
+            s.audit().log(access, "user.invitation", target.username());
+            if (!deliverInvitation(target, token)) {
+                ctx.status(502).json(Map.of("error", "E-Mail konnte nicht versendet werden. SMTP-Einstellungen prüfen und erneut versuchen."));
+                return;
+            }
+            ctx.json(Api.ok());
         });
 
         app.put("/api/users/{id}", ctx -> {
@@ -133,6 +177,7 @@ final class UserRoutes {
             if (target.id() == access.userId() && !limit.equals(target.access()) && access.permissions().limited()) {
                 throw new BadRequestResponse("Deinen eigenen Zugriff kann nur jemand ohne Beschränkung ändern");
             }
+
             if (target.id() == access.userId() && disabled) {
                 throw new BadRequestResponse("Du kannst dich nicht selbst deaktivieren");
             }

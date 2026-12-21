@@ -39,6 +39,15 @@ zum Beispiel `https://panel.example.com`. Der Reverse-Proxy muss HTTPS für das 
 Adressen bestehender Benutzer können unter **Benutzer → Bearbeiten** ergänzt werden. Neue Benutzer
 und das erste Admin-Konto benötigen eine Adresse; jede nichtleere Adresse darf nur einmal vorkommen.
 
+Beim Anlegen eines Benutzers ist **Einladungslink per E-Mail senden** vorausgewählt. Der Empfänger
+legt sein Passwort über den einmaligen, 24 Stunden gültigen Link selbst fest. Alternativ kann beim
+Anlegen ein Passwort manuell gesetzt werden; das funktioniert auch ohne E-Mail-Dienst. Das erste
+Admin-Konto wird weiterhin bei der Einrichtung mit Passwort angelegt.
+Schlägt der Versand fehl, bleibt das Konto bestehen und die Verwaltung meldet den Fehler. Nach
+Korrektur der SMTP-Einstellungen kann unter **Benutzer → Passwort-Link senden** ein neuer Link
+verschickt werden. Ein neuer Link ersetzt den bisherigen; ein bestehendes Passwort bleibt bis zur
+Verwendung gültig.
+
 Für Ereignis-Mails die gewünschten Benutzer explizit als Empfänger auswählen und die einzelnen
 Ereignisse einschalten. Die Auswahl ist unabhängig von Discord. Deaktivierte Konten und Konten ohne
 Adresse erhalten keine Ereignis-Mails. Die Nachrichten können Details zum gesamten Netzwerk enthalten;
@@ -51,7 +60,7 @@ meldet bestehende Panel-Sitzungen ab, lässt API-Tokens und eine eingerichtete Z
 jedoch unverändert. Eine Änderung der Adresse oder des Passworts sowie das Deaktivieren des Kontos
 machen vorhandene Links ungültig. Alternativ bleibt `reset-password name` auf der Head-Konsole nutzbar.
 
-Beim Ausschalten werden weder Ereignis- noch Passwort-E-Mails versendet; die Wiederherstellung per
+Beim Ausschalten werden weder Ereignis-, Einladungs- noch Passwort-E-Mails versendet; die Wiederherstellung per
 E-Mail ist ebenfalls abgeschaltet. SMTP-Fehler stehen im Log. Das SMTP-Passwort wird nicht an das
 Panel zurückgegeben, liegt aber in der Datenbank der Head-Node: Datenverzeichnis und Backups müssen
 entsprechend geschützt werden.

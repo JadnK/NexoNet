@@ -3,6 +3,7 @@ package de.jadenk.nexonet.node.auth;
 import at.favre.lib.crypto.bcrypt.BCrypt;
 import com.fasterxml.jackson.core.type.TypeReference;
 import de.jadenk.nexonet.node.db.Database;
+import de.jadenk.nexonet.node.util.Ids;
 import de.jadenk.nexonet.node.util.Json;
 
 import java.nio.charset.StandardCharsets;
@@ -163,6 +164,19 @@ public final class UserService {
     }
 
     public User createUser(String username, String password, String email, Collection<Long> roleIds, List<String> access) {
+        return createUser(username, password, email, roleIds, access, null, 0);
+    }
+
+    public User createInvitedUser(String username, String email, Collection<Long> roleIds, List<String> access,
+                                  String token, long expiresAt) {
+        if (token == null || !token.matches("[A-Za-z0-9_-]{43}") || expiresAt <= System.currentTimeMillis())
+            throw new IllegalArgumentException("Ungültiger Einladungslink");
+        validateEmail(email, true);
+        return createUser(username, Ids.token(32), email, roleIds, access, token, expiresAt);
+    }
+
+    private User createUser(String username, String password, String email, Collection<Long> roleIds, List<String> access,
+                            String invitationToken, long expiresAt) {
         validateUsername(username);
         validatePassword(password);
         String cleanEmail = validateEmail(email, false);
@@ -182,6 +196,10 @@ public final class UserService {
                     username, hash, now, now, accessJson, cleanEmail);
             for (Long roleId : new LinkedHashSet<>(roleIds)) {
                 Database.update(c, "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", newId, roleId);
+            }
+            if (invitationToken != null) {
+                Database.update(c, "INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
+                        newId, Ids.sha256Hex(invitationToken), expiresAt);
             }
             return newId;
         });

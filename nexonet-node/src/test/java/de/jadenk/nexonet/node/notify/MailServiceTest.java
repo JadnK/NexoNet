@@ -39,5 +39,20 @@ class MailServiceTest {
         assertTrue(html.contains("&lt;network&gt;"));
         assertTrue(html.contains("&lt;title&gt;"));
         assertTrue(html.contains("a=1&amp;b=2"));
+        String invitation = MailService.html("Netzwerk", "Einladung", "Hallo", "https://example.com/#reset=token", "Passwort festlegen");
+        assertTrue(invitation.contains(">Passwort festlegen</a>"));
+        assertTrue(invitation.contains("https://example.com/#reset=token"));
+    }
+
+    @Test
+    void invitationRequiresConfiguredMail() throws Exception {
+        try (Database db = new Database(dir.resolve("invitation.db"))) {
+            db.migrate();
+            UserService users = new UserService(db);
+            var user = users.createUser("Alice", "password-for-test", "alice@example.com", java.util.List.of(), java.util.List.of());
+            MailService mail = new MailService(new SettingsService(db), users);
+            assertThrows(IllegalArgumentException.class, () -> mail.invitation(user, "token"));
+            mail.shutdown();
+        }
     }
 }

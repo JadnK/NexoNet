@@ -16,6 +16,15 @@ Statuscode und `{"error": "…"}`.
 
 Für Plugins in Java gibt es eine fertige Bibliothek: [Java-API für Plugins](plugin-api.md).
 
+## Benutzer einladen
+
+`POST /api/users` legt mit `username`, `email`, `roleIds` und `access` ein Konto an. Ohne
+`password` wird eine Einladungs-E-Mail versendet; dazu müssen SMTP und die öffentliche
+HTTPS-Panel-Adresse eingerichtet sein. Mit `password` wird das Passwort direkt gesetzt.
+Bei einem Zustellfehler antwortet die API mit Status 502 und `userCreated: true`: Das Konto
+existiert bereits. `POST /api/users/{id}/invitation` versendet einen neuen einmaligen
+24-Stunden-Passwort-Link und ersetzt eventuell vorhandene Links.
+
 ## Wichtige Endpunkte
 
 **Services**
