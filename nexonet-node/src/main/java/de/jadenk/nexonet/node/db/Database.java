@@ -211,6 +211,15 @@ public final class Database implements AutoCloseable {
                 PRIMARY KEY (uuid, task)
             );
             """,
+            // 12: both sides of a Discord link as they were at the last sync, so only changes are passed on
+            """
+            CREATE TABLE discord_state (
+                uuid TEXT NOT NULL REFERENCES discord_links(uuid) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                value TEXT NOT NULL,
+                PRIMARY KEY (uuid, kind, value)
+            );
+            """,
     };
 
     private final Connection connection;

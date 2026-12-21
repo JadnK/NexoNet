@@ -229,9 +229,10 @@ export default function DiscordPage() {
       <div className="form-block">
         <div className="explain">
           <h2>Ränge und Rollen</h2>
-          <p><strong>Rang → Rolle:</strong> Wer den Rang im Spiel bekommt, bekommt die Rolle; wird er entfernt, geht die Rolle auch. Geerbte Ränge zählen nicht – ein Owner bekommt nicht nebenbei die Rollen der Ränge, von denen Owner erbt.</p>
-          <p><strong>Rolle → Rang:</strong> Wer die Rolle hat, bekommt den Rang. Geht die Rolle, wird nur ein so vergebener Rang wieder entfernt.</p>
-          <p><strong>Beide Richtungen:</strong> Die Seite, die sich zuletzt geändert hat, gewinnt.</p>
+          <p>Übertragen wird nur, was sich ändert. Rollen, die du in Discord von Hand gibst oder nimmst, bleiben so – auch wenn der Spieler den Rang im Spiel nicht hat.</p>
+          <p><strong>Rang → Rolle:</strong> Bekommt jemand den Rang im Spiel, bekommt er die Rolle; verliert er ihn, geht die Rolle. Geerbte Ränge zählen nicht.</p>
+          <p><strong>Rolle → Rang:</strong> Bekommt jemand die Rolle, bekommt er den Rang. Geht die Rolle, wird nur ein so vergebener Rang wieder entfernt.</p>
+          <p><strong>Beide Richtungen:</strong> Jede Änderung auf einer Seite wird auf die andere übertragen.</p>
         </div>
         <div className="fields">
           {!s.connected && <p className="muted small">Rollen lassen sich auswählen, sobald der Bot verbunden ist.</p>}

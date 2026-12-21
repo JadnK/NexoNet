@@ -379,6 +379,7 @@ public final class DiscordService {
         s.db().update("DELETE FROM discord_links WHERE discord_id = ? AND uuid <> ?", pending.discordId(), uuid);
         if (linkByUuid(uuid).filter(l -> !l.discordId().equals(pending.discordId())).isPresent()) {
             s.db().update("DELETE FROM discord_sync WHERE uuid = ?", uuid);
+            s.db().update("DELETE FROM discord_state WHERE uuid = ?", uuid);
         }
         s.db().update("INSERT INTO discord_links (uuid, name, discord_id, discord_name, linked_at) VALUES (?, ?, ?, ?, ?) "
                         + "ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, discord_id = excluded.discord_id, "
@@ -445,7 +446,11 @@ public final class DiscordService {
                 ? " – der Bot braucht „Rollen verwalten“ und seine Rolle muss über den zugeordneten Rollen stehen" : "";
     }
 
-    /** Brings one player in step: Discord roles that give ranks, and ranks that give roles. */
+    /**
+     * Passes on what changed since the last sync – a rank given or taken in the game, a role given or taken in
+     * Discord – and nothing else. A role someone gives by hand in Discord stays, even when the player does not have
+     * the matching rank in the game, and the other way round.
+     */
     void sync(Link link) throws IOException {
         List<Mapping> mappings = mappings();
         DiscordClient c = client;
@@ -459,12 +464,16 @@ public final class DiscordService {
         }
         Set<String> roles = new HashSet<>();
         member.path("roles").forEach(r -> roles.add(r.asText()));
-        Set<String> marked = new HashSet<>(s.db().query("SELECT grp FROM discord_sync WHERE uuid = ?",
+        Set<String> granted = new HashSet<>(s.db().query("SELECT grp FROM discord_sync WHERE uuid = ?",
                 rs -> rs.getString(1), link.uuid()));
+        Set<String> lastGroups = new HashSet<>(s.db().query(
+                "SELECT value FROM discord_state WHERE uuid = ? AND kind = 'group'", rs -> rs.getString(1), link.uuid()));
+        Set<String> lastRoles = new HashSet<>(s.db().query(
+                "SELECT value FROM discord_state WHERE uuid = ? AND kind = 'role'", rs -> rs.getString(1), link.uuid()));
         // only ranks the player was given himself: an owner who inherits "bürger" does not get the bürger role
         Set<String> direct = directGroups(link.uuid());
         Set<String> held = direct.isEmpty() ? Set.of("default") : direct;
-        Plan plan = plan(mappings, roles, held, direct, marked);
+        Plan plan = plan(mappings, roles, held, direct, lastGroups, lastRoles, granted);
 
         String base = "/guilds/" + guild() + "/members/" + link.discordId() + "/roles/";
         for (String role : plan.addRoles()) c.put(base + role);
@@ -475,12 +484,32 @@ public final class DiscordService {
                     + " " + String.join(" ", plan.removeGroups().stream().map(g -> "-" + g).toList()));
         }
         for (String group : plan.mark()) {
-            if (!marked.contains(group)) {
-                s.db().update("INSERT OR IGNORE INTO discord_sync (uuid, grp) VALUES (?, ?)", link.uuid(), group);
-            }
+            s.db().update("INSERT OR IGNORE INTO discord_sync (uuid, grp) VALUES (?, ?)", link.uuid(), group);
         }
         for (String group : plan.unmark()) {
             s.db().update("DELETE FROM discord_sync WHERE uuid = ? AND grp = ?", link.uuid(), group);
+        }
+        // remember both sides as they are now, so the next sync only sees what changes from here on
+        Set<String> nowGroups = new HashSet<>(held);
+        nowGroups.addAll(plan.addGroups());
+        nowGroups.removeAll(plan.removeGroups());
+        Set<String> nowRoles = new HashSet<>(roles);
+        nowRoles.addAll(plan.addRoles());
+        nowRoles.removeAll(plan.removeRoles());
+        Set<String> mappedGroups = new HashSet<>();
+        Set<String> mappedRoles = new HashSet<>();
+        mappings.forEach(m -> {
+            mappedGroups.add(m.group());
+            mappedRoles.add(m.role());
+        });
+        nowGroups.retainAll(mappedGroups);
+        nowRoles.retainAll(mappedRoles);
+        s.db().update("DELETE FROM discord_state WHERE uuid = ?", link.uuid());
+        for (String group : nowGroups) {
+            s.db().update("INSERT OR IGNORE INTO discord_state (uuid, kind, value) VALUES (?, 'group', ?)", link.uuid(), group);
+        }
+        for (String role : nowRoles) {
+            s.db().update("INSERT OR IGNORE INTO discord_state (uuid, kind, value) VALUES (?, 'role', ?)", link.uuid(), role);
         }
     }
 
@@ -489,10 +518,11 @@ public final class DiscordService {
     }
 
     /**
-     * What to change for one player. {@code marked}: ranks that came from Discord ({@code FROM_DISCORD}), or that
-     * both sides had at the last sync ({@code BOTH}) – so whichever side changed since then wins.
+     * What to pass on for one player. {@code lastGroups}/{@code lastRoles}: both sides at the last sync (empty for a
+     * new link, so linking only adds). {@code granted}: ranks that came from a Discord role.
      */
-    static Plan plan(List<Mapping> mappings, Set<String> roles, Set<String> effective, Set<String> direct, Set<String> marked) {
+    static Plan plan(List<Mapping> mappings, Set<String> roles, Set<String> held, Set<String> direct,
+                     Set<String> lastGroups, Set<String> lastRoles, Set<String> granted) {
         Set<String> addGroups = new LinkedHashSet<>();
         Set<String> removeGroups = new LinkedHashSet<>();
         Set<String> addRoles = new LinkedHashSet<>();
@@ -501,49 +531,26 @@ public final class DiscordService {
         Set<String> unmark = new HashSet<>();
         for (Mapping m : mappings) {
             boolean hasRole = roles.contains(m.role());
-            boolean hasGroup = effective.contains(m.group());
-            boolean was = marked.contains(m.group());
-            switch (m.direction()) {
-                case TO_DISCORD -> {
-                    if (hasGroup && !hasRole) addRoles.add(m.role());
-                    if (!hasGroup && hasRole) removeRoles.add(m.role());
-                }
-                case FROM_DISCORD -> {
-                    if (hasRole) {
-                        if (!hasGroup) {
-                            addGroups.add(m.group());
-                            mark.add(m.group());
-                        }
-                    } else if (was) {
-                        // only what Discord gave is taken back; a rank given in the game stays
-                        if (direct.contains(m.group())) removeGroups.add(m.group());
-                        unmark.add(m.group());
-                    }
-                }
-                case BOTH -> {
-                    if (hasRole && hasGroup) {
-                        mark.add(m.group());
-                    } else if (hasRole) {
-                        if (was) { // rank taken away in the game
-                            removeRoles.add(m.role());
-                            unmark.add(m.group());
-                        } else { // role given in Discord
-                            addGroups.add(m.group());
-                            mark.add(m.group());
-                        }
-                    } else if (hasGroup) {
-                        if (was && direct.contains(m.group())) { // role taken away in Discord
-                            removeGroups.add(m.group());
-                            unmark.add(m.group());
-                        } else { // rank given in the game
-                            addRoles.add(m.role());
-                            mark.add(m.group());
-                        }
-                    } else if (was) {
-                        unmark.add(m.group());
-                    }
-                }
+            boolean hasGroup = held.contains(m.group());
+            boolean rankGiven = hasGroup && !lastGroups.contains(m.group());
+            boolean rankTaken = !hasGroup && lastGroups.contains(m.group());
+            boolean roleGiven = hasRole && !lastRoles.contains(m.role());
+            boolean roleTaken = !hasRole && lastRoles.contains(m.role());
+            boolean toDiscord = m.direction() != Direction.FROM_DISCORD;
+            boolean fromDiscord = m.direction() != Direction.TO_DISCORD;
+            if (toDiscord && rankGiven && !hasRole) addRoles.add(m.role());
+            if (toDiscord && rankTaken && hasRole && !roleGiven) removeRoles.add(m.role());
+            if (fromDiscord && roleGiven && !hasGroup && !rankTaken) {
+                addGroups.add(m.group());
+                mark.add(m.group());
             }
+            if (fromDiscord && roleTaken && hasGroup && !rankGiven && direct.contains(m.group())
+                    // one-way: only a rank that came from Discord goes again; both ways: the rank follows the role
+                    && (m.direction() == Direction.BOTH || granted.contains(m.group()))) {
+                removeGroups.add(m.group());
+                unmark.add(m.group());
+            }
+            if (!hasGroup && granted.contains(m.group())) unmark.add(m.group());
         }
         // what one mapping adds is never taken away by another
         removeRoles.removeAll(addRoles);

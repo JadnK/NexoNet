@@ -184,6 +184,13 @@ class DiscordServiceTest {
                 discord.resyncAll();
                 assertFalse(fake.memberRoles.contains(VIP_ROLE));
 
+                // a role given by hand in Discord stays although the player does not have the rank
+                fake.memberRoles.add(VIP_ROLE);
+                discord.resyncAll();
+                discord.resyncAll();
+                assertTrue(fake.memberRoles.contains(VIP_ROLE));
+                fake.memberRoles.remove(VIP_ROLE);
+
                 // a rank given in the game is never taken away because a role is missing
                 ranks.saveMember(UUID, "Jaden", List.of(new RankService.RankNode("group.booster", true, Map.of(), null)));
                 discord.resyncAll();
@@ -197,28 +204,37 @@ class DiscordServiceTest {
     }
 
     @Test
-    void bothDirectionsFollowWhicheverSideChanged() {
+    void onlyChangesArePassedOn() {
         var both = List.of(new DiscordService.Mapping("vip", "1", DiscordService.Direction.BOTH));
+        var to = List.of(new DiscordService.Mapping("buerger", "2", DiscordService.Direction.TO_DISCORD));
+        Set<String> none = Set.of();
         // role given in Discord: rank follows
-        var plan = DiscordService.plan(both, Set.of("1"), Set.of("default"), Set.of(), Set.of());
+        var plan = DiscordService.plan(both, Set.of("1"), Set.of("default"), none, none, none, none);
         assertEquals(Set.of("vip"), plan.addGroups());
         // rank given in the game: role follows
-        plan = DiscordService.plan(both, Set.of(), Set.of("default", "vip"), Set.of("vip"), Set.of());
+        plan = DiscordService.plan(both, none, Set.of("vip"), Set.of("vip"), none, none, none);
         assertEquals(Set.of("1"), plan.addRoles());
-        // both had it, role removed in Discord: rank goes too
-        plan = DiscordService.plan(both, Set.of(), Set.of("default", "vip"), Set.of("vip"), Set.of("vip"));
+        // role taken in Discord: rank goes too
+        plan = DiscordService.plan(both, none, Set.of("vip"), Set.of("vip"), Set.of("vip"), Set.of("1"), none);
         assertEquals(Set.of("vip"), plan.removeGroups());
         assertTrue(plan.addRoles().isEmpty());
-        // both had it, rank removed in the game: role goes too
-        plan = DiscordService.plan(both, Set.of("1"), Set.of("default"), Set.of(), Set.of("vip"));
+        // rank taken in the game: role goes too
+        plan = DiscordService.plan(both, Set.of("1"), Set.of("default"), none, Set.of("vip"), Set.of("1"), none);
         assertEquals(Set.of("1"), plan.removeRoles());
         assertTrue(plan.addGroups().isEmpty());
-        // only the rank that changed moves: other mapped ranks stay untouched
-        var two = List.of(new DiscordService.Mapping("owner", "1", DiscordService.Direction.BOTH),
-                new DiscordService.Mapping("buerger", "2", DiscordService.Direction.BOTH));
-        plan = DiscordService.plan(two, Set.of(), Set.of("owner"), Set.of("owner"), Set.of());
-        assertEquals(Set.of("1"), plan.addRoles());
-        assertTrue(plan.addGroups().isEmpty() && plan.removeGroups().isEmpty() && plan.removeRoles().isEmpty());
+
+        // a role given by hand in Discord stays, although the player does not have the rank (owner gets "bürger")
+        plan = DiscordService.plan(to, Set.of("2"), Set.of("owner"), Set.of("owner"), none, none, none);
+        assertTrue(plan.removeRoles().isEmpty());
+        plan = DiscordService.plan(to, Set.of("2"), Set.of("owner"), Set.of("owner"), none, Set.of("2"), none);
+        assertTrue(plan.removeRoles().isEmpty() && plan.addRoles().isEmpty());
+        // ... and a role taken by hand is not forced back while the rank stays
+        plan = DiscordService.plan(to, none, Set.of("buerger"), Set.of("buerger"), Set.of("buerger"), Set.of("2"), none);
+        assertTrue(plan.addRoles().isEmpty());
+        // nothing changed: nothing to do
+        plan = DiscordService.plan(both, Set.of("1"), Set.of("vip"), Set.of("vip"), Set.of("vip"), Set.of("1"), none);
+        assertTrue(plan.addRoles().isEmpty() && plan.removeRoles().isEmpty() && plan.addGroups().isEmpty()
+                && plan.removeGroups().isEmpty());
     }
 
     @Test
