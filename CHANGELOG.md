@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.4.0] – 2026-12-22
+
+### Neu
+- Discord-Bereich im Panel (Recht `discord.manage`): Token eines vorhandenen Bots, Server, Status-Kanal. NexoNet legt nur den Befehl `/mc-verify` auf dem Server an; die übrigen Befehle des Bots bleiben unberührt.
+- Verifizieren: `/mc-verify` in Discord antwortet nur dem Spieler mit einem Code, `/dc-verify CODE` auf dem Proxy verknüpft die Konten. Der Code gilt 5 Minuten und einmal; Fehlversuche sind begrenzt.
+- Ränge und Rollen: Rang → Rolle, Rolle → Rang oder beide Richtungen, inklusive geerbter Ränge. Rollen-Änderungen kommen sofort an (mit „Server Members Intent“) oder spätestens nach fünf Minuten.
+- Status-Kanal: eine Nachricht mit Online-Status, Spielerzahl und laufenden Servern, jede Minute aktualisiert.
+
 ## [2.3.0] – 2026-12-21
 
 ### Neu

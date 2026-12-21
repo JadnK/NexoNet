@@ -378,6 +378,30 @@ Datenbank im laufenden Betrieb:
 sudo -u nexonet sqlite3 /opt/nexonet/nexonet.db ".backup '/opt/nexonet/backup.db'"
 ```
 
+## Discord
+
+Unter **Discord** (Recht `discord.manage`) verbindest du einen vorhandenen Bot mit dem Netzwerk.
+
+1. Im [Developer Portal](https://discord.com/developers/applications) unter **Bot** den Token kopieren
+   und optional **Server Members Intent** einschalten (dann kommen Rollen-Änderungen sofort an,
+   sonst spätestens nach fünf Minuten).
+2. Den Bot mit den Scopes `bot` und `applications.commands` einladen, mit den Rechten
+   *Rollen verwalten*, *Nachrichten senden* und *Links einbetten*. Die Rolle des Bots muss über
+   allen Rollen stehen, die er vergeben soll.
+3. Token, Server-ID und optional den Status-Kanal eintragen, aktivieren, speichern.
+
+NexoNet legt auf dem Server nur den Befehl `/mc-verify` an und ändert keine anderen Befehle des Bots.
+Läuft der Bot zusätzlich woanders (Tickets o. ä.), bekommen beide Programme die Ereignisse; jedes
+beantwortet nur seine eigenen Befehle.
+
+**Verifizieren:** `/mc-verify` in Discord → nur der Spieler sieht die Antwort mit einem Code →
+`/dc-verify CODE` im Spiel (auf dem Proxy). Der Code gilt 5 Minuten und nur einmal, pro Spieler
+sind fünf Versuche pro Minute erlaubt. `/dc-verify` ohne Code zeigt die aktuelle Verknüpfung.
+
+**Ränge und Rollen:** Pro Zuordnung *Rang → Rolle*, *Rolle → Rang* oder *beide Richtungen*. Geerbte
+Ränge zählen mit, `default` hat jeder. Eine Rolle nimmt nur Ränge wieder weg, die sie selbst gegeben
+hat. Beim Lösen einer Verknüpfung bleiben die Discord-Rollen, wie sie sind.
+
 ## Deinstallieren
 
 ```bash
