@@ -203,7 +203,7 @@ export interface Task {
   apiPermissions?: string[];
   databaseAccess?: boolean;
   autoScale: { enabled: boolean; playerThreshold: number; idleStopSeconds: number };
-  autoRestart: { enabled: boolean; time: string; zone: string; days: number[]; warningSeconds: number; message: string; movePlayers: boolean };
+  autoRestart: { enabled: boolean; time: string; zone: string; days: number[]; warningSeconds: number; message: string; movePlayers: boolean; backup?: boolean };
   servicesTotal?: number; servicesRunning?: number; onlinePlayers?: number; status?: string | null;
 }
 

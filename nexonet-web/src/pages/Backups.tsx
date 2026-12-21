@@ -227,7 +227,8 @@ export default function Backups() {
         Statische Services müssen manuell gestoppt sein. Worker benötigen
         dieselbe NexoNet-Version wie die Head-Node.
         Während der Sicherung keine Dateien außerhalb des Panels bearbeiten. Zeitpläne stoppen oder
-        starten keine Server.
+        starten keine Server. Für laufende Server: im Task unter Automatischer Neustart „Beim Neustart ein
+        Backup erstellen“ – dann wird gestoppt, gesichert und wieder gestartet.
       </Notice>
       {importStatus && <ImportSection status={importStatus} onDeliver={deliver} onDiscard={discardNode}
         onRestoreNetdb={restoreNetdb} onDiscardNetdb={discardNetdb} />}

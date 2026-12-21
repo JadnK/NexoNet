@@ -177,13 +177,23 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     }
 
     public void withStoppedStaticBackup(String name, StoppedStaticWork work) throws IOException {
+        withStaticFiles(name, true, work);
+    }
+
+    /**
+     * Files of a stopped static service, kept from changes while {@code work} runs. Without {@code requireHeld}
+     * the caller keeps the service from starting (see {@link #withTaskStopped}).
+     */
+    public void withStaticFiles(String name, boolean requireHeld, StoppedStaticWork work) throws IOException {
         synchronized (fileLock(name)) {
             ServiceInfo info;
             NodeHandle node;
             synchronized (this) {
                 info = findAny(name).orElseThrow(() -> new IOException("Service nicht gefunden"));
-                if (!info.staticService || info.state != ServiceState.STOPPED || !info.held) {
-                    throw new IOException("Nur manuell angehaltene statische Services können gesichert werden");
+                if (!info.staticService || info.state != ServiceState.STOPPED || (requireHeld && !info.held)) {
+                    throw new IOException(requireHeld
+                            ? "Nur manuell angehaltene statische Services können gesichert werden"
+                            : "Service " + info.name + " ist nicht gestoppt");
                 }
 
                 node = filesNode(info.name);
@@ -223,6 +233,75 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     @FunctionalInterface
     public interface LockedWork {
         void run() throws IOException;
+    }
+
+    /** Called by the restart schedule for tasks that back up on their nightly restart. */
+    @FunctionalInterface
+    public interface RestartBackup {
+        void run(String task, List<String> running);
+    }
+
+    private volatile RestartBackup restartBackup;
+
+    public void setRestartBackup(RestartBackup handler) {
+        restartBackup = handler;
+    }
+
+    public RestartBackup restartBackup() {
+        return restartBackup;
+    }
+
+    /**
+     * Locks the task against starts (the auto-scaler included), stops all its services and waits until they are
+     * gone, then runs {@code work}. The lock is lifted afterwards; starting again is up to the caller.
+     */
+    public void withTaskStopped(String taskName, java.util.function.Consumer<String> progress, LockedWork work)
+            throws IOException {
+        ServiceTask task;
+        synchronized (this) {
+            task = tasks.copy(taskName).orElseThrow(() -> new IOException("Task nicht gefunden"));
+            if (everythingLocked) throw new IOException("Ein vollständiger Export läuft");
+            if (!backingUpTasks.add(key(task.name))) {
+                throw new IOException("Task wird bereits gesichert oder wiederhergestellt");
+            }
+        }
+        try {
+            List<String> running = byTask(task.name).stream().map(i -> i.name).sorted().toList();
+            if (!running.isEmpty()) {
+                progress.accept("Services werden gestoppt: " + String.join(", ", running));
+                for (String name : running) {
+                    try {
+                        stop(name);
+                    } catch (IOException | RuntimeException e) {
+                        LOG.debug("Stop von {} für das Backup fehlgeschlagen: {}", name, e.getMessage());
+                    }
+                }
+                long deadline = System.currentTimeMillis() + java.util.concurrent.TimeUnit.MINUTES.toMillis(3);
+                while (!byTask(task.name).isEmpty()) {
+                    if (System.currentTimeMillis() > deadline) {
+                        throw new IOException("Nicht innerhalb von drei Minuten gestoppt: "
+                                + String.join(", ", byTask(task.name).stream().map(i -> i.name).sorted().toList()));
+                    }
+                    try {
+                        Thread.sleep(500);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Abgebrochen");
+                    }
+                }
+            }
+            work.run();
+        } finally {
+            backingUpTasks.remove(key(task.name));
+        }
+    }
+
+    /** The task while {@link #withTaskStopped} holds it: locked and without services. */
+    public synchronized ServiceTask lockedTask(String name) throws IOException {
+        ServiceTask task = tasks.copy(name).orElseThrow(() -> new IOException("Task nicht gefunden"));
+        if (!backingUpTasks.contains(key(task.name))) throw new IOException("Task ist nicht für ein Backup gesperrt");
+        if (!byTask(task.name).isEmpty()) throw new IOException("Alle Services des Tasks müssen gestoppt sein");
+        return task;
     }
 
     /**

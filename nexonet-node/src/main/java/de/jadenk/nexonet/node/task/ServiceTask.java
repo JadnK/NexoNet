@@ -86,6 +86,8 @@ public final class ServiceTask {
         public int warningSeconds = 60;
         public String message = "Geplanter Server-Neustart";
         public boolean movePlayers = false;
+        /** Stop, back up (static servers or the dynamic task), then start again instead of a plain restart. */
+        public boolean backup = false;
     }
 
     public static final class AutoScale {

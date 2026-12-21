@@ -34,7 +34,7 @@ const EMPTY: Task = {
   persistentPaths: [],
   startOrder: 10,
   autoScale: { enabled: false, playerThreshold: 80, idleStopSeconds: 300 },
-  autoRestart: { enabled: false, time: "04:00", zone: "Europe/Berlin", days: [1, 2, 3, 4, 5, 6, 7], warningSeconds: 60, message: "Geplanter Server-Neustart", movePlayers: false },
+  autoRestart: { enabled: false, time: "04:00", zone: "Europe/Berlin", days: [1, 2, 3, 4, 5, 6, 7], warningSeconds: 60, message: "Geplanter Server-Neustart", movePlayers: false, backup: false },
 };
 
 function lines(value: string) {
@@ -363,6 +363,11 @@ export default function TaskEditor() {
               <Check checked={task.autoRestart.enabled} onChange={(v) => set("autoRestart", { ...task.autoRestart, enabled: v })}
                 label="Automatischen Neustart aktivieren" />
               {task.autoRestart.enabled && <>
+                <Check checked={!!task.autoRestart.backup} onChange={(v) => set("autoRestart", { ...task.autoRestart, backup: v })}
+                  label="Beim Neustart ein Backup erstellen"
+                  hint={task.staticServices
+                    ? "Stoppt die Server, sichert jeden statischen Server dieses Tasks (die letzten fünf bleiben) und startet die vorher laufenden wieder. Schlägt das Backup fehl, starten sie trotzdem; der Fehler steht bei den Jobs und unter Backups."
+                    : "Stoppt alle Services, sichert Konfiguration, Templates und dauerhafte Dateien aller Nodes und startet den Task danach wieder. Alle Nodes müssen verbunden sein. Schlägt das Backup fehl, startet der Task trotzdem; der Fehler steht bei den Jobs und unter Backups."} />
                 <Check checked={!!task.autoRestart.movePlayers} onChange={(v) => set("autoRestart", { ...task.autoRestart, movePlayers: v })}
                   label="Spieler vor Neustart in andere Lobby verschieben"
                   hint="Nur für Server hinter einer aktuellen Proxy-Bridge. Der Neustart wartet kurz auf den Wechsel und läuft auch ohne freie Lobby oder bei Fehlern weiter. Proxy-Neustarts trennen Spieler weiterhin." />

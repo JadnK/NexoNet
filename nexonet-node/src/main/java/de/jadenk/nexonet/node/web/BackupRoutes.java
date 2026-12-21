@@ -42,6 +42,7 @@ final class BackupRoutes {
 
     void start() {
         scheduler.start();
+        s.services().setRestartBackup(new de.jadenk.nexonet.node.backup.RestartBackup(s, store, dynamicBackup));
         // imported files of a worker arrive before anything of them starts there
         s.services().setStartGuard(imports::blocked);
         s.nodes().onConnect(node -> {

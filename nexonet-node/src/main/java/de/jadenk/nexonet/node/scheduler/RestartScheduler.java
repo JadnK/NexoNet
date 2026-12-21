@@ -113,6 +113,15 @@ public final class RestartScheduler {
                 var current = tasks.find(task.name);
                 if (current.isEmpty() || !snapshot.equals(Json.write(current.get().autoRestart))) return;
                 settings.set(marker, day.toString());
+                ServiceManager.RestartBackup backup = services.restartBackup();
+                if (current.get().autoRestart.backup && backup != null) {
+                    // stopped servers are backed up as well; only the ones that ran are started again
+                    java.util.List<String> running = starts.entrySet().stream()
+                            .filter(e -> unchanged(task.name, e.getKey(), e.getValue(), snapshot))
+                            .map(java.util.Map.Entry::getKey).toList();
+                    backup.run(task.name, running);
+                    return;
+                }
                 starts.forEach((name, startedAt) -> restart(task.name, name, startedAt, snapshot));
             }, remaining, TimeUnit.MILLISECONDS);
         }

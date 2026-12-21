@@ -2,6 +2,7 @@ package de.jadenk.nexonet.node.backup;
 
 import de.jadenk.nexonet.node.HeadServices;
 import de.jadenk.nexonet.node.cluster.NodeHandle;
+import de.jadenk.nexonet.node.task.ServiceTask;
 import de.jadenk.nexonet.node.util.Json;
 
 import java.io.IOException;
@@ -22,7 +23,20 @@ public final class DynamicBackup {
 
     public Path create(String name) throws IOException {
         Path[] result = new Path[1];
-        s.services().withStoppedDynamicBackup(name, task -> {
+        s.services().withStoppedDynamicBackup(name, task -> result[0] = create(task));
+        return result[0];
+    }
+
+    /** For a backup on the nightly restart: the task stays enabled, {@code withTaskStopped} keeps it stopped. */
+    public Path createWhileLocked(String name) throws IOException {
+        ServiceTask task = s.services().lockedTask(name);
+        if (task.staticServices) throw new IOException("Task ist nicht dynamisch");
+        return create(task);
+    }
+
+    private Path create(ServiceTask task) throws IOException {
+        Path[] result = new Path[1];
+        {
             String json = Json.write(task);
             var views = s.nodes().views();
             if (views.stream().noneMatch(view -> view.name().equalsIgnoreCase(s.nodes().localName()))
@@ -47,7 +61,7 @@ public final class DynamicBackup {
                     node.listPersistentBackup(task.name, "");
                 }
             });
-        });
+        }
         return result[0];
     }
 
