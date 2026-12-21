@@ -67,4 +67,20 @@ class StaticBackupRestoreTest {
         assertEquals("current", Files.readString(service.resolve("level.dat")));
         assertTrue(Files.exists(StaticBackupRestore.pendingMarker(service)));
     }
+
+    @Test
+    void unsafeArchiveCannotReplaceExistingService() throws Exception {
+        Path service = Files.createDirectory(temp.resolve("World-1"));
+        Files.writeString(service.resolve("level.dat"), "current");
+        Path archive = temp.resolve("unsafe.zip");
+        try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(archive))) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("../outside"));
+            zip.write("bad".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        assertThrows(IOException.class, () -> StaticBackupRestore.restoreArchive(archive, service));
+        assertEquals("current", Files.readString(service.resolve("level.dat")));
+        assertFalse(Files.exists(temp.resolve("outside")));
+        assertFalse(Files.exists(StaticBackupRestore.pendingMarker(service)));
+    }
 }

@@ -103,6 +103,55 @@ class BackupStoreTest {
     }
 
     @Test
+    void extractsOnlyNamesFromVerifiedCentralDirectory() throws Exception {
+        Path archive = temp.resolve("mismatch.zip");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
+            zip.putNextEntry(new ZipEntry("regular.txt"));
+            zip.write("verified".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        byte[] bytes = Files.readAllBytes(archive);
+        System.arraycopy("../evil.txt".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, bytes, 30, 11);
+        Files.write(archive, bytes);
+        Path target = temp.resolve("restored");
+        new BackupStore(temp.resolve("backup")).restoreToNewDirectory(archive, target, 1024);
+        assertEquals("verified", Files.readString(target.resolve("regular.txt")));
+        assertFalse(Files.exists(temp.resolve("evil.txt")));
+    }
+
+    @Test
+    void rejectsAmbiguousAndPlatformSpecificPaths() throws Exception {
+        BackupStore store = new BackupStore(temp.resolve("backup"));
+        for (String name : java.util.List.of("a/../file", "a//file", "C:/file", "a\\file", "/absolute")) {
+            Path archive = temp.resolve("bad.zip");
+            try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
+                zip.putNextEntry(new ZipEntry(name));
+                zip.write(1);
+                zip.closeEntry();
+            }
+            Path target = temp.resolve("restored");
+            assertThrows(IOException.class, () -> store.restoreToNewDirectory(archive, target, 1024), name);
+            assertFalse(Files.exists(target));
+        }
+    }
+
+    @Test
+    void rejectsDuplicateFileAndDirectoryNames() throws Exception {
+        Path archive = temp.resolve("duplicate.zip");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
+            zip.putNextEntry(new ZipEntry("folder/"));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("folder"));
+            zip.write(1);
+            zip.closeEntry();
+        }
+        Path target = temp.resolve("restored");
+        assertThrows(IOException.class, () -> new BackupStore(temp.resolve("backup"))
+                .restoreToNewDirectory(archive, target, 1024));
+        assertFalse(Files.exists(target));
+    }
+
+    @Test
     void failedSixthBackupKeepsAllFiveExistingArchives() throws Exception {
         Path source = Files.createDirectory(temp.resolve("source"));
         Files.writeString(source.resolve("data"), "original");

@@ -11,6 +11,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Comparator;
 import java.util.List;
@@ -283,11 +284,53 @@ public final class BackupStore {
         if (!Files.isRegularFile(archive, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Backup-Archiv nicht gefunden");
         }
-        verify(archive, maxTotalBytes);
         Path staging = Files.createTempDirectory(parent, ".nexonet-restore-");
         try {
-            try (InputStream input = Files.newInputStream(archive)) {
-                SafeFs.extractZip(input, staging, maxTotalBytes);
+            try (ZipFile zip = new ZipFile(archive.toFile())) {
+                var entries = zip.entries();
+                var names = new java.util.HashSet<String>();
+                byte[] buffer = new byte[64 * 1024];
+                long total = 0;
+                int count = 0;
+                while (entries.hasMoreElements()) {
+                    if (++count > 1_000_000) throw new IOException("Archiv enthält zu viele Einträge");
+                    ZipEntry entry = entries.nextElement();
+                    String name = entry.getName();
+                    String clean = entry.isDirectory() && name.endsWith("/")
+                            ? name.substring(0, name.length() - 1) : name;
+                    if (clean.isEmpty() || clean.startsWith("/") || clean.contains("\\")
+                            || clean.contains(":") || clean.indexOf('\0') >= 0
+                            || java.util.Arrays.stream(clean.split("/", -1))
+                            .anyMatch(part -> part.isEmpty() || part.equals(".") || part.equals(".."))
+                            || !names.add(clean)) {
+                        throw new IOException("Ungültiger oder doppelter Archiveintrag: " + name);
+                    }
+                    Path output = staging.resolve(clean).normalize();
+                    if (!output.startsWith(staging)) throw new IOException("Ungültiger Archiveintrag: " + name);
+                    if (entry.isDirectory()) {
+                        Files.createDirectories(output);
+                    } else {
+                        Files.createDirectories(output.getParent());
+                    }
+                    java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+                    long size = 0;
+                    try (InputStream in = zip.getInputStream(entry);
+                         var out = entry.isDirectory() ? java.io.OutputStream.nullOutputStream()
+                                 : Files.newOutputStream(output, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                        int read;
+                        while ((read = in.read(buffer)) != -1) {
+                            if (read > maxTotalBytes - total) throw new IOException("Archiv ist entpackt zu groß");
+                            total += read;
+                            size += read;
+                            crc.update(buffer, 0, read);
+                            out.write(buffer, 0, read);
+                        }
+                    }
+                    if (size != entry.getSize() || crc.getValue() != entry.getCrc()
+                            || (entry.isDirectory() && size != 0)) {
+                        throw new IOException("Backup-Prüfung fehlgeschlagen: " + name);
+                    }
+                }
             }
             Files.move(staging, destination);
         } finally {

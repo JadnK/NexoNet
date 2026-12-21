@@ -11,6 +11,9 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 - Manuelle und geplante Sicherung deaktivierter dynamischer Tasks mit Task-Konfiguration, Templates und dauerhaften Dateien aller verbundenen Nodes. Die Wiederherstellung dynamischer Backups im Panel ist noch nicht verfügbar.
 - Separate manuelle SQLite-Datenbanksicherung der Head-Node im Backup-Bereich; sie ist kein vollständiger NexoNet-Export und kann noch nicht im Panel importiert werden.
 
+### Behoben
+- Backup-Wiederherstellungen prüfen und entpacken dieselben ZIP-Verzeichniseinträge; mehrdeutige Pfade und doppelte Einträge werden abgelehnt.
+
 ## [2.1.0] – 2026-12-21
 
 ### Neu
