@@ -3,6 +3,7 @@ package de.jadenk.nexonet.node.web;
 import de.jadenk.nexonet.node.HeadServices;
 import de.jadenk.nexonet.node.auth.Permission;
 import de.jadenk.nexonet.node.backup.BackupStore;
+import de.jadenk.nexonet.node.backup.StaticBackupRestore;
 import de.jadenk.nexonet.node.cluster.LocalNodeHandle;
 import de.jadenk.nexonet.node.service.ServiceState;
 import io.javalin.Javalin;
@@ -56,6 +57,22 @@ final class BackupRoutes {
             ctx.header("Content-Disposition", "attachment; filename=\"" + service + "-" + file + "\"");
             ctx.contentType("application/zip");
             ctx.result(input);
+        });
+
+        app.post("/api/backups/{service}/{file}/restore", ctx -> {
+            var access = Api.access(ctx);
+            access.require(Permission.BACKUP_MANAGE);
+            String name = ctx.pathParam("service");
+            String file = ctx.pathParam("file");
+            var job = s.jobs().submit("Backup wiederherstellen " + name, access.username(), reporter ->
+                    s.services().withStoppedStaticBackup(name, (node, info) -> {
+                        if (!(node instanceof LocalNodeHandle local)) throw new IOException("Node ist nicht lokal");
+                        reporter.progress(-1, "Backup wird geprüft und wiederhergestellt");
+                        var previous = StaticBackupRestore.restore(store, info.name, file, local.host().files(info.name).root());
+                        s.audit().log(access, "backup.restore", info.name, file + "; bisherige Dateien: " + previous);
+                        reporter.progress(1, "Wiederhergestellt; bisherige Dateien: " + previous);
+                    }));
+            ctx.status(202).json(job);
         });
     }
 }

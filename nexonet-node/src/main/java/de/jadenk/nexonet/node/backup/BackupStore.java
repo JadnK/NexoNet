@@ -117,6 +117,10 @@ public final class BackupStore {
     }
 
     public synchronized InputStream open(String service, String file) throws IOException {
+        return Files.newInputStream(archivePath(service, file));
+    }
+
+    private Path archivePath(String service, String file) throws IOException {
         if (service == null || !service.matches("[A-Za-z0-9_-]{1,100}") || file == null || !file.matches(ARCHIVE_PATTERN)) {
             throw new IOException("Ungültiges Backup");
         }
@@ -127,7 +131,11 @@ public final class BackupStore {
                 || !Files.isRegularFile(archive, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Backup nicht gefunden");
         }
-        return Files.newInputStream(archive);
+        return archive;
+    }
+
+    public synchronized void restore(String service, String file, Path target, long maxTotalBytes) throws IOException {
+        restoreToNewDirectory(archivePath(service, file), target, maxTotalBytes);
     }
 
     /**

@@ -16,7 +16,7 @@ export default function Backups() {
   const [candidates, setCandidates] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
   const [loaded, setLoaded] = useState(false);
-  const { fail, toast } = useFeedback();
+  const { fail, toast, confirm } = useFeedback();
 
   const load = useCallback(async () => {
     try {
@@ -51,13 +51,29 @@ export default function Backups() {
     }
   };
 
+  const restore = async (backup: BackupEntry) => {
+    if (!(await confirm({
+      title: `Backup von ${backup.service} wiederherstellen?`,
+      text: "Der Service muss manuell gestoppt sein. Seine aktuellen Dateien werden auf der Head-Node in einem separaten Sicherheitsordner behalten; das Backup ersetzt anschließend den Service-Ordner.",
+      confirm: "Wiederherstellen",
+      danger: true,
+    }))) return;
+    try {
+      await api.post(`/api/backups/${enc(backup.service)}/${enc(backup.file)}/restore`);
+      toast("Wiederherstellung gestartet. Fortschritt und Sicherheitsordner stehen bei den Aufträgen.");
+    } catch (error) {
+      fail(error);
+    }
+  };
+
   return (
     <>
       <PageHeader title="Backups" sub="Manuelle Sicherungen angehaltener statischer Services auf der Head-Node." />
       <Notice>
         Nur manuell gestoppte statische Services auf der Head-Node können derzeit gesichert werden.
         Während der Sicherung keine Dateien außerhalb des Panels bearbeiten. Zeitpläne, Worker,
-        vollständige NexoNet-Backups und Wiederherstellung im Panel sind noch nicht verfügbar.
+        und vollständige NexoNet-Backups sind noch nicht verfügbar. Wiederherstellung ist nur
+        für manuell gestoppte statische Services auf der Head-Node möglich.
       </Notice>
       <div className="row" style={{ margin: "16px 0" }}>
         <select value={selected} onChange={(event) => setSelected(event.target.value)} aria-label="Service">
@@ -77,6 +93,9 @@ export default function Backups() {
                 <td>{backup.service}</td><td>{dateTime(backup.createdAt)}</td><td>{bytes(backup.size)}</td>
                 <td className="actions">
                   <a className="btn small" href={`/api/backups/${enc(backup.service)}/${enc(backup.file)}`}>Herunterladen</a>
+                  <button className="btn small" disabled={!candidates.includes(backup.service)} onClick={() => void restore(backup)}>
+                    Wiederherstellen
+                  </button>
                 </td>
               </tr>
             ))}
