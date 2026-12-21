@@ -45,11 +45,14 @@ class MaintenanceScheduleTest {
         try (Database db = new Database(dir.resolve("settings.db"))) {
             db.migrate();
             SettingsService settings = new SettingsService(db);
-            for (String value : new String[]{"ws://host:2560", "wss://cluster.example.org:443", "ws://[::1]:2560", ""}) {
+            for (String value : new String[]{"ws://host:2560", "wss://cluster.example.org:443", "ws://[::1]:2560",
+                    "wss://cluster.example.org", "wss://cluster.example.org/", "ws://host", "wss://[::1]", ""}) {
                 settings.update(Map.of("cluster.advertisedAddress", value));
+                assertEquals(value, settings.get("cluster.advertisedAddress"));
+                assertEquals(value, new SettingsService(db).get("cluster.advertisedAddress"));
             }
-            for (String value : new String[]{"http://host:80", "ws://host", "ws://user@host:2560",
-                    "ws://host:2560/path", "ws://host:65536", "ws://host:2560;echo"}) {
+            for (String value : new String[]{"http://host:80", "host", "ws://user@host:2560", "ws://host:",
+                    "ws://host:0", "ws://host:2560/path", "ws://host:65536", "ws://host:2560;echo"}) {
                 assertThrows(IllegalArgumentException.class, () -> settings.update(Map.of("cluster.advertisedAddress", value)), value);
             }
             for (String value : new String[]{"{}", "not-json",

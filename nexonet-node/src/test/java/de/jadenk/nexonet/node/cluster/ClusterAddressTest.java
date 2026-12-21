@@ -8,6 +8,8 @@ class ClusterAddressTest {
     @Test
     void requiresSecureTransportUnlessExplicitlyAllowed() {
         assertEquals("wss://head.example:443/cluster", ClusterAddress.websocket("head.example:443", false).toString());
+        assertEquals("wss://cluster.example.org/cluster", ClusterAddress.websocket("wss://cluster.example.org", false).toString());
+        assertEquals("ws://head.example/cluster", ClusterAddress.websocket("ws://head.example", true).toString());
         assertEquals("wss://[::1]:443/cluster", ClusterAddress.websocket("wss://[::1]:443", false).toString());
         assertThrows(IllegalArgumentException.class, () -> ClusterAddress.websocket("ws://head.example:2560", false));
         assertEquals("ws://head.example:2560/cluster", ClusterAddress.websocket("ws://head.example:2560", true).toString());

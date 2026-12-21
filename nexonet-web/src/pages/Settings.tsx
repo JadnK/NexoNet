@@ -358,8 +358,8 @@ export default function Settings() {
       <div className="form-block">
         <div className="explain"><h2>Cluster-Adresse</h2><p>Unabhängig von der Panel-Adresse für neue Worker-Befehle.</p></div>
         <div className="fields">
-          <Field label="Öffentliche Cluster-Adresse" hint={`z. B. wss://cluster.example.de:443. WSS benötigt einen TLS-Reverse-Proxy; WS erfordert eine ausdrückliche Freigabe und ein geschütztes VPN. Leer: Vorschlag aus Panel-Host und Cluster-Port. Diese Einstellung öffnet keine Ports und ändert keinen Listener.`}>
-            <input value={v("cluster.advertisedAddress")} onChange={(e) => set("cluster.advertisedAddress", e.target.value)} placeholder="wss://cluster.example.de:443" />
+          <Field label="Öffentliche Cluster-Adresse" hint="z. B. wss://cluster.example.de. Ohne Port gelten 443 für WSS und 80 für WS. WSS benötigt einen TLS-Reverse-Proxy; WS erfordert eine ausdrückliche Freigabe und ein geschütztes VPN. Leer: Vorschlag aus Panel-Host und Cluster-Port. Diese Einstellung öffnet keine Ports und ändert keinen Listener.">
+            <input value={v("cluster.advertisedAddress")} onChange={(e) => set("cluster.advertisedAddress", e.target.value)} placeholder="wss://cluster.example.de" />
           </Field>
         </div>
       </div>

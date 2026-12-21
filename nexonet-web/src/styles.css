@@ -411,6 +411,22 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--s-13); }
 .modal-head h2 { flex: 1; }
 .modal-body { padding: 14px 20px 18px; display: flex; flex-direction: column; gap: 14px; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line-soft); }
+.node-guide { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 20px; }
+.node-guide-nav { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.node-guide-nav button {
+  border: 0; border-radius: 6px; background: transparent; color: var(--muted);
+  text-align: left; padding: 9px 10px; cursor: pointer; font: inherit;
+}
+.node-guide-nav button:hover { background: var(--raise); color: var(--text); }
+.node-guide-nav button.active { background: var(--raise-2); color: var(--text); font-weight: 600; }
+.node-guide-content { min-width: 0; }
+.node-guide-content h3 { margin-top: 0; }
+.node-guide-content li { margin-bottom: 8px; }
+@media (max-width: 650px) {
+  .node-guide { grid-template-columns: 1fr; gap: 14px; }
+  .node-guide-nav { flex-direction: row; overflow-x: auto; }
+  .node-guide-nav button { white-space: nowrap; }
+}
 @keyframes rise { from { transform: translateY(6px); opacity: 0; } }
 
 .toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 60; }

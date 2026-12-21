@@ -4,6 +4,7 @@ import { useCan } from "../auth";
 import { useLive } from "../live";
 import { bytes, duration, mb, relTime } from "../format";
 import { Bar, CopyField, Field, Lamp, Modal, Notice, PageHeader, useFeedback } from "../ui";
+import NodeGuide from "../components/NodeGuide";
 
 interface JoinInfo {
   name: string;
@@ -178,7 +179,7 @@ export default function Nodes() {
         </table>
       </div>
 
-      {adding && (
+      {adding && !guide && (
         <Modal
           title="Node hinzufügen"
           onClose={() => setAdding(false)}
@@ -194,6 +195,7 @@ export default function Nodes() {
           }
         >
           <Notice>Für Head und Worker an verschiedenen Standorten zuerst ein privates Netzwerk (z. B. Tailscale) einrichten. Die Anleitung findest du unter „Anleitung“ auf dieser Seite.</Notice>
+          <button type="button" className="btn ghost" onClick={() => setGuide("add")}>Anleitung öffnen</button>
           <Field label="Name der neuen Node" hint="z. B. node-2 oder game-01">
             <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
           </Field>
@@ -203,32 +205,13 @@ export default function Nodes() {
         </Modal>
       )}
 
-      {guide && (
-        <Modal title={guide === "add" ? "Nodes über Tailscale verbinden" : "Worker deinstallieren"} onClose={() => setGuide(null)} wide footer={<button className="btn primary" onClick={() => setGuide(null)}>Schließen</button>}>
-          {guide === "add" ? (
-            <>
-              <p>Auf Head und Worker Tailscale installieren, anmelden und die jeweilige private IP anzeigen:</p>
-              <CopyField value={"curl -fsSL https://tailscale.com/install.sh | sh\nsudo tailscale up\ntailscale ip -4"} />
-              <p>In <code>/opt/nexonet/config.json</code> auf jeder Maschine <code>network.internalHost</code> auf deren eigene Tailscale-IP setzen. Änderungen erfordern einen Neustart und stoppen laufende Services.</p>
-              <p>Beim Hinzufügen als Cluster-Adresse <code>ws://HEAD-TAILSCALE-IP:2560</code> verwenden und im Verbindungsdialog WS ausdrücklich für das geschützte VPN erlauben. Beim Installer die Tailscale-IP des Workers eingeben. Den Cluster-Port und die verwendeten Backend-Ports nur zwischen den Nodes freigeben, nicht öffentlich.</p>
-            </>
-          ) : (
-            <>
-              <Notice>Das Entfernen im Panel deinstalliert den Worker nicht automatisch. Stoppen beendet seine Services; nicht persistente Daten dynamischer Services können dabei gelöscht werden.</Notice>
-              <p>Auf dem Worker ausführen. Die Konfiguration und Serverdaten bleiben erhalten, soweit sie beim Stoppen nicht als dynamische Daten entfernt werden:</p>
-              <CopyField value={"sudo python3 -c 'import json,sys; c=json.load(open(\"/opt/nexonet/config.json\")); sys.exit(0 if c.get(\"role\") == \"WORKER\" else \"Abbruch: Keine Worker-Node\")' && \\\nsudo systemctl disable --now nexonet && \\\nsudo rm -f /etc/systemd/system/nexonet.service && \\\nsudo systemctl daemon-reload && \\\nsudo rm -f /opt/nexonet/NexoNet.jar"} />
-              <p>Danach die Node im Panel entfernen. Diese Befehle gelten für die Standardinstallation unter <code>/opt/nexonet</code>.</p>
-            </>
-          )}
-        </Modal>
-      )}
-
-      {join && (
+      {join && !guide && (
         <Modal title={`Node ${join.name} verbinden`} onClose={() => setJoin(null)} wide footer={<button className="btn primary" onClick={() => setJoin(null)}>Fertig</button>}>
           <Notice>Das Secret wird nur jetzt angezeigt. Wer es kennt, kann sich als diese Node ausgeben.</Notice>
+          <button type="button" className="btn ghost" onClick={() => setGuide("add")}>Anleitung zu VPN, WS und WSS öffnen</button>
           <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 10 }}>
             <li>
-              <Field label="Direkte Cluster-Adresse der Head-Node" hint="Private IP oder DNS-only-Domain mit Cluster-Port; keine Cloudflare-Proxy-Domain.">
+              <Field label="Cluster-Adresse der Head-Node" hint="WSS: Domain des TLS-Reverse-Proxys, z. B. wss://cluster.example.de. WS im VPN: private Head-IP mit Cluster-Port.">
                 <input value={headAddress} onChange={(e) => setHeadAddress(e.target.value)} />
               </Field>
               <label><input type="checkbox" checked={allowInsecure} onChange={(e) => setAllowInsecure(e.target.checked)} /> Unverschlüsseltes WS ausdrücklich erlauben (nur über geschütztes VPN)</label>
@@ -250,6 +233,7 @@ export default function Nodes() {
           <p className="muted small">Die angezeigte Adresse ist nur ein Vorschlag. Öffne den Cluster-Port ausschließlich für deine Nodes, vorzugsweise über ein privates Netz oder VPN.</p>
         </Modal>
       )}
+      {guide && <NodeGuide initial={guide} onClose={() => setGuide(null)} />}
     </>
   );
 }

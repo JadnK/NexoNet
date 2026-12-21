@@ -151,12 +151,13 @@ public final class SettingsService {
             case "cluster.advertisedAddress" -> {
                 if (!value.isEmpty()) {
                     java.net.URI uri = java.net.URI.create(value);
-                    if (!List.of("ws", "wss").contains(uri.getScheme()) || uri.getHost() == null
-                            || uri.getUserInfo() != null || uri.getPort() < 1 || uri.getPort() > 65535
+                    if (!("ws".equals(uri.getScheme()) || "wss".equals(uri.getScheme())) || uri.getHost() == null
+                            || uri.getUserInfo() != null || uri.getPort() == 0 || uri.getPort() > 65535
+                            || uri.getRawAuthority().endsWith(":")
                             || !(uri.getPath().isEmpty() || uri.getPath().equals("/"))
                             || uri.getQuery() != null || uri.getFragment() != null
                             || !value.matches("[A-Za-z0-9.\\-:\\[\\]/]+")) {
-                        throw new IllegalArgumentException("Cluster-Adresse: ws:// oder wss:// mit Host und Port, ohne Pfad");
+                        throw new IllegalArgumentException("Cluster-Adresse: ws:// oder wss:// mit Host und optionalem Port, ohne Pfad");
                     }
                 }
             }

@@ -59,9 +59,14 @@ sudo ufw allow from 10.0.0.0/24 to any port 2560 proto tcp
 
 ## Node hinzufügen
 
+Im Panel unter **Nodes → Anleitung** findest du eine Schritt-für-Schritt-Anleitung für VPN,
+WS, WSS und die Fehlersuche. Sie ist auch während des Hinzufügens und Verbindens verfügbar.
+
 1. Im Panel unter **Nodes → Node hinzufügen** einen Namen eingeben, z. B. `node-2`.
-2. Unter **Einstellungen → Cluster-Adresse** eine `wss://`-Adresse mit Port für neue Befehle
-   hinterlegen. Der Cluster-Listener selbst spricht kein TLS: Ein TLS-Reverse-Proxy mit gültigem
+2. Unter **Einstellungen → Cluster-Adresse** eine `wss://`-Adresse für neue Befehle
+   hinterlegen, z. B. `wss://cluster.example.de`. Ohne expliziten Port gelten 443 für WSS
+   und 80 für WS; ein anderer Port kann mit `:Port` angegeben werden.
+   Der Cluster-Listener selbst spricht kein TLS: Ein TLS-Reverse-Proxy mit gültigem
    Zertifikat muss WebSocket und HTTP-Anfragen an den Cluster-Port weiterleiten. Leer schlägt
    den Panel-Host und Cluster-Port mit `wss://` vor, richtet aber keinen TLS-Proxy ein.
    Die angezeigte Head-Adresse prüfen und gegebenenfalls durch die private IP oder einen

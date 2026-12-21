@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 
 ## [Unveröffentlicht]
 
+### Neu
+- Node-Anleitung mit Seitennavigation für VPN, WS, WSS, Einrichtung, Fehlersuche und Entfernung.
+
+### Behoben
+- Öffentliche Cluster-Adressen können ohne expliziten Port gespeichert werden; WS und WSS verwenden dann ihre Standardports.
+
 ## [2.0.0] – 2026-12-21
 
 ### Wichtig beim Update
