@@ -20,17 +20,19 @@ export default function Nodes() {
   const [name, setName] = useState("");
   const [join, setJoin] = useState<JoinInfo | null>(null);
   const [headAddress, setHeadAddress] = useState("");
+  const [allowInsecure, setAllowInsecure] = useState(false);
   const [guide, setGuide] = useState<"add" | "remove" | null>(null);
 
   const showJoin = (info: JoinInfo) => {
     setJoin(info);
     setHeadAddress(info.headAddress);
+    setAllowInsecure(false);
   };
   const shellQuote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
   const workerCommand = (mode: "--test" | "--install") => {
     if (!join) return "";
     const url = `https://raw.githubusercontent.com/JadnK/NexoNet/v${join.version}/packaging/worker-install.sh`;
-    return `tmp=$(mktemp) && curl -fsSL ${shellQuote(url)} -o "$tmp" && bash "$tmp" ${mode} --head ${shellQuote(headAddress.trim())} --name ${shellQuote(join.name)} --version ${shellQuote(join.version)}; status=$?; rm -f "$tmp"; (exit "$status")`;
+    return `tmp=$(mktemp) && curl -fsSL ${shellQuote(url)} -o "$tmp" && bash "$tmp" ${mode} --head ${shellQuote(headAddress.trim())} --name ${shellQuote(join.name)} --version ${shellQuote(join.version)}${allowInsecure ? " --allow-insecure-cluster" : ""}; status=$?; rm -f "$tmp"; (exit "$status")`;
   };
 
   const add = async () => {
@@ -208,7 +210,7 @@ export default function Nodes() {
               <p>Auf Head und Worker Tailscale installieren, anmelden und die jeweilige private IP anzeigen:</p>
               <CopyField value={"curl -fsSL https://tailscale.com/install.sh | sh\nsudo tailscale up\ntailscale ip -4"} />
               <p>In <code>/opt/nexonet/config.json</code> auf jeder Maschine <code>network.internalHost</code> auf deren eigene Tailscale-IP setzen. Änderungen erfordern einen Neustart und stoppen laufende Services.</p>
-              <p>Beim Hinzufügen als Cluster-Adresse <code>ws://HEAD-TAILSCALE-IP:2560</code> verwenden und beim Installer die Tailscale-IP des Workers eingeben. Den Cluster-Port und die verwendeten Backend-Ports nur zwischen den Nodes freigeben, nicht öffentlich.</p>
+              <p>Beim Hinzufügen als Cluster-Adresse <code>ws://HEAD-TAILSCALE-IP:2560</code> verwenden und im Verbindungsdialog WS ausdrücklich für das geschützte VPN erlauben. Beim Installer die Tailscale-IP des Workers eingeben. Den Cluster-Port und die verwendeten Backend-Ports nur zwischen den Nodes freigeben, nicht öffentlich.</p>
             </>
           ) : (
             <>
@@ -229,6 +231,8 @@ export default function Nodes() {
               <Field label="Direkte Cluster-Adresse der Head-Node" hint="Private IP oder DNS-only-Domain mit Cluster-Port; keine Cloudflare-Proxy-Domain.">
                 <input value={headAddress} onChange={(e) => setHeadAddress(e.target.value)} />
               </Field>
+              <label><input type="checkbox" checked={allowInsecure} onChange={(e) => setAllowInsecure(e.target.checked)} /> Unverschlüsseltes WS ausdrücklich erlauben (nur über geschütztes VPN)</label>
+              <p className="muted small">WSS benötigt einen TLS-Reverse-Proxy mit gültigem Zertifikat vor dem Cluster-Port. WS ohne geschütztes VPN kann den Worker gefährden.</p>
               <div>Secret (nur einmal angezeigt; beim Befehl verdeckt eingeben):</div>
               <CopyField value={join.secret} />
             </li>

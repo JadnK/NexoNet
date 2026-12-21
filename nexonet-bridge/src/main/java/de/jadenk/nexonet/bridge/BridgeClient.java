@@ -141,6 +141,7 @@ public final class BridgeClient {
         if (ws == null) {
             return;
         }
+
         String text = message.toString();
         synchronized (sendLock) {
             try {
@@ -149,6 +150,13 @@ public final class BridgeClient {
                 // the listener reconnects
             }
         }
+    }
+
+    public void evacuationResult(String reservation, boolean success) {
+        JsonObject result = message(Protocol.EVACUATE_RESULT);
+        result.addProperty("reservation", reservation);
+        result.addProperty("success", success);
+        send(result);
     }
 
     private final class Listener implements WebSocket.Listener {
@@ -240,6 +248,7 @@ public final class BridgeClient {
     public static JsonObject ready() {
         JsonObject message = message(Protocol.READY);
         message.addProperty("version", VERSION);
+        message.addProperty("coordinatedEvacuation", true);
         return message;
     }
 

@@ -59,6 +59,8 @@ public final class ServiceInfo {
     public volatile String bridgeVersion;
     /** The bridge is older than the head – rules like Proxy-Befehle need a restart of this service. */
     public volatile boolean bridgeOutdated;
+    @JsonIgnore
+    public volatile boolean coordinatedEvacuation;
     /** Commands registered on this proxy, as its bridge reported them. */
     @JsonIgnore
     public volatile List<String> proxyCommands = List.of();

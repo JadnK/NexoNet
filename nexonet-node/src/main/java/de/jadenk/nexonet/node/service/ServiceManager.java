@@ -133,6 +133,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     private final AuditLog audit;
     private final int consoleLines;
     private final Map<String, ServiceInfo> services = new ConcurrentHashMap<>();
+    private final EvacuationReservations evacuationReservations = new EvacuationReservations();
     private final Map<String, RingBuffer<String>> consoles = new ConcurrentHashMap<>();
     private final Set<String> restartRequests = ConcurrentHashMap.newKeySet();
     private final Map<String, Deque<Long>> crashes = new ConcurrentHashMap<>();
@@ -632,21 +633,49 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 .put("target", targetInfo.name));
     }
 
-    /** Ask each current proxy bridge to move players away before a scheduled backend restart. */
+    /** Allocate destinations centrally so concurrent proxies do not reserve the same slots. */
     public void evacuateService(ServiceInfo source, java.util.Set<String> excluded) {
-        ObjectNode message = Json.object().put("t", Protocol.EVACUATE_SERVICE).put("source", source.name);
-        message.set("exclude", Json.toTree(excluded));
         int sent = 0;
         for (ServiceInfo proxy : services.values()) {
             if (!proxy.proxy() || proxy.state != ServiceState.RUNNING || !proxy.bridgeConnected) continue;
-            if (proxy.bridgeOutdated) LOG.warn("{}: Proxy-Bridge ist veraltet; Spieler-Verschiebung benötigt eine aktuelle Bridge", proxy.name);
+            if (!proxy.coordinatedEvacuation) {
+                LOG.warn("{}: Proxy-Bridge unterstützt koordinierte Spieler-Verschiebung nicht; Proxy neu starten", proxy.name);
+                continue;
+            }
             var handle = nodes.handle(proxy.node).filter(NodeHandle::connected);
-            if (handle.isPresent()) {
-                handle.get().sendBridge(proxy.name, message);
-                sent++;
+            if (handle.isEmpty()) continue;
+            sent++;
+            for (ServiceInfo.PlayerInfo player : proxy.players) {
+                if (player.server() == null || !player.server().equalsIgnoreCase(source.name)) continue;
+                Optional<EvacuationReservations.Reservation> reservation;
+                synchronized (evacuationReservations) {
+                    List<EvacuationReservations.Lobby> lobbies = services.values().stream()
+                            .filter(info -> !info.proxy() && !info.standalone && info.state == ServiceState.RUNNING)
+                            .filter(info -> !info.name.equalsIgnoreCase(source.name))
+                            .filter(info -> excluded.stream().noneMatch(name -> name.equalsIgnoreCase(info.name)))
+                            .flatMap(info -> tasks.find(info.task).stream().filter(task -> task.fallback && !task.maintenance)
+                                    .map(task -> new EvacuationReservations.Lobby(info.name, task.fallbackPriority,
+                                            info.onlinePlayers, info.maxPlayers)))
+                            .toList();
+                    reservation = evacuationReservations.reserve(player.uuid(), proxy.name, lobbies, System.currentTimeMillis());
+                }
+                if (reservation.isEmpty()) {
+                    LOG.warn("Keine freie Lobby für {} vor Neustart von {}", player.name(), source.name);
+                    continue;
+                }
+                var r = reservation.get();
+                ObjectNode message = Json.object().put("t", Protocol.EVACUATE_SERVICE)
+                        .put("source", source.name).put("reservation", r.id())
+                        .put("uuid", r.player()).put("target", r.lobby());
+                try {
+                    handle.get().sendBridge(proxy.name, message);
+                } catch (RuntimeException e) {
+                    evacuationReservations.failed(r.id(), proxy.name);
+                    LOG.warn("Spieler-Verschiebung für {} nicht zugestellt: {}", player.name(), e.getMessage());
+                }
             }
         }
-        if (sent == 0) LOG.warn("{}: Keine verbundene Proxy-Bridge für Spieler-Verschiebung", source.name);
+        if (sent == 0) LOG.warn("{}: Keine geeignete verbundene Proxy-Bridge für Spieler-Verschiebung", source.name);
     }
 
     public void kickPlayer(String uuid, String reason) throws IOException {
@@ -828,6 +857,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         ServiceInfo info = services.get(key(service));
         if (info != null) {
             info.bridgeConnected = false;
+            info.coordinatedEvacuation = false;
             markDirty();
         }
         de.jadenk.nexonet.node.ranks.RankService r = ranks;
@@ -862,9 +892,12 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                         LOG.debug("Spielerverlauf nicht gespeichert", e);
                     }
                 }
-                info.onlinePlayers = Math.max(0, message.path("online").asInt(players.size()));
-                if (message.has("max")) {
-                    info.maxPlayers = message.path("max").asInt(info.maxPlayers);
+                synchronized (evacuationReservations) {
+                    info.onlinePlayers = Math.max(0, message.path("online").asInt(players.size()));
+                    if (message.has("max")) {
+                        info.maxPlayers = message.path("max").asInt(info.maxPlayers);
+                    }
+                    if (!info.proxy()) evacuationReservations.observed(info.name, players);
                 }
                 if (info.onlinePlayers > 0) {
                     info.lastPlayerSeen = System.currentTimeMillis();
@@ -917,8 +950,14 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             case Protocol.READY -> {
                 // The node marks the service running; here only the bridge version is noted.
                 info.bridgeVersion = message.path("version").asText("");
+                info.coordinatedEvacuation = info.proxy() && message.path("coordinatedEvacuation").asBoolean(false);
                 String head = de.jadenk.nexonet.node.Version.get();
                 info.bridgeOutdated = !head.equals("dev") && !head.equals(info.bridgeVersion);
+            }
+            case Protocol.EVACUATE_RESULT -> {
+                if (info.proxy() && !message.path("success").asBoolean(false)) {
+                    evacuationReservations.failed(message.path("reservation").asText(""), info.name);
+                }
             }
             default -> {
                 // PONG needs no action

@@ -94,7 +94,8 @@ public final class NexoNet {
                   --data <ordner>       Datenordner (Standard: aktueller Ordner oder $NEXONET_DATA)
                   --port <port>         Port des Web-Panels (Standard 8080, wird in config.json gespeichert)
                   --worker              Als Worker-Node starten (ohne Web-Panel)
-                  --head <adresse>      ws://ip:2560 des Head-Nodes (nur mit --worker)
+                  --head <adresse>      wss://host:port des Head-Nodes (nur mit --worker)
+                  --allow-insecure-cluster  WS im geschützten VPN ausdrücklich erlauben
                   --name <name>         Name dieser Node
                   --secret <secret>     Secret der Node aus dem Panel (nur mit --worker)
                   --version             Version anzeigen
@@ -354,6 +355,7 @@ public final class NexoNet {
         boolean worker;
         boolean version;
         boolean help;
+        boolean allowInsecureCluster;
         String head;
         String name;
         String secret;
@@ -368,6 +370,7 @@ public final class NexoNet {
                 switch (arg.toLowerCase(Locale.ROOT)) {
                     case "--data" -> a.dataDir = Path.of(next(args, ++i, arg));
                     case "--worker" -> a.worker = true;
+                    case "--allow-insecure-cluster" -> a.allowInsecureCluster = true;
                     case "--head" -> a.head = next(args, ++i, arg);
                     case "--name" -> a.name = next(args, ++i, arg);
                     case "--secret" -> a.secret = next(args, ++i, arg);
@@ -394,6 +397,10 @@ public final class NexoNet {
             boolean changed = false;
             if (worker) {
                 config.role = NodeConfig.Role.WORKER;
+                changed = true;
+            }
+            if (allowInsecureCluster) {
+                config.cluster.allowInsecureTransport = true;
                 changed = true;
             }
             if (head != null) {

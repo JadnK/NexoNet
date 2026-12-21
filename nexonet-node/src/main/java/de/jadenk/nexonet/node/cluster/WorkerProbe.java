@@ -18,14 +18,15 @@ public final class WorkerProbe {
     }
 
     public static void main(String[] args) {
-        if (args.length != 2 || !args[1].matches("[A-Za-z0-9_\\-]{2,32}")) {
-            System.err.println("Aufruf: WorkerProbe <ws://head:port> <node-name>");
+        if ((args.length != 2 && args.length != 3) || !args[1].matches("[A-Za-z0-9_\\-]{2,32}")
+                || (args.length == 3 && !args[2].equals("--allow-insecure-cluster"))) {
+            System.err.println("Aufruf: WorkerProbe <wss://head:port> <node-name> [--allow-insecure-cluster]");
             System.exit(2);
         }
         try {
             String secret = new BufferedReader(new InputStreamReader(System.in)).readLine();
             if (secret == null || secret.isBlank()) throw new IllegalArgumentException("Secret fehlt");
-            System.out.println("Verbindung und Anmeldung erfolgreich: " + check(args[0], args[1], secret));
+            System.out.println("Verbindung und Anmeldung erfolgreich: " + check(args[0], args[1], secret, args.length == 3));
         } catch (Exception e) {
             Throwable cause = e.getCause() == null ? e : e.getCause();
             System.err.println("Worker-Test fehlgeschlagen: " + cause);
@@ -34,13 +35,11 @@ public final class WorkerProbe {
     }
 
     static String check(String address, String name, String secret) throws Exception {
-        String base = address.replaceAll("/+$", "");
-        URI uri = URI.create(base + "/cluster");
-        if (!("ws".equals(uri.getScheme()) || "wss".equals(uri.getScheme()))
-                || uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null
-                || uri.getFragment() != null || !"/cluster".equals(uri.getPath())) {
-            throw new IllegalArgumentException("Head-Adresse muss ws://host:port oder wss://host:port sein");
-        }
+        return check(address, name, secret, false);
+    }
+
+    static String check(String address, String name, String secret, boolean allowInsecure) throws Exception {
+        URI uri = ClusterAddress.websocket(address, allowInsecure);
         CompletableFuture<String> result = new CompletableFuture<>();
         WebSocket socket = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
                 .newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10))

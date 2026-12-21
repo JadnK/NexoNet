@@ -55,15 +55,21 @@ public final class SessionService {
         return token;
     }
 
-    public Optional<String> createAfterLogin(long userId, String ip, String userAgent, boolean totpEnabled, String totpSecret) {
+    public Optional<String> credentialSnapshot(String username) {
+        return db.one("SELECT password_hash FROM users WHERE username = ? COLLATE NOCASE",
+                rs -> rs.getString(1), username);
+    }
+
+    public Optional<String> createAfterLogin(long userId, String ip, String userAgent, boolean totpEnabled,
+                                             String totpSecret, String passwordHash) {
         String token = Ids.token(32);
         long now = System.currentTimeMillis();
         int inserted = db.update("INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at, ip, user_agent) "
                         + "SELECT ?, id, ?, ?, ?, ?, ? FROM users WHERE id = ? AND disabled = 0 AND totp_enabled = ? "
-                        + "AND (? = 0 OR totp_secret = ?)",
+                        + "AND (? = 0 OR totp_secret = ?) AND password_hash = ?",
                 Ids.sha256Hex(token), now, now + sessionTtl.get().toMillis(), now, ip,
                 userAgent == null ? null : userAgent.substring(0, Math.min(200, userAgent.length())),
-                userId, totpEnabled, totpEnabled, totpSecret);
+                userId, totpEnabled, totpEnabled, totpSecret, passwordHash);
         return inserted == 1 ? Optional.of(token) : Optional.empty();
     }
 

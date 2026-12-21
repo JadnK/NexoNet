@@ -254,6 +254,10 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
     }
 
     private void evacuate(JsonObject message) {
+        if (message.has("reservation")) {
+            evacuateAssigned(message);
+            return;
+        }
         String source = BridgeClient.string(message, "source", "");
         if (source.isBlank()) return;
         Set<String> excluded = ServiceDirectory.evacuationExclusions(message);
@@ -277,6 +281,28 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
                         }));
             }
         }
+    }
+
+    private void evacuateAssigned(JsonObject message) {
+        String reservation = BridgeClient.string(message, "reservation", "");
+        String source = BridgeClient.string(message, "source", "");
+        String target = BridgeClient.string(message, "target", "");
+        var player = player(message);
+        var server = proxy.getServer(target);
+        boolean validTarget = directory.get(target).map(entry -> entry.fallback() && !entry.maintenance()
+                && !entry.name().equalsIgnoreCase(source)).orElse(false);
+        if (reservation.isBlank() || player.isEmpty() || server.isEmpty() || !validTarget
+                || player.get().getCurrentServer().map(connection ->
+                !connection.getServerInfo().getName().equalsIgnoreCase(source)).orElse(true)) {
+            client.evacuationResult(reservation, false);
+            return;
+        }
+        player.get().createConnectionRequest(server.get()).connect().whenComplete((result, error) -> {
+            boolean success = error == null && result != null && result.isSuccessful();
+            client.evacuationResult(reservation, success);
+            if (success) player.get().sendMessage(text("<yellow>Dein Server startet neu. Du wurdest in eine Lobby verschoben."));
+            else logger.warn("Lobby-Wechsel für {} vor Neustart von {} fehlgeschlagen", player.get().getUsername(), source);
+        });
     }
 
     /* ---------------------------------------------------------------- events */

@@ -68,6 +68,12 @@ nicht verschoben; ein Proxy-Wechsel ist damit nicht möglich.
 Der Plan läuft nur, während die Head-Node läuft. Ein Termin wird pro Tag höchstens einmal
 ausgelöst. Startet die Head-Node während der Vorwarnzeit neu, wird der noch bevorstehende
 Termin erneut eingeplant; ein bereits verpasster Termin wird nicht nachgeholt.
+
+Beim Spielertransfer reserviert die Head-Node freie Lobby-Plätze gemeinsam für alle unterstützten
+Proxies. Dafür müssen die Proxy-Bridges nach dem Update neu gestartet werden. Die Reservierung
+beruht auf zuletzt gemeldeten Spielerzahlen; gleichzeitige externe Verbindungen und verspätete
+Meldungen können weiterhin zu fehlgeschlagenen Transfers führen. Auch ohne freien Platz wird
+der Server wie geplant neu gestartet.
 Bei der Zeitumstellung werden übersprungene Uhrzeiten auf die nächste gültige Uhrzeit verschoben;
 eine doppelt vorkommende Uhrzeit wird nur beim ersten Auftreten berücksichtigt.
 

@@ -9,6 +9,7 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 ### Neu
 - Neue Benutzer können per E-Mail eingeladen werden und ihr Passwort über einen einmaligen Link selbst festlegen; alternativ bleibt die manuelle Passwortvergabe möglich.
 - Option pro Task, Spieler vor einem geplanten Server-Neustart nach Möglichkeit auf eine andere Lobby zu verschieben.
+- Worker verlangen standardmäßig WSS; unverschlüsseltes WS ist nur nach ausdrücklicher Freigabe für geschützte Netze möglich.
 
 ### Behoben
 - Live-Verbindungen beachten die verpflichtende Zwei-Faktor-Anmeldung und entzogene Rechte für Audit, Nodes und Konsolen.
@@ -17,6 +18,8 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 - Fehlgeschlagene erneute Einladungen verwerfen den bisherigen Passwort-Link nicht.
 - Fehlende Templates verhindern den Service-Start auf Head und Worker; globale Standard-Templates können nicht versehentlich gelöscht werden.
 - Node-Verbindungsdaten werden vor Anlage oder Secret-Wechsel validiert.
+- Parallele Logins mit einem inzwischen geänderten Passwort werden abgewiesen.
+- Die Head-Node koordiniert Lobby-Reservierungen bei gleichzeitigen Neustarts über mehrere Proxies.
 
 ## [1.14.0] – 2026-12-21
 

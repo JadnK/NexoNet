@@ -35,9 +35,9 @@ class WorkerProbeTest {
             server.start();
             try {
                 String address = "ws://127.0.0.1:" + port;
-                assertTrue(WorkerProbe.check(address, "worker", secret).contains(config.nodeName));
+                assertTrue(WorkerProbe.check(address, "worker", secret, true).contains(config.nodeName));
                 assertSame(existing, nodes.handle("worker").orElseThrow());
-                assertThrows(Exception.class, () -> WorkerProbe.check(address, "worker", "wrong"));
+                assertThrows(Exception.class, () -> WorkerProbe.check(address, "worker", "wrong", true));
                 assertSame(existing, nodes.handle("worker").orElseThrow());
             } finally {
                 server.stop();
@@ -62,6 +62,7 @@ class WorkerProbeTest {
             NodeConfig worker = new NodeConfig();
             worker.nodeName = "worker";
             worker.cluster.headAddress = "ws://127.0.0.1:" + port;
+            worker.cluster.allowInsecureTransport = true;
             worker.cluster.secret = secret;
             ClusterClient client = new ClusterClient(worker, temp);
             server.start();

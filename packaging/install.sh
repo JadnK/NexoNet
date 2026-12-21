@@ -15,6 +15,7 @@ HEAD=""
 NODE=""
 SECRET=""
 INTERNAL_HOST=""
+INSECURE_CLUSTER=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -27,6 +28,7 @@ while [ $# -gt 0 ]; do
     --head) HEAD="$2"; shift 2 ;;
     --name) NODE="$2"; shift 2 ;;
     --internal-host) INTERNAL_HOST="$2"; shift 2 ;;
+    --allow-insecure-cluster) INSECURE_CLUSTER=1; shift ;;
     -h|--help) sed -n '2,4p' "$0"; exit 0 ;;
     *) echo "Unbekannte Option: $1" >&2; exit 1 ;;
   esac
@@ -41,6 +43,9 @@ command -v systemctl >/dev/null || fail "systemd wird benötigt."
 if [ "$WORKER" -eq 1 ]; then
   if [ -z "$HEAD" ] || [ -z "$INTERNAL_HOST" ] || ! [[ "$NODE" =~ ^[A-Za-z0-9_-]{2,32}$ ]]; then
     fail "Worker benötigt --head, --name und --internal-host."
+  fi
+  if [[ "$HEAD" =~ ^[Ww][Ss]:// ]] && [ "$INSECURE_CLUSTER" -ne 1 ]; then
+    fail "WS ist unsicher. WSS verwenden oder im geschützten VPN --allow-insecure-cluster ausdrücklich angeben."
   fi
   if [ -e "$DIR/config.json" ] || [ -e "$DIR/NexoNet.jar" ] \
     || [ -e /etc/systemd/system/nexonet.service ] \
@@ -106,14 +111,15 @@ if [ ! -f "$DIR/config.json" ]; then
   if [ "$WORKER" -eq 1 ]; then
     printf '%s\n' "$SECRET" | python3 -c '
 import json, os, sys
-path, head, name, runas, internal_host = sys.argv[1:]
+path, head, name, runas, internal_host, insecure = sys.argv[1:]
 secret = sys.stdin.readline().rstrip("\n")
-config = {"role": "WORKER", "nodeName": name, "cluster": {"headAddress": head, "secret": secret},
+config = {"role": "WORKER", "nodeName": name, "cluster": {"headAddress": head, "secret": secret,
+          "allowInsecureTransport": insecure == "1"},
           "services": {"runAsUser": runas}, "network": {"internalHost": internal_host}}
 fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 with os.fdopen(fd, "w") as f:
     json.dump(config, f, indent=2)
-' "$DIR/config.json" "$HEAD" "$NODE" "$RUNAS_USER" "$INTERNAL_HOST"
+' "$DIR/config.json" "$HEAD" "$NODE" "$RUNAS_USER" "$INTERNAL_HOST" "$INSECURE_CLUSTER"
     unset SECRET
   else
   cat > "$DIR/config.json" <<EOF

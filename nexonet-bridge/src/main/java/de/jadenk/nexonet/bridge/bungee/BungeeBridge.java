@@ -192,6 +192,10 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
     }
 
     private void evacuate(JsonObject message) {
+        if (message.has("reservation")) {
+            evacuateAssigned(message);
+            return;
+        }
         String source = BridgeClient.string(message, "source", "");
         if (source.isBlank()) return;
         Set<String> excluded = ServiceDirectory.evacuationExclusions(message);
@@ -214,6 +218,27 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
                 }
             });
         }
+    }
+
+    private void evacuateAssigned(JsonObject message) {
+        String reservation = BridgeClient.string(message, "reservation", "");
+        String source = BridgeClient.string(message, "source", "");
+        String target = BridgeClient.string(message, "target", "");
+        var player = player(message);
+        ServerInfo server = getProxy().getServerInfo(target);
+        boolean validTarget = directory.get(target).map(entry -> entry.fallback() && !entry.maintenance()
+                && !entry.name().equalsIgnoreCase(source)).orElse(false);
+        if (reservation.isBlank() || player.isEmpty() || server == null || !validTarget
+                || player.get().getServer() == null || !player.get().getServer().getInfo().getName().equalsIgnoreCase(source)) {
+            client.evacuationResult(reservation, false);
+            return;
+        }
+        player.get().connect(server, (success, error) -> {
+            boolean moved = Boolean.TRUE.equals(success) && error == null;
+            client.evacuationResult(reservation, moved);
+            if (moved) player.get().sendMessage(text("<yellow>Dein Server startet neu. Du wurdest in eine Lobby verschoben."));
+            else getLogger().warning("Lobby-Wechsel für " + player.get().getName() + " vor Neustart von " + source + " fehlgeschlagen");
+        });
     }
 
     /* ---------------------------------------------------------------- events */

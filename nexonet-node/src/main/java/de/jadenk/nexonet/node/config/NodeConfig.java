@@ -53,8 +53,10 @@ public final class NodeConfig {
     public static final class Cluster {
         public String bindHost = "0.0.0.0";
         public int port = 2560;
-        /** Worker only: ws://host:port of the head node. */
+        /** Worker only: wss://host:port of the head node. */
         public String headAddress = "";
+        /** Explicit opt-in for unencrypted transport through an independently protected network. */
+        public boolean allowInsecureTransport = false;
         /** Worker only: secret issued by the head node when the node was added. */
         public String secret = "";
     }

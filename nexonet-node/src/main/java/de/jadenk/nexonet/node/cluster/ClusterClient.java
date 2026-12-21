@@ -72,6 +72,7 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
     private volatile int backoffSeconds = 2;
 
     public ClusterClient(NodeConfig config, Path dataDir) {
+        ClusterAddress.websocket(config.cluster.headAddress, config.cluster.allowInsecureTransport);
         this.config = config;
         this.dataDir = dataDir;
     }
@@ -90,14 +91,7 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
     }
 
     private String wsUrl() {
-        String base = config.cluster.headAddress.trim();
-        while (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
-        }
-        if (!base.startsWith("ws://") && !base.startsWith("wss://")) {
-            base = "ws://" + base;
-        }
-        return base + "/cluster";
+        return ClusterAddress.websocket(config.cluster.headAddress, config.cluster.allowInsecureTransport).toString();
     }
 
     private String httpBase() {
@@ -107,6 +101,9 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
     }
 
     public void start() {
+        if (config.cluster.allowInsecureTransport && wsUrl().startsWith("ws://")) {
+            LOG.warn("Cluster-Verbindung ist unverschlüsselt; nur über ein geschütztes VPN verwenden");
+        }
         scheduler.execute(this::connect);
         scheduler.scheduleAtFixedRate(this::sendStats, 5, 5, TimeUnit.SECONDS);
     }

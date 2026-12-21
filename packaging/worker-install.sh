@@ -6,12 +6,14 @@ MODE=""
 HEAD=""
 NODE=""
 VERSION=""
+INSECURE=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --test|--install) [ -z "$MODE" ] || { echo "Nur einen Modus angeben." >&2; exit 2; }; MODE="$1"; shift ;;
     --head) HEAD="$2"; shift 2 ;;
     --name) NODE="$2"; shift 2 ;;
     --version) VERSION="${2#v}"; shift 2 ;;
+    --allow-insecure-cluster) INSECURE=1; shift ;;
     *) echo "Unbekannte Option: $1" >&2; exit 2 ;;
   esac
 done
@@ -54,12 +56,17 @@ echo
 TMP="$(mktemp -d)"
 trap 'rm -f "$TMP/NexoNet.jar" "$TMP/install.sh"; rmdir "$TMP"' EXIT
 curl -fsSL "https://github.com/JadnK/NexoNet/releases/download/v$VERSION/NexoNet.jar" -o "$TMP/NexoNet.jar"
-printf '%s\n' "$SECRET" | java -cp "$TMP/NexoNet.jar" de.jadenk.nexonet.node.cluster.WorkerProbe "$HEAD" "$NODE"
+INSECURE_ARG=()
+if [ "$INSECURE" -eq 1 ]; then
+  echo "Warnung: WS ist unverschlüsselt; nur über ein geschütztes VPN verwenden." >&2
+  INSECURE_ARG=(--allow-insecure-cluster)
+fi
+printf '%s\n' "$SECRET" | java -cp "$TMP/NexoNet.jar" de.jadenk.nexonet.node.cluster.WorkerProbe "$HEAD" "$NODE" "${INSECURE_ARG[@]}"
 if [ "$MODE" = "--install" ]; then
   command -v sudo >/dev/null || { echo "sudo wird benötigt." >&2; exit 1; }
   read -r -p "Private IP dieser Worker-Node (VPN/VLAN): " INTERNAL_HOST
   [ -n "$INTERNAL_HOST" ] || { echo "Private IP fehlt; Installation abgebrochen." >&2; exit 1; }
   curl -fsSL "https://raw.githubusercontent.com/JadnK/NexoNet/v$VERSION/packaging/install.sh" -o "$TMP/install.sh"
-  printf '%s\n' "$SECRET" | sudo bash "$TMP/install.sh" --worker --head "$HEAD" --name "$NODE" --internal-host "$INTERNAL_HOST" --jar "$TMP/NexoNet.jar"
+  printf '%s\n' "$SECRET" | sudo bash "$TMP/install.sh" --worker --head "$HEAD" --name "$NODE" --internal-host "$INTERNAL_HOST" --jar "$TMP/NexoNet.jar" "${INSECURE_ARG[@]}"
 fi
 unset SECRET

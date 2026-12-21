@@ -21,6 +21,7 @@ class ClusterClientTest {
     @Test
     void challengeIsAnsweredOnItsSocketBeforeConnectionIsPublished() throws Exception {
         NodeConfig config = new NodeConfig();
+        config.cluster.headAddress = "wss://head.example:2560";
         config.nodeName = "worker";
         config.cluster.secret = "test-secret";
         ClusterClient client = new ClusterClient(config, temp);

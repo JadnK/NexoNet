@@ -60,9 +60,10 @@ sudo ufw allow from 10.0.0.0/24 to any port 2560 proto tcp
 ## Node hinzufügen
 
 1. Im Panel unter **Nodes → Node hinzufügen** einen Namen eingeben, z. B. `node-2`.
-2. Unter **Einstellungen → Cluster-Adresse** lässt sich eine von der Panel-Adresse unabhängige
-   `ws://`- oder `wss://`-Adresse mit Port für neue Befehle hinterlegen. Leer verwendet den
-   Panel-Host und Cluster-Port. Die Einstellung ändert weder Listener noch Firewall.
+2. Unter **Einstellungen → Cluster-Adresse** eine `wss://`-Adresse mit Port für neue Befehle
+   hinterlegen. Der Cluster-Listener selbst spricht kein TLS: Ein TLS-Reverse-Proxy mit gültigem
+   Zertifikat muss WebSocket und HTTP-Anfragen an den Cluster-Port weiterleiten. Leer schlägt
+   den Panel-Host und Cluster-Port mit `wss://` vor, richtet aber keinen TLS-Proxy ein.
    Die angezeigte Head-Adresse prüfen und gegebenenfalls durch die private IP oder einen
    DNS-only-Namen mit Cluster-Port ersetzen. Eine über Cloudflare geproxte Panel-Domain
    funktioniert für den direkten Cluster-Port nicht.
@@ -84,11 +85,19 @@ Ein Worker hat kein eigenes Panel; sein Port 8080 bleibt zu.
 Auf Head und Worker Tailscale nach der [offiziellen Anleitung](https://tailscale.com/download)
 installieren, beide im selben Tailnet anmelden und jeweils `tailscale ip -4` ausführen. In
 `config.json` auf jeder Maschine `network.internalHost` auf deren eigene Tailscale-IP setzen.
-Als Cluster-Adresse beim Hinzufügen `ws://HEAD-TAILSCALE-IP:2560` angeben; der Installer fragt
+Als Cluster-Adresse beim Hinzufügen `ws://HEAD-TAILSCALE-IP:2560` angeben und die ausdrückliche
+Freigabe für unverschlüsseltes WS auswählen; der Installer fragt
 nach der Tailscale-IP des Workers. Der Cluster-Port und alle benötigten Backend-Ports müssen
 zwischen den Nodes über Tailscale erreichbar sein. Firewall-Regeln und Tailnet-Zugriffsregeln
 entsprechend konfigurieren; Backend-Ports nicht öffentlich freigeben. Die Verwendung von `ws://`
 ohne VPN oder TLS verschlüsselt den Clusterverkehr nicht.
+
+**Bestehende Worker:** Nach dem Update wird `ws://` standardmäßig abgelehnt. Bevor der Worker
+aktualisiert wird, WSS am Head einrichten und `cluster.headAddress` anpassen. Alternativ nur in
+einem vertrauenswürdigen, geschützten VPN auf dem Worker in `config.json` unter `cluster` explizit
+`"allowInsecureTransport": true` setzen. Beim manuellen Start ist dafür auch
+`--allow-insecure-cluster` verfügbar; die Einstellung bleibt gespeichert. WS ohne VPN schützt weder
+den Datenverkehr noch die Identität des Head. Änderungen an der Worker-Konfiguration erfordern einen Neustart.
 
 Änderungen an `config.json` erfordern einen Neustart der jeweiligen Node. Dabei werden deren
 laufende Services gestoppt; nicht persistente Daten dynamischer Services können verloren gehen.

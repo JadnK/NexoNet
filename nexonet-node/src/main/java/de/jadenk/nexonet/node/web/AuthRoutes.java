@@ -105,7 +105,8 @@ final class AuthRoutes {
                     "error", "Zu viele Fehlversuche. Bitte " + wait + " Sekunden warten.", "retryAfter", wait));
             return;
         }
-        Optional<UserService.User> user = username.isEmpty() ? Optional.empty() : s.users().verifyPassword(username, password);
+        Optional<String> credential = username.isEmpty() ? Optional.empty() : s.sessions().credentialSnapshot(username);
+        Optional<UserService.User> user = credential.isEmpty() ? Optional.empty() : s.users().verifyPassword(username, password);
         if (user.isEmpty()) {
             s.sessions().recordFailure(ipKey);
             s.sessions().recordFailure(userKey);
@@ -137,7 +138,7 @@ final class AuthRoutes {
         s.sessions().resetFailures(ipKey);
         s.sessions().resetFailures(userKey);
         String token = s.sessions().createAfterLogin(user.get().id(), ip, ctx.userAgent(),
-                user.get().totpEnabled(), verifiedSecret).orElseThrow(
+                user.get().totpEnabled(), verifiedSecret, credential.orElseThrow()).orElseThrow(
                 () -> new ForbiddenResponse("Kontoeinstellungen wurden geändert. Bitte erneut anmelden."));
         web.setSessionCookie(ctx, token);
         s.users().touchLogin(user.get().id());

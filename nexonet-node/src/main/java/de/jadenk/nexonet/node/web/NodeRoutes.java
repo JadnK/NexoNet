@@ -19,14 +19,24 @@ final class NodeRoutes {
     }
 
     private String joinAddress(Context ctx) {
-        String host = ctx.host() == null ? "<head-ip>" : ctx.host().replaceFirst(":\\d+$", "");
         String address = s.settings().get("cluster.advertisedAddress");
         if (address.isEmpty()) {
-            if (!host.matches("[A-Za-z0-9.\\-:\\[\\]]+") && !host.equals("<head-ip>"))
-                throw new IllegalArgumentException("Ungültiger Panel-Host; Cluster-Adresse in den Einstellungen setzen");
-            address = "ws://" + host + ":" + s.config().cluster.port;
+            address = defaultAddress(ctx.host(), s.config().cluster.port);
         }
         return address;
+    }
+
+    static String defaultAddress(String authority, int port) {
+        try {
+            java.net.URI uri = java.net.URI.create("http://" + (authority == null ? "" : authority));
+            if (uri.getHost() == null || uri.getRawUserInfo() != null || uri.getRawQuery() != null
+                    || uri.getRawFragment() != null || !uri.getRawPath().isEmpty() || uri.getPort() > 65535) {
+                throw new IllegalArgumentException();
+            }
+            return "wss://" + uri.getHost() + ":" + port;
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Ungültiger Panel-Host; Cluster-Adresse in den Einstellungen setzen");
+        }
     }
 
     private Map<String, Object> joinInfo(String address, String name, String secret) {
