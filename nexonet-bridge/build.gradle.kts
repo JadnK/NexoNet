@@ -20,6 +20,14 @@ dependencies {
     compileOnly(libs.bungeecord.api)
     // Only used when LuckPerms is installed on the server; never shipped in the bridge jar.
     compileOnly("net.luckperms:api:5.4")
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testImplementation("com.google.code.gson:gson:2.11.0")
+    testRuntimeOnly(libs.junit.launcher)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 tasks.withType<JavaCompile>().configureEach {

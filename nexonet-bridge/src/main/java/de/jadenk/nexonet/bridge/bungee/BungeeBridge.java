@@ -33,6 +33,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
 import java.util.Optional;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -187,6 +189,31 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
         boolean bypass = player != null && player.hasPermission(Protocol.PERM_MAINTENANCE_BYPASS);
         return directory.fallback(exclude, bypass, entry -> getProxy().getServerInfo(entry.name()) != null)
                 .map(entry -> getProxy().getServerInfo(entry.name()));
+    }
+
+    private void evacuate(JsonObject message) {
+        String source = BridgeClient.string(message, "source", "");
+        if (source.isBlank()) return;
+        Set<String> excluded = ServiceDirectory.evacuationExclusions(message);
+        Map<String, Integer> assigned = new HashMap<>();
+        for (ProxiedPlayer player : getProxy().getPlayers()) {
+            if (player.getServer() == null || !player.getServer().getInfo().getName().equalsIgnoreCase(source)) continue;
+            var lobby = directory.evacuationLobby(excluded, assigned, e -> getProxy().getServerInfo(e.name()) != null);
+            if (lobby.isEmpty()) {
+                getLogger().warning("Keine freie Lobby für " + player.getName() + " vor Neustart von " + source);
+                continue;
+            }
+            String destination = lobby.get().name();
+            assigned.merge(destination, 1, Integer::sum);
+            ServerInfo server = getProxy().getServerInfo(destination);
+            if (server != null) player.connect(server, (success, error) -> {
+                if (!Boolean.TRUE.equals(success) || error != null) {
+                    getLogger().warning("Lobby-Wechsel für " + player.getName() + " vor Neustart von " + source + " fehlgeschlagen");
+                } else {
+                    player.sendMessage(text("<yellow>Dein Server startet neu. Du wurdest in eine Lobby verschoben."));
+                }
+            });
+        }
     }
 
     /* ---------------------------------------------------------------- events */
@@ -392,6 +419,7 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
                     player.connect(target);
                 }
             });
+            case Protocol.EVACUATE_SERVICE -> evacuate(message);
             case Protocol.KICK_PLAYER -> player(message).ifPresent(player ->
                     player.disconnect(text("<red>" + BridgeClient.string(message, "reason", "Vom Server geworfen"))));
             case Protocol.BROADCAST -> getProxy().broadcast(text("<gold>[" + directory.text("name", "Netzwerk") + "] <white>"

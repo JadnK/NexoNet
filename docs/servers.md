@@ -54,6 +54,17 @@ konfigurierten dauerhaften Pfade. Änderungen benötigen `tasks.resources`. Die 
 erfolgt bei verbundenen Bridges im Spiel, andernfalls über `say`; bei Proxies ist eine
 verbundene Bridge für die Meldung erforderlich. Fehler stehen im Node-Log.
 
+Optional kann pro Task **Spieler vor Neustart in andere Lobby verschieben** aktiviert werden.
+Die Proxy-Bridge versucht dann, Spieler des betroffenen Servers auf eine andere laufende,
+nicht volle Lobby ohne Wartung zu verschieben. Auch andere Services mit gleichzeitigem
+Neustarttermin sind als Ziel ausgeschlossen. Dafür muss die aktualisierte Bridge auf den
+Proxies laufen; Proxies nach einem NexoNet-Update gegebenenfalls neu starten.
+Der Neustart wartet mindestens zehn Sekunden nach dem Verschiebeversuch und kann dadurch
+bei kurzer Vorwarnung entsprechend später stattfinden. Ist keine Lobby verfügbar, scheitert
+der Wechsel oder kommen Spieler danach hinzu, wird trotzdem neu gestartet und sie können
+getrennt werden. Fehler stehen im Proxy-Log. Standalone-Server und Proxy-Neustarts werden
+nicht verschoben; ein Proxy-Wechsel ist damit nicht möglich.
+
 Der Plan läuft nur, während die Head-Node läuft. Ein Termin wird pro Tag höchstens einmal
 ausgelöst und nicht nachgeholt, wenn NexoNet zum Zeitpunkt der Vorwarnung ausgeschaltet war.
 Bei der Zeitumstellung werden übersprungene Uhrzeiten auf die nächste gültige Uhrzeit verschoben;

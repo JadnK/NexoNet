@@ -15,6 +15,8 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Locale;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -24,6 +26,7 @@ import org.slf4j.LoggerFactory;
 /** Schedules each task once per local date, including during daylight-saving transitions. */
 public final class RestartScheduler {
     private static final Logger LOG = LoggerFactory.getLogger(RestartScheduler.class);
+    private static final long MOVE_WAIT_SECONDS = 10;
     private final TaskService tasks;
     private final ServiceManager services;
     private final SettingsService settings;
@@ -87,8 +90,15 @@ public final class RestartScheduler {
                     }
                 }
                 long startedAt = info.startedAt;
+                if (config.movePlayers && !info.proxy() && !info.standalone) {
+                    long moveDelay = moveDelayMillis(Duration.between(Instant.now(), target).toMillis());
+                    executor.schedule(() -> evacuate(task.name, info.name, startedAt, snapshot, target), moveDelay, TimeUnit.MILLISECONDS);
+                    remaining = moveDelay + TimeUnit.SECONDS.toMillis(MOVE_WAIT_SECONDS);
+                } else {
+                    remaining = Math.max(0, Duration.between(Instant.now(), target).toMillis());
+                }
                 executor.schedule(() -> restart(task.name, info.name, startedAt, snapshot),
-                        Math.max(0, Duration.between(Instant.now(), target).toMillis()), TimeUnit.MILLISECONDS);
+                        remaining, TimeUnit.MILLISECONDS);
             }
         }
     }
@@ -98,12 +108,49 @@ public final class RestartScheduler {
         return Duration.between(now, target.toInstant()).toMillis();
     }
 
-    private void restart(String taskName, String name, long startedAt, String snapshot) {
+    static long moveDelayMillis(long remaining) {
+        return Math.max(0, remaining - TimeUnit.SECONDS.toMillis(MOVE_WAIT_SECONDS));
+    }
+
+    private boolean unchanged(String taskName, String name, long startedAt, String snapshot) {
         var currentTask = tasks.find(taskName);
         var currentService = services.find(name);
-        if (currentTask.isEmpty() || !Json.write(currentTask.get().autoRestart).equals(snapshot)
+        return !(currentTask.isEmpty() || !Json.write(currentTask.get().autoRestart).equals(snapshot)
                 || currentService.isEmpty() || currentService.get().state != ServiceState.RUNNING
-                || currentService.get().startedAt != startedAt) return;
+                || currentService.get().startedAt != startedAt);
+    }
+
+    private void evacuate(String taskName, String name, long startedAt, String snapshot, Instant target) {
+        if (!unchanged(taskName, name, startedAt, snapshot)) return;
+        try {
+            Set<String> excluded = new HashSet<>();
+            excluded.add(name);
+            for (ServiceTask task : tasks.list()) {
+                if (restartsNear(task.autoRestart, target)) {
+                    services.byTask(task.name).forEach(info -> excluded.add(info.name));
+                }
+            }
+            services.find(name).ifPresent(info -> services.evacuateService(info, excluded));
+        } catch (RuntimeException e) {
+            LOG.warn("Spieler-Verschiebung vor Neustart von {} fehlgeschlagen: {}", name, e.getMessage(), e);
+        }
+    }
+
+    static boolean restartsNear(ServiceTask.AutoRestart config, Instant target) {
+        if (config == null || !config.enabled) return false;
+        ZoneId zone = ZoneId.of(config.zone);
+        LocalDate day = target.atZone(zone).toLocalDate();
+        for (LocalDate candidate : new LocalDate[]{day.minusDays(1), day, day.plusDays(1)}) {
+            if (config.days.contains(candidate.getDayOfWeek().getValue())) {
+                Instant scheduled = candidate.atTime(LocalTime.parse(config.time)).atZone(zone).toInstant();
+                if (Math.abs(Duration.between(target, scheduled).toSeconds()) <= MOVE_WAIT_SECONDS) return true;
+            }
+        }
+        return false;
+    }
+
+    private void restart(String taskName, String name, long startedAt, String snapshot) {
+        if (!unchanged(taskName, name, startedAt, snapshot)) return;
         try {
             services.restart(name);
             LOG.info("{} wird planmäßig neu gestartet", name);

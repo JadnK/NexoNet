@@ -632,6 +632,23 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 .put("target", targetInfo.name));
     }
 
+    /** Ask each current proxy bridge to move players away before a scheduled backend restart. */
+    public void evacuateService(ServiceInfo source, java.util.Set<String> excluded) {
+        ObjectNode message = Json.object().put("t", Protocol.EVACUATE_SERVICE).put("source", source.name);
+        message.set("exclude", Json.toTree(excluded));
+        int sent = 0;
+        for (ServiceInfo proxy : services.values()) {
+            if (!proxy.proxy() || proxy.state != ServiceState.RUNNING || !proxy.bridgeConnected) continue;
+            if (proxy.bridgeOutdated) LOG.warn("{}: Proxy-Bridge ist veraltet; Spieler-Verschiebung benötigt eine aktuelle Bridge", proxy.name);
+            var handle = nodes.handle(proxy.node).filter(NodeHandle::connected);
+            if (handle.isPresent()) {
+                handle.get().sendBridge(proxy.name, message);
+                sent++;
+            }
+        }
+        if (sent == 0) LOG.warn("{}: Keine verbundene Proxy-Bridge für Spieler-Verschiebung", source.name);
+    }
+
     public void kickPlayer(String uuid, String reason) throws IOException {
         ServiceInfo proxy = proxyOf(uuid).orElseThrow(() -> new IOException("Spieler ist auf keinem Proxy online"));
         nodeOf(proxy).sendBridge(proxy.name, Json.object().put("t", Protocol.KICK_PLAYER).put("uuid", uuid)

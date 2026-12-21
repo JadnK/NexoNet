@@ -34,7 +34,7 @@ const EMPTY: Task = {
   persistentPaths: [],
   startOrder: 10,
   autoScale: { enabled: false, playerThreshold: 80, idleStopSeconds: 300 },
-  autoRestart: { enabled: false, time: "04:00", zone: "Europe/Berlin", days: [1, 2, 3, 4, 5, 6, 7], warningSeconds: 60, message: "Geplanter Server-Neustart" },
+  autoRestart: { enabled: false, time: "04:00", zone: "Europe/Berlin", days: [1, 2, 3, 4, 5, 6, 7], warningSeconds: 60, message: "Geplanter Server-Neustart", movePlayers: false },
 };
 
 function lines(value: string) {
@@ -363,6 +363,9 @@ export default function TaskEditor() {
               <Check checked={task.autoRestart.enabled} onChange={(v) => set("autoRestart", { ...task.autoRestart, enabled: v })}
                 label="Automatischen Neustart aktivieren" />
               {task.autoRestart.enabled && <>
+                <Check checked={!!task.autoRestart.movePlayers} onChange={(v) => set("autoRestart", { ...task.autoRestart, movePlayers: v })}
+                  label="Spieler vor Neustart in andere Lobby verschieben"
+                  hint="Nur für Server hinter einer aktuellen Proxy-Bridge. Der Neustart wartet kurz auf den Wechsel und läuft auch ohne freie Lobby oder bei Fehlern weiter. Proxy-Neustarts trennen Spieler weiterhin." />
                 <div className="grid-2">
                   <Field label="Uhrzeit"><input type="time" value={task.autoRestart.time} onChange={(e) => set("autoRestart", { ...task.autoRestart, time: e.target.value })} /></Field>
                   <Field label="Zeitzone" hint="IANA-Name, z. B. Europe/Berlin"><input value={task.autoRestart.zone} onChange={(e) => set("autoRestart", { ...task.autoRestart, zone: e.target.value })} /></Field>

@@ -31,6 +31,8 @@ import org.slf4j.Logger;
 
 import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -251,6 +253,32 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
                 .flatMap(entry -> proxy.getServer(entry.name()));
     }
 
+    private void evacuate(JsonObject message) {
+        String source = BridgeClient.string(message, "source", "");
+        if (source.isBlank()) return;
+        Set<String> excluded = ServiceDirectory.evacuationExclusions(message);
+        Map<String, Integer> assigned = new HashMap<>();
+        for (Player player : proxy.getAllPlayers()) {
+            if (player.getCurrentServer().map(c -> c.getServerInfo().getName().equalsIgnoreCase(source)).orElse(false)) {
+                var lobby = directory.evacuationLobby(excluded, assigned, e -> proxy.getServer(e.name()).isPresent());
+                if (lobby.isEmpty()) {
+                    logger.warn("Keine freie Lobby für {} vor Neustart von {}", player.getUsername(), source);
+                    continue;
+                }
+                String destination = lobby.get().name();
+                assigned.merge(destination, 1, Integer::sum);
+                proxy.getServer(destination).ifPresent(server -> player.createConnectionRequest(server).connect()
+                        .whenComplete((result, error) -> {
+                            if (error != null || !result.isSuccessful()) {
+                                logger.warn("Lobby-Wechsel für {} vor Neustart von {} fehlgeschlagen", player.getUsername(), source);
+                            } else {
+                                player.sendMessage(text("<yellow>Dein Server startet neu. Du wurdest in eine Lobby verschoben."));
+                            }
+                        }));
+            }
+        }
+    }
+
     /* ---------------------------------------------------------------- events */
 
     @Subscribe
@@ -390,6 +418,7 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
             case Protocol.CONNECT_PLAYER -> player(message).ifPresent(player ->
                     proxy.getServer(BridgeClient.string(message, "target", "")).ifPresent(server ->
                             player.createConnectionRequest(server).fireAndForget()));
+            case Protocol.EVACUATE_SERVICE -> evacuate(message);
             case Protocol.KICK_PLAYER -> player(message).ifPresent(player ->
                     player.disconnect(text("<red>" + BridgeClient.string(message, "reason", "Vom Server geworfen"))));
             case Protocol.BROADCAST -> proxy.sendMessage(text("<gold>[" + directory.text("name", "Netzwerk") + "] <white>"

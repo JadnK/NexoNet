@@ -8,6 +8,7 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 
 ### Neu
 - Neue Benutzer können per E-Mail eingeladen werden und ihr Passwort über einen einmaligen Link selbst festlegen; alternativ bleibt die manuelle Passwortvergabe möglich.
+- Option pro Task, Spieler vor einem geplanten Server-Neustart nach Möglichkeit auf eine andere Lobby zu verschieben.
 
 ## [1.14.0] – 2026-12-21
 

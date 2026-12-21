@@ -64,6 +64,7 @@ public final class Protocol {
     public static final String SERVICE_REMOVE = "service_remove";
     public static final String NETWORK = "network";
     public static final String CONNECT_PLAYER = "connect_player";
+    public static final String EVACUATE_SERVICE = "evacuate_service";
     public static final String KICK_PLAYER = "kick_player";
     public static final String BROADCAST = "broadcast";
     /** NexoNet restarts soon: {@code seconds} until then, {@code reason} for the players. Servers show a countdown. */

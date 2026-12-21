@@ -139,12 +139,30 @@ public final class ServiceDirectory {
     public Optional<Entry> fallback(Set<String> exclude, boolean maintenanceBypass, Predicate<Entry> available) {
         return services.values().stream()
                 .filter(Entry::fallback)
-                .filter(e -> !exclude.contains(e.name()))
+                .filter(e -> exclude.stream().noneMatch(name -> name.equalsIgnoreCase(e.name())))
                 .filter(e -> maintenanceBypass || !e.maintenance())
                 .filter(e -> !e.full())
                 .filter(available)
                 .max(Comparator.comparingInt(Entry::fallbackPriority)
                         .thenComparing(Comparator.comparingInt(Entry::onlinePlayers).reversed()));
+    }
+
+    public Optional<Entry> evacuationLobby(Set<String> exclude, Map<String, Integer> assigned, Predicate<Entry> available) {
+        return fallback(exclude, false, entry -> available.test(entry)
+                && (entry.maxPlayers() <= 0 || entry.onlinePlayers() + assigned.getOrDefault(entry.name(), 0) < entry.maxPlayers()));
+    }
+
+    public static Set<String> evacuationExclusions(JsonObject message) {
+        Set<String> excluded = new HashSet<>();
+        String source = BridgeClient.string(message, "source", "");
+        if (!source.isEmpty()) excluded.add(source);
+        JsonArray list = message.has("exclude") && message.get("exclude").isJsonArray() ? message.getAsJsonArray("exclude") : null;
+        if (list != null) {
+            for (JsonElement element : list) {
+                if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) excluded.add(element.getAsString());
+            }
+        }
+        return excluded;
     }
 
     public String text(String key, String fallback) {
