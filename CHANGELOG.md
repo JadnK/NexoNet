@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 
 ## [Unveröffentlicht]
 
+## [2.1.0] – 2026-12-21
+
 ### Neu
 - Node-Anleitung mit Seitennavigation für VPN, WS, WSS, Einrichtung, Fehlersuche und Entfernung.
 
