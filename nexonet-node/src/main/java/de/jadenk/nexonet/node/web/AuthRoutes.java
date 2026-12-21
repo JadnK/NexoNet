@@ -118,6 +118,7 @@ final class AuthRoutes {
             ctx.status(403).json(Map.of("error", "Dieses Konto ist deaktiviert"));
             return;
         }
+        String verifiedSecret = null;
         if (user.get().totpEnabled()) {
             if (code.isEmpty()) {
                 ctx.status(401).json(Map.of("error", "Bitte den Code aus deiner Authenticator-App eingeben", "totpRequired", true));
@@ -131,10 +132,13 @@ final class AuthRoutes {
                 ctx.status(401).json(Map.of("error", "Der Code ist falsch oder abgelaufen", "totpRequired", true));
                 return;
             }
+            verifiedSecret = secret;
         }
         s.sessions().resetFailures(ipKey);
         s.sessions().resetFailures(userKey);
-        String token = s.sessions().create(user.get().id(), ip, ctx.userAgent());
+        String token = s.sessions().createAfterLogin(user.get().id(), ip, ctx.userAgent(),
+                user.get().totpEnabled(), verifiedSecret).orElseThrow(
+                () -> new ForbiddenResponse("Kontoeinstellungen wurden geändert. Bitte erneut anmelden."));
         web.setSessionCookie(ctx, token);
         s.users().touchLogin(user.get().id());
         AccessContext access = new AccessContext(user.get(), s.users().permissions(user.get()), ip, false, token);
@@ -302,7 +306,9 @@ final class AuthRoutes {
         if (!Totp.verifySetup(secret, body.path("code").asText(""))) {
             throw new BadRequestResponse("Der Code passt nicht. Uhrzeit von Handy und Server prüfen.");
         }
-        s.users().setTotp(access.userId(), secret, true);
+        if (!s.users().enableTotp(access.userId(), secret, access.sessionToken())) {
+            throw new BadRequestResponse("Zwei-Faktor-Anmeldung ist bereits aktiv oder das Konto ist deaktiviert");
+        }
         s.audit().log(access, "account.2fa.enable", access.username());
         ctx.json(Api.ok());
     }

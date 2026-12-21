@@ -46,7 +46,8 @@ Admin-Konto wird weiterhin bei der Einrichtung mit Passwort angelegt.
 Schlägt der Versand fehl, bleibt das Konto bestehen und die Verwaltung meldet den Fehler. Nach
 Korrektur der SMTP-Einstellungen kann unter **Benutzer → Passwort-Link senden** ein neuer Link
 verschickt werden. Ein neuer Link ersetzt den bisherigen; ein bestehendes Passwort bleibt bis zur
-Verwendung gültig.
+Verwendung gültig. Schlägt das erneute Versenden fehl, bleibt der vorherige Link gültig, sofern
+er nicht inzwischen anderweitig ersetzt oder ungültig gemacht wurde.
 
 Für Ereignis-Mails die gewünschten Benutzer explizit als Empfänger auswählen und die einzelnen
 Ereignisse einschalten. Die Auswahl ist unabhängig von Discord. Deaktivierte Konten und Konten ohne

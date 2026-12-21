@@ -468,7 +468,7 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
                     Duration.ofMinutes(10)), HttpResponse.BodyHandlers.ofInputStream());
             if (response.statusCode() == 404) {
                 response.body().close();
-                return;
+                throw new IOException("Template nicht gefunden: " + template);
             }
             if (response.statusCode() != 200) {
                 response.body().close();

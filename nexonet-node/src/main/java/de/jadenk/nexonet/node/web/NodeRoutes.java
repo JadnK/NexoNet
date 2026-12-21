@@ -18,7 +18,7 @@ final class NodeRoutes {
         this.s = services;
     }
 
-    private Map<String, Object> joinInfo(Context ctx, String name, String secret) {
+    private String joinAddress(Context ctx) {
         String host = ctx.host() == null ? "<head-ip>" : ctx.host().replaceFirst(":\\d+$", "");
         String address = s.settings().get("cluster.advertisedAddress");
         if (address.isEmpty()) {
@@ -26,6 +26,10 @@ final class NodeRoutes {
                 throw new IllegalArgumentException("Ungültiger Panel-Host; Cluster-Adresse in den Einstellungen setzen");
             address = "ws://" + host + ":" + s.config().cluster.port;
         }
+        return address;
+    }
+
+    private Map<String, Object> joinInfo(String address, String name, String secret) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("name", name);
         result.put("secret", secret);
@@ -45,19 +49,21 @@ final class NodeRoutes {
             AccessContext access = Api.access(ctx);
             access.require(Permission.NODES_MANAGE);
             String name = Api.required(Api.body(ctx), "name").trim();
+            String address = joinAddress(ctx);
             String secret = s.nodes().register(name);
             s.cluster().start();
             s.audit().log(access, "node.create", name);
-            ctx.status(201).json(joinInfo(ctx, name, secret));
+            ctx.status(201).json(joinInfo(address, name, secret));
         });
 
         app.post("/api/nodes/{name}/rotate", ctx -> {
             AccessContext access = Api.access(ctx);
             access.require(Permission.NODES_MANAGE);
             String name = ctx.pathParam("name");
+            String address = joinAddress(ctx);
             String secret = s.nodes().rotateSecret(name);
             s.audit().log(access, "node.rotate", name);
-            ctx.json(joinInfo(ctx, name, secret));
+            ctx.json(joinInfo(address, name, secret));
         });
 
         app.post("/api/nodes/{name}/update", ctx -> {

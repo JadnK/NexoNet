@@ -10,6 +10,14 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 - Neue Benutzer können per E-Mail eingeladen werden und ihr Passwort über einen einmaligen Link selbst festlegen; alternativ bleibt die manuelle Passwortvergabe möglich.
 - Option pro Task, Spieler vor einem geplanten Server-Neustart nach Möglichkeit auf eine andere Lobby zu verschieben.
 
+### Behoben
+- Live-Verbindungen beachten die verpflichtende Zwei-Faktor-Anmeldung und entzogene Rechte für Audit, Nodes und Konsolen.
+- Beim Aktivieren der Zwei-Faktor-Anmeldung werden andere Sitzungen abgemeldet; parallele Anmeldungen mit veraltetem 2FA-Status werden abgewiesen.
+- Geplante Neustarts bleiben nach Änderungen oder einem Head-Neustart während der Vorwarnzeit eingeplant.
+- Fehlgeschlagene erneute Einladungen verwerfen den bisherigen Passwort-Link nicht.
+- Fehlende Templates verhindern den Service-Start auf Head und Worker; globale Standard-Templates können nicht versehentlich gelöscht werden.
+- Node-Verbindungsdaten werden vor Anlage oder Secret-Wechsel validiert.
+
 ## [1.14.0] – 2026-12-21
 
 ### Neu

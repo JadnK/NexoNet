@@ -55,6 +55,18 @@ public final class SessionService {
         return token;
     }
 
+    public Optional<String> createAfterLogin(long userId, String ip, String userAgent, boolean totpEnabled, String totpSecret) {
+        String token = Ids.token(32);
+        long now = System.currentTimeMillis();
+        int inserted = db.update("INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at, ip, user_agent) "
+                        + "SELECT ?, id, ?, ?, ?, ?, ? FROM users WHERE id = ? AND disabled = 0 AND totp_enabled = ? "
+                        + "AND (? = 0 OR totp_secret = ?)",
+                Ids.sha256Hex(token), now, now + sessionTtl.get().toMillis(), now, ip,
+                userAgent == null ? null : userAgent.substring(0, Math.min(200, userAgent.length())),
+                userId, totpEnabled, totpEnabled, totpSecret);
+        return inserted == 1 ? Optional.of(token) : Optional.empty();
+    }
+
     public Optional<Session> validate(String token) {
         if (token == null || token.length() < 20 || token.length() > 100) {
             return Optional.empty();

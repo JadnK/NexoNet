@@ -54,7 +54,6 @@ final class LiveSocket {
             this.ip = ip;
         }
     }
-
     private final HeadServices s;
     private final WebServer web;
     private final Map<String, Client> clients = new ConcurrentHashMap<>();
@@ -155,7 +154,7 @@ final class LiveSocket {
         }
         String token = cookie(ctx, SessionService.COOKIE);
         String ip = String.valueOf(ctx.session.getRemoteAddress());
-        Optional<AccessContext> access = web.resolveSession(token, ip);
+        Optional<AccessContext> access = resolveLiveSession(token, ip);
         if (access.isEmpty()) {
             ctx.closeSession(4001, "unauthorized");
             return;
@@ -172,7 +171,15 @@ final class LiveSocket {
             try {
                 String message = client.queue.poll(5, TimeUnit.SECONDS);
                 if (message != null && client.ctx.session.isOpen()) {
-                    client.ctx.send(message);
+                    Optional<AccessContext> current = resolveLiveSession(client.token, client.ip);
+                    if (current.isEmpty()) {
+                        client.ctx.closeSession(4001, "session ended");
+                        close(client.ctx.sessionId());
+                        return;
+                    }
+                    client.access = current.get();
+                    String permitted = filterQueuedMessage(client, current.get(), message);
+                    if (permitted != null) client.ctx.send(permitted);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -181,6 +188,32 @@ final class LiveSocket {
                 LOG.debug("Live-Update konnte nicht gesendet werden: {}", e.getMessage());
             }
         }
+    }
+
+    private String filterQueuedMessage(Client client, AccessContext access, String raw) {
+        ObjectNode message = (ObjectNode) Json.tree(raw);
+        String topic = message.path("topic").asText();
+        if (!topic.equals("error") && !client.topics.contains(topic)) return null;
+        if (topic.equals(EventBus.AUDIT) && !access.can(Permission.AUDIT_VIEW)) return null;
+        if (topic.equals(EventBus.NODES) && !access.can(Permission.NODES_VIEW)) return null;
+        if (topic.startsWith("console:") || topic.startsWith("console-viewers:")) {
+            String service = topic.substring(topic.indexOf(':') + 1);
+            if (s.services().find(service).map(i -> !access.can(Permission.SERVICES_CONSOLE, i.task)).orElse(true)) return null;
+        }
+        JsonNode data = message.path("data");
+        if (topic.equals(EventBus.JOBS) && !access.permissions().isAdmin()
+                && !access.username().equals(data.path("owner").asText())) return null;
+        if ((topic.equals(EventBus.SERVICES) || topic.equals(EventBus.TASKS)) && data.isArray()) {
+            var filtered = Json.array();
+            for (JsonNode item : data) {
+                boolean allowed = topic.equals(EventBus.SERVICES)
+                        ? access.can(Permission.SERVICES_VIEW, item.path("task").asText())
+                        : access.can(Permission.TASKS_VIEW, item.asText());
+                if (allowed) filtered.add(item);
+            }
+            message.set("data", filtered);
+        }
+        return Json.write(message);
     }
 
     private void enqueue(Client client, String topic, Object data, boolean backlog) {
@@ -211,6 +244,13 @@ final class LiveSocket {
         if (client == null) {
             return;
         }
+        Optional<AccessContext> current = resolveLiveSession(client.token, client.ip);
+        if (current.isEmpty()) {
+            client.ctx.closeSession(4001, "session ended");
+            close(sessionId);
+            return;
+        }
+        client.access = current.get();
         JsonNode message;
         try {
             message = Json.tree(raw);
@@ -337,8 +377,17 @@ final class LiveSocket {
                         enqueue(client, key, job, false);
                     }
                 }
-                case EventBus.AUDIT -> enqueue(client, key, (AuditLog.Entry) payload, false);
-                default -> enqueue(client, key, payload, false);
+                case EventBus.AUDIT -> {
+                    if (access.can(Permission.AUDIT_VIEW)) enqueue(client, key, (AuditLog.Entry) payload, false);
+                }
+                case EventBus.NODES -> {
+                    if (access.can(Permission.NODES_VIEW)) enqueue(client, key, payload, false);
+                }
+                default -> {
+                    if (!key.startsWith("console:") || s.services().find(key.substring(8))
+                            .map(i -> access.can(Permission.SERVICES_CONSOLE, i.task)).orElse(false))
+                        enqueue(client, key, payload, false);
+                }
             }
         }
     }
@@ -347,7 +396,7 @@ final class LiveSocket {
     private synchronized void revalidate() {
         for (Map.Entry<String, Client> entry : clients.entrySet()) {
             Client client = entry.getValue();
-            Optional<AccessContext> access = web.resolveSession(client.token, client.ip);
+            Optional<AccessContext> access = resolveLiveSession(client.token, client.ip);
             if (access.isEmpty()) {
                 client.open = false;
                 client.ctx.closeSession(4001, "session ended");
@@ -355,6 +404,10 @@ final class LiveSocket {
             } else {
                 client.access = access.get();
                 for (String topic : Set.copyOf(client.topics)) {
+                    if ((topic.equals(EventBus.AUDIT) && !client.access.can(Permission.AUDIT_VIEW))
+                            || (topic.equals(EventBus.NODES) && !client.access.can(Permission.NODES_VIEW))) {
+                        client.topics.remove(topic);
+                    }
                     if (topic.startsWith("console:") || topic.startsWith("console-viewers:")) {
                         String service = topic.substring(topic.indexOf(':') + 1);
                         if (s.services().find(service).map(i -> !client.access.can(Permission.SERVICES_CONSOLE, i.task)).orElse(true)) {
@@ -362,9 +415,15 @@ final class LiveSocket {
                             if (topic.startsWith("console-viewers:")) enqueue(client, topic, List.of(), false);
                             if (topic.startsWith("console:")) publishViewers(topic);
                         }
+
                     }
                 }
             }
         }
+    }
+
+    private Optional<AccessContext> resolveLiveSession(String token, String ip) {
+        return web.resolveSession(token, ip).filter(access ->
+                !s.settings().bool("security.require2fa") || access.user().totpEnabled());
     }
 }

@@ -17,6 +17,8 @@ import java.time.ZonedDateTime;
 import java.util.Locale;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -30,6 +32,7 @@ public final class RestartScheduler {
     private final TaskService tasks;
     private final ServiceManager services;
     private final SettingsService settings;
+    private final Map<String, String> pending = new ConcurrentHashMap<>();
     private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread thread = new Thread(r, "nexonet-restarts");
         thread.setDaemon(true);
@@ -65,7 +68,7 @@ public final class RestartScheduler {
         }
     }
 
-    private void schedule(ServiceTask task, Instant now) {
+    void schedule(ServiceTask task, Instant now) {
         ServiceTask.AutoRestart config = task.autoRestart;
         if (config == null || !config.enabled) return;
         ZoneId zone = ZoneId.of(config.zone);
@@ -76,12 +79,14 @@ public final class RestartScheduler {
             if (delay < -2000 || delay > config.warningSeconds * 1000L) continue;
             String marker = "restart.last." + task.name.toLowerCase(Locale.ROOT);
             if (settings.get(marker).equals(day.toString())) continue;
-            settings.set(marker, day.toString());
             String snapshot = Json.write(config);
+            String pendingKey = marker + ":" + day;
+            if (snapshot.equals(pending.put(pendingKey, snapshot))) continue;
             Instant target = day.atTime(LocalTime.parse(config.time)).atZone(zone).toInstant();
-            for (ServiceInfo info : services.byTask(task.name)) {
-                if (info.state != ServiceState.RUNNING) continue;
-                long remaining = Duration.between(Instant.now(), target).toMillis();
+            java.util.List<ServiceInfo> scheduled = services.byTask(task.name).stream()
+                    .filter(info -> info.state == ServiceState.RUNNING).toList();
+            for (ServiceInfo info : scheduled) {
+                long remaining = Duration.between(now, target).toMillis();
                 if (remaining > 0) {
                     try {
                         services.announceServiceRestart(info, (int) Math.max(1, Math.min(120, (remaining + 999) / 1000)), config.message);
@@ -89,17 +94,27 @@ public final class RestartScheduler {
                         LOG.warn("Neustart-Hinweis an {} fehlgeschlagen: {}", info.name, e.getMessage());
                     }
                 }
-                long startedAt = info.startedAt;
-                if (config.movePlayers && !info.proxy() && !info.standalone) {
-                    long moveDelay = moveDelayMillis(Duration.between(Instant.now(), target).toMillis());
-                    executor.schedule(() -> evacuate(task.name, info.name, startedAt, snapshot, target), moveDelay, TimeUnit.MILLISECONDS);
-                    remaining = moveDelay + TimeUnit.SECONDS.toMillis(MOVE_WAIT_SECONDS);
-                } else {
-                    remaining = Math.max(0, Duration.between(Instant.now(), target).toMillis());
-                }
-                executor.schedule(() -> restart(task.name, info.name, startedAt, snapshot),
-                        remaining, TimeUnit.MILLISECONDS);
             }
+            long remaining = Math.max(0, Duration.between(now, target).toMillis());
+            if (config.movePlayers && scheduled.stream().anyMatch(info -> !info.proxy() && !info.standalone)) {
+                long moveDelay = moveDelayMillis(remaining);
+                for (ServiceInfo info : scheduled) {
+                    if (!info.proxy() && !info.standalone) {
+                        long startedAt = info.startedAt;
+                        executor.schedule(() -> evacuate(task.name, info.name, startedAt, snapshot, target), moveDelay, TimeUnit.MILLISECONDS);
+                    }
+                }
+                remaining = moveDelay + TimeUnit.SECONDS.toMillis(MOVE_WAIT_SECONDS);
+            }
+            java.util.Map<String, Long> starts = new java.util.LinkedHashMap<>();
+            scheduled.forEach(info -> starts.put(info.name, info.startedAt));
+            executor.schedule(() -> {
+                if (!pending.remove(pendingKey, snapshot)) return;
+                var current = tasks.find(task.name);
+                if (current.isEmpty() || !snapshot.equals(Json.write(current.get().autoRestart))) return;
+                settings.set(marker, day.toString());
+                starts.forEach((name, startedAt) -> restart(task.name, name, startedAt, snapshot));
+            }, remaining, TimeUnit.MILLISECONDS);
         }
     }
 

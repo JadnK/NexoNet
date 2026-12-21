@@ -205,9 +205,8 @@ public final class NexoNet {
 
             @Override
             public void copyTemplate(String template, Path target, boolean keepExisting) throws IOException {
-                if (templates.exists(template)) {
-                    templates.copyInto(template, target, keepExisting ? SafeFs.ONLY_PLUGIN_JARS : SafeFs.ALWAYS);
-                }
+                if (!templates.exists(template)) throw new IOException("Template nicht gefunden: " + template);
+                templates.copyInto(template, target, keepExisting ? SafeFs.ONLY_PLUGIN_JARS : SafeFs.ALWAYS);
             }
         };
 

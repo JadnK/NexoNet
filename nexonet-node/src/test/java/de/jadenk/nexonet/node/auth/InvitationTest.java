@@ -63,5 +63,27 @@ class InvitationTest {
                     "invalid", System.currentTimeMillis() + 60_000));
             assertEquals(0, users.countUsers());
         }
+
+    }
+
+    @Test
+    void failedResendRestoresPreviousLinkButNotAfterPasswordChange() throws Exception {
+        try (Database db = new Database(dir.resolve("resend.db"))) {
+            db.migrate();
+            UserService users = new UserService(db);
+            String original = Ids.token(32);
+            var user = users.createInvitedUser("Alice", "alice@example.com", List.of(), List.of(),
+                    original, System.currentTimeMillis() + 60_000);
+            String replacement = Ids.token(32);
+            var previous = users.replacePasswordReset(user.id(), user.email(), replacement, System.currentTimeMillis() + 60_000);
+            users.restorePasswordReset(user.id(), replacement, previous);
+            assertTrue(users.resetPassword(original, "password-for-test"));
+            assertFalse(users.resetPassword(replacement, "password-for-test"));
+
+            var next = users.replacePasswordReset(user.id(), user.email(), replacement, System.currentTimeMillis() + 60_000);
+            users.setPassword(user.id(), "another-password");
+            users.restorePasswordReset(user.id(), replacement, next);
+            assertFalse(users.resetPassword(replacement, "password-for-test"));
+        }
     }
 }

@@ -28,7 +28,9 @@ final class TemplateRoutes {
                     .filter(t -> access.can(Permission.TEMPLATES_VIEW, t.name()))
                     .map(t -> Map.<String, Object>of("name", t.name(), "size", t.size(), "files", t.files(),
                             "plugins", t.plugins(), "modified", t.modified(),
-                            "usedBy", s.tasks().list().stream().filter(task -> task.templates.contains(t.name()))
+                            "usedBy", s.tasks().list().stream()
+                                    .filter(task -> access.can(Permission.TASKS_VIEW, task.name))
+                                    .filter(task -> task.effectiveTemplates().stream().anyMatch(name -> name.equalsIgnoreCase(t.name())))
                                     .map(task -> task.name).toList()))
                     .toList();
             ctx.json(result);
@@ -50,7 +52,13 @@ final class TemplateRoutes {
             if (!s.templates().exists(name) || !access.permissions().withinLimit(Permission.Scope.TEMPLATE, name)) {
                 throw new NotFoundResponse("Template nicht gefunden");
             }
-            List<String> users = s.tasks().list().stream().filter(t -> t.templates.contains(name)).map(t -> t.name).toList();
+            if (name.equalsIgnoreCase(TemplateService.GLOBAL_SERVER) || name.equalsIgnoreCase(TemplateService.GLOBAL_PROXY)) {
+                throw new BadRequestResponse("Globale Standard-Templates können nicht gelöscht werden");
+            }
+            List<String> users = s.tasks().list().stream()
+                    .filter(t -> t.templates.stream().anyMatch(template -> template.equalsIgnoreCase(name))
+                            || t.effectiveTemplates().stream().anyMatch(template -> template.equalsIgnoreCase(name)))
+                    .map(t -> t.name).toList();
             if (!users.isEmpty()) {
                 throw new BadRequestResponse("Template wird noch genutzt von: " + String.join(", ", users));
             }

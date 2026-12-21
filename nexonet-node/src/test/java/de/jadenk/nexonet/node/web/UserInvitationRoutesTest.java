@@ -63,9 +63,12 @@ class UserInvitationRoutesTest {
                 assertTrue(Json.tree(failed.body()).path("userCreated").asBoolean());
                 var invited = users.findUser("Alice").orElseThrow();
                 assertEquals("alice@example.com", invited.email());
-                assertTrue(db.one("SELECT token_hash FROM password_resets WHERE user_id = ?", rs -> rs.getString(1), invited.id()).isPresent());
+                String originalHash = db.one("SELECT token_hash FROM password_resets WHERE user_id = ?",
+                        rs -> rs.getString(1), invited.id()).orElseThrow();
                 var retry = post(client, base + "/api/users/" + invited.id() + "/invitation", "{}");
                 assertEquals(502, retry.statusCode());
+                assertEquals(originalHash, db.one("SELECT token_hash FROM password_resets WHERE user_id = ?",
+                        rs -> rs.getString(1), invited.id()).orElseThrow());
                 assertTrue(users.findUser("Alice").isPresent());
 
                 var manual = post(client, base + "/api/users",

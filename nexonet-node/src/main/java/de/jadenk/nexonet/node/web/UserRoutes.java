@@ -29,9 +29,11 @@ final class UserRoutes {
     private static final Logger LOG = LoggerFactory.getLogger(UserRoutes.class);
     private static final long INVITATION_TTL_MS = 24 * 60 * 60_000L;
     private final HeadServices s;
+    private final Object[] invitationLocks = new Object[64];
 
     UserRoutes(HeadServices services) {
         this.s = services;
+        Arrays.setAll(invitationLocks, ignored -> new Object());
     }
 
     private boolean deliverInvitation(UserService.User user, String token) {
@@ -148,19 +150,23 @@ final class UserRoutes {
 
         app.post("/api/users/{id}/invitation", ctx -> {
             AccessContext access = Api.access(ctx);
-            UserService.User target = user(Long.parseLong(ctx.pathParam("id")));
-            requireCanManage(access, target);
-            if (target.disabled()) throw new BadRequestResponse("Deaktivierte Konten können keine Einladung erhalten");
-            UserService.validateEmail(target.email(), true);
-            if (!s.mail().resetAvailable()) throw new BadRequestResponse("E-Mail-Dienst und öffentliche HTTPS-Panel-Adresse müssen eingerichtet sein");
-            String token = Ids.token(32);
-            s.users().createPasswordReset(target.id(), token, System.currentTimeMillis() + INVITATION_TTL_MS);
-            s.audit().log(access, "user.invitation", target.username());
-            if (!deliverInvitation(target, token)) {
-                ctx.status(502).json(Map.of("error", "E-Mail konnte nicht versendet werden. SMTP-Einstellungen prüfen und erneut versuchen."));
-                return;
+            long id = Long.parseLong(ctx.pathParam("id"));
+            synchronized (invitationLocks[Math.floorMod(id, invitationLocks.length)]) {
+                UserService.User target = user(id);
+                requireCanManage(access, target);
+                if (target.disabled()) throw new BadRequestResponse("Deaktivierte Konten können keine Einladung erhalten");
+                UserService.validateEmail(target.email(), true);
+                if (!s.mail().resetAvailable()) throw new BadRequestResponse("E-Mail-Dienst und öffentliche HTTPS-Panel-Adresse müssen eingerichtet sein");
+                String token = Ids.token(32);
+                var previous = s.users().replacePasswordReset(target.id(), target.email(), token, System.currentTimeMillis() + INVITATION_TTL_MS);
+                s.audit().log(access, "user.invitation", target.username());
+                if (!deliverInvitation(target, token)) {
+                    s.users().restorePasswordReset(target.id(), token, previous);
+                    ctx.status(502).json(Map.of("error", "E-Mail konnte nicht versendet werden. SMTP-Einstellungen prüfen und erneut versuchen."));
+                    return;
+                }
+                ctx.json(Api.ok());
             }
-            ctx.json(Api.ok());
         });
 
         app.put("/api/users/{id}", ctx -> {

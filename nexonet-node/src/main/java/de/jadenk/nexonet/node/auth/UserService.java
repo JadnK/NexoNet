@@ -1,5 +1,6 @@
 package de.jadenk.nexonet.node.auth;
 
+import de.jadenk.nexonet.node.util.Ids;
 import at.favre.lib.crypto.bcrypt.BCrypt;
 import com.fasterxml.jackson.core.type.TypeReference;
 import de.jadenk.nexonet.node.db.Database;
@@ -263,6 +264,38 @@ public final class UserService {
                 userId, de.jadenk.nexonet.node.util.Ids.sha256Hex(token), expiresAt);
     }
 
+    public record PasswordResetState(String hash, long expiresAt) {}
+
+    public Optional<PasswordResetState> replacePasswordReset(long userId, String email, String token, long expiresAt) {
+        return db.transaction(c -> {
+            if (Database.query(c, "SELECT id FROM users WHERE id = ? AND email = ? AND disabled = 0",
+                    rs -> rs.getLong(1), userId, email).isEmpty()) {
+                throw new IllegalArgumentException("Konto oder E-Mail-Adresse wurde inzwischen geändert");
+            }
+            List<PasswordResetState> previous = Database.query(c,
+                    "SELECT token_hash, expires_at FROM password_resets WHERE user_id = ?",
+                    rs -> new PasswordResetState(rs.getString(1), rs.getLong(2)), userId);
+            Database.update(c, "INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?) "
+                            + "ON CONFLICT(user_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at",
+                    userId, Ids.sha256Hex(token), expiresAt);
+            return previous.stream().findFirst();
+        });
+    }
+
+    public void restorePasswordReset(long userId, String failedToken, Optional<PasswordResetState> previous) {
+        db.transaction(c -> {
+            if (previous.isPresent()) {
+                PasswordResetState state = previous.get();
+                Database.update(c, "UPDATE password_resets SET token_hash = ?, expires_at = ? WHERE user_id = ? AND token_hash = ?",
+                        state.hash(), state.expiresAt(), userId, Ids.sha256Hex(failedToken));
+            } else {
+                Database.update(c, "DELETE FROM password_resets WHERE user_id = ? AND token_hash = ?",
+                        userId, Ids.sha256Hex(failedToken));
+            }
+            return null;
+        });
+    }
+
     public boolean resetPassword(String token, String password) {
         validatePassword(password);
         if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) return false;
@@ -307,6 +340,20 @@ public final class UserService {
 
     public void setTotp(long userId, String secret, boolean enabled) {
         db.update("UPDATE users SET totp_secret = ?, totp_enabled = ? WHERE id = ?", secret, enabled, userId);
+    }
+
+    public boolean enableTotp(long userId, String secret, String currentSession) {
+        return db.transaction(c -> {
+            int changed = Database.update(c, "UPDATE users SET totp_secret = ?, totp_enabled = 1 "
+                    + "WHERE id = ? AND disabled = 0 AND totp_enabled = 0", secret, userId);
+            if (changed == 0) return false;
+            if (currentSession == null) {
+                Database.update(c, "DELETE FROM sessions WHERE user_id = ?", userId);
+            } else {
+                Database.update(c, "DELETE FROM sessions WHERE user_id = ? AND id_hash <> ?", userId, Ids.sha256Hex(currentSession));
+            }
+            return true;
+        });
     }
 
     public PermissionSet permissions(User user) {

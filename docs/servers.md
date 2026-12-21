@@ -66,7 +66,8 @@ getrennt werden. Fehler stehen im Proxy-Log. Standalone-Server und Proxy-Neustar
 nicht verschoben; ein Proxy-Wechsel ist damit nicht möglich.
 
 Der Plan läuft nur, während die Head-Node läuft. Ein Termin wird pro Tag höchstens einmal
-ausgelöst und nicht nachgeholt, wenn NexoNet zum Zeitpunkt der Vorwarnung ausgeschaltet war.
+ausgelöst. Startet die Head-Node während der Vorwarnzeit neu, wird der noch bevorstehende
+Termin erneut eingeplant; ein bereits verpasster Termin wird nicht nachgeholt.
 Bei der Zeitumstellung werden übersprungene Uhrzeiten auf die nächste gültige Uhrzeit verschoben;
 eine doppelt vorkommende Uhrzeit wird nur beim ersten Auftreten berücksichtigt.
 
