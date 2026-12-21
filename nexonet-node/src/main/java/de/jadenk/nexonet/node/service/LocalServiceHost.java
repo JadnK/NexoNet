@@ -3,6 +3,7 @@ package de.jadenk.nexonet.node.service;
 import de.jadenk.nexonet.node.util.Threads;
 import de.jadenk.nexonet.node.Version;
 import de.jadenk.nexonet.node.cluster.NodeHandle;
+import de.jadenk.nexonet.node.backup.StaticBackupRestore;
 import de.jadenk.nexonet.node.config.NodeConfig;
 import de.jadenk.nexonet.node.software.JavaRuntimes;
 import de.jadenk.nexonet.node.util.Ids;
@@ -21,6 +22,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -51,6 +53,7 @@ public final class LocalServiceHost {
     private final JavaRuntimes java;
     private final NodeEvents events;
     private final Map<String, LocalService> services = new ConcurrentHashMap<>();
+    private final java.util.Set<String> restoring = new java.util.HashSet<>();
     private final Map<String, List<String>> pendingLogs = new ConcurrentHashMap<>();
     private final ExecutorService executor = Threads.pool("nexonet-launch");
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2, r -> {
@@ -187,6 +190,8 @@ public final class LocalServiceHost {
         if (spec.name == null || !spec.name.matches("[A-Za-z0-9_\\-]{1,40}")) {
             throw new IllegalArgumentException("Ungültiger Service-Name");
         }
+        requireNotRestoring(spec.name);
+        if (spec.staticService) StaticBackupRestore.requireNoPendingRestore(staticDir().resolve(spec.name));
         if (!config.resources.hostServices) {
             throw new IOException("Diese Node startet keine Services (resources.hostServices=false)");
         }
@@ -257,6 +262,9 @@ public final class LocalServiceHost {
 
     /** Files of a running service, or of a stopped static service. */
     public SafeFs files(String name) throws IOException {
+        if (name != null && name.matches("[A-Za-z0-9_\\-]{1,40}")) {
+            StaticBackupRestore.requireNoPendingRestore(staticDir().resolve(name));
+        }
         Optional<LocalService> service = find(name);
         if (service.isPresent()) {
             return new SafeFs(service.get().dir());
@@ -272,7 +280,32 @@ public final class LocalServiceHost {
         return PluginInspector.inspect(files(name).root().resolve("plugins"));
     }
 
-    public void deleteStatic(String name) throws IOException {
+    public synchronized void beginBackupRestore(String name) throws IOException {
+        if (name == null || !name.matches("[A-Za-z0-9_\\-]{1,40}")) {
+            throw new IOException("Ungültiger Service-Name");
+        }
+        requireNotRestoring(name);
+        if (find(name).isPresent()) throw new IOException("Service läuft noch");
+        Path directory = staticDir().resolve(name);
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Statisches Service-Verzeichnis nicht gefunden");
+        }
+        StaticBackupRestore.requireNoPendingRestore(directory);
+        restoring.add(key(name));
+    }
+
+    public synchronized void endBackupRestore(String name) {
+        restoring.remove(key(name));
+    }
+
+    public synchronized void requireNotRestoring(String name) throws IOException {
+        if (name != null && restoring.contains(key(name))) {
+            throw new IOException("Wiederherstellung läuft noch auf der Node");
+        }
+    }
+
+    public synchronized void deleteStatic(String name) throws IOException {
+        requireNotRestoring(name);
         if (find(name).isPresent()) {
             throw new IOException("Service läuft noch");
         }
@@ -283,6 +316,7 @@ public final class LocalServiceHost {
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(staticDir())) {
             for (Path dir : stream) {
                 if (dir.getFileName().toString().equalsIgnoreCase(name)) {
+                    StaticBackupRestore.requireNoPendingRestore(dir);
                     deleteServiceDir(dir);
                 }
             }

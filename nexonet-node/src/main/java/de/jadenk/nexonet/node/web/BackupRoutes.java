@@ -7,6 +7,7 @@ import de.jadenk.nexonet.node.backup.BackupSchedule;
 import de.jadenk.nexonet.node.backup.BackupScheduler;
 import de.jadenk.nexonet.node.backup.StaticBackupRestore;
 import de.jadenk.nexonet.node.cluster.LocalNodeHandle;
+import de.jadenk.nexonet.node.cluster.RemoteNodeHandle;
 import de.jadenk.nexonet.node.service.ServiceState;
 import io.javalin.Javalin;
 
@@ -98,9 +99,19 @@ final class BackupRoutes {
             String file = ctx.pathParam("file");
             var job = s.jobs().submit("Backup wiederherstellen " + name, access.username(), reporter ->
                     s.services().withStoppedStaticBackup(name, (node, info) -> {
-                        if (!(node instanceof LocalNodeHandle local)) throw new IOException("Node ist nicht lokal");
                         reporter.progress(-1, "Backup wird geprüft und wiederhergestellt");
-                        var previous = StaticBackupRestore.restore(store, info.name, file, local.host().files(info.name).root());
+                        String previous;
+                        if (node instanceof LocalNodeHandle local) {
+                            previous = StaticBackupRestore.restore(store, info.name, file,
+                                    local.host().files(info.name).root()).toString();
+                        } else if (node instanceof RemoteNodeHandle remote) {
+                            String[] result = new String[1];
+                            s.cluster().withBackupDownload(node.name(), store.open(info.name, file),
+                                    token -> result[0] = remote.restoreBackup(info.name, token));
+                            previous = result[0];
+                        } else {
+                            throw new IOException("Unbekannter Node-Typ");
+                        }
                         s.audit().log(access, "backup.restore", info.name, file + "; bisherige Dateien: " + previous);
                         reporter.progress(1, "Wiederhergestellt; bisherige Dateien: " + previous);
                     }));

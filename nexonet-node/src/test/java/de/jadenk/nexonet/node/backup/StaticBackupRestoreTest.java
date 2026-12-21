@@ -27,6 +27,7 @@ class StaticBackupRestoreTest {
         assertFalse(Files.exists(service.resolve("new.txt")));
         assertEquals("current", Files.readString(previous.resolve("level.dat")));
         assertEquals("new", Files.readString(previous.resolve("new.txt")));
+        assertFalse(Files.exists(StaticBackupRestore.pendingMarker(service)));
     }
 
     @Test
@@ -36,5 +37,34 @@ class StaticBackupRestoreTest {
         BackupStore store = new BackupStore(temp.resolve("backup"));
         assertThrows(IOException.class, () -> StaticBackupRestore.restore(store, "World-1", "../bad.zip", service));
         assertEquals("current", Files.readString(service.resolve("level.dat")));
+    }
+
+    @Test
+    void restoresTransferredArchiveAndRejectsCorruptArchive() throws Exception {
+        Path service = Files.createDirectory(temp.resolve("World-1"));
+        Files.writeString(service.resolve("level.dat"), "backup");
+        BackupStore store = new BackupStore(temp.resolve("backup"));
+        Path archive = store.create("World-1", service, 5);
+        Files.writeString(service.resolve("level.dat"), "current");
+        Path previous = StaticBackupRestore.restoreArchive(archive, service);
+        assertEquals("backup", Files.readString(service.resolve("level.dat")));
+        assertEquals("current", Files.readString(previous.resolve("level.dat")));
+
+        Path corrupt = temp.resolve("corrupt.zip");
+        Files.writeString(corrupt, "incomplete");
+        assertThrows(IOException.class, () -> StaticBackupRestore.restoreArchive(corrupt, service));
+        assertEquals("backup", Files.readString(service.resolve("level.dat")));
+        assertFalse(Files.exists(StaticBackupRestore.pendingMarker(service)));
+    }
+
+    @Test
+    void interruptedRestoreMarkerBlocksFurtherRestore() throws Exception {
+        Path service = Files.createDirectory(temp.resolve("World-1"));
+        Files.writeString(service.resolve("level.dat"), "current");
+        Files.writeString(StaticBackupRestore.pendingMarker(service), "pending");
+        assertThrows(IOException.class, () -> StaticBackupRestore.requireNoPendingRestore(service));
+        assertThrows(IOException.class, () -> StaticBackupRestore.restoreArchive(temp.resolve("missing.zip"), service));
+        assertEquals("current", Files.readString(service.resolve("level.dat")));
+        assertTrue(Files.exists(StaticBackupRestore.pendingMarker(service)));
     }
 }

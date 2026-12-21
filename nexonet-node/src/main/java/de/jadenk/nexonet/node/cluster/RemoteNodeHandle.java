@@ -219,6 +219,19 @@ public final class RemoteNodeHandle implements NodeHandle {
         }
     }
 
+    public String restoreBackup(String service, String token) throws IOException {
+        ObjectNode params = params(service);
+        params.put("token", token);
+        try {
+            String previous = call("backup.restore", params, 3600).path("previous").asText();
+            if (previous.isBlank()) throw new IOException("Worker meldete keinen Sicherheitsordner");
+            return previous;
+        } catch (IOException e) {
+            throw new IOException("Worker-Wiederherstellung fehlgeschlagen oder ihr Ergebnis ist unbekannt. "
+                    + "Vor einem Neustart Auftrag und Dateien auf dem Worker prüfen: " + e.getMessage(), e);
+        }
+    }
+
     @Override
     public void writeFile(String service, String path, byte[] data) throws IOException {
         ObjectNode params = params(service);

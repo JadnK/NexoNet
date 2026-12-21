@@ -231,7 +231,7 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
                 });
             }
             case "error" -> LOG.error("Head-Node meldet: {}", message.path("message").asText());
-            case "rpc" -> rpcExecutor.submit(() -> answer(message));
+            case "rpc" -> rpcExecutor.submit(() -> answer(ws, message));
             case "bridge_send" -> {
                 BridgeServer b = bridge;
                 if (b != null) {
@@ -279,7 +279,7 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
         send(message);
     }
 
-    private void answer(JsonNode request) {
+    private void answer(WebSocket source, JsonNode request) {
         ObjectNode response = Json.object();
         response.put("t", "rpc_result");
         response.put("id", request.path("id").asLong());
@@ -291,7 +291,7 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
             response.put("ok", false);
             response.put("error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
-        send(response);
+        send(source, response);
     }
 
     private JsonNode dispatch(String method, JsonNode params) throws IOException {
@@ -321,30 +321,113 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
             }
             case "service.deleteStatic" -> h.deleteStatic(service);
             case "fs.list" -> {
-                return Json.toTree(h.files(service).list(params.path("path").asText("")));
+                synchronized (h) {
+                    h.requireNotRestoring(service);
+                    return Json.toTree(h.files(service).list(params.path("path").asText("")));
+                }
             }
             case "fs.read" -> {
-                byte[] data = h.files(service).read(params.path("path").asText(), params.path("max").asLong(SafeFs.MAX_TEXT_SIZE));
-                return Json.object().put("data", Base64.getEncoder().encodeToString(data));
+                synchronized (h) {
+                    h.requireNotRestoring(service);
+                    byte[] data = h.files(service).read(params.path("path").asText(), params.path("max").asLong(SafeFs.MAX_TEXT_SIZE));
+                    return Json.object().put("data", Base64.getEncoder().encodeToString(data));
+                }
             }
             case "backup.readChunk" -> {
-                if (h.find(service).isPresent()) throw new IOException("Service läuft noch auf der Worker-Node");
-                byte[] data = de.jadenk.nexonet.node.backup.BackupChunkReader.read(h.files(service),
-                        params.path("path").asText(), params.path("offset").asLong(-1),
-                        params.path("size").asLong(-1), params.path("modified").asLong(-1));
-                return Json.object().put("data", Base64.getEncoder().encodeToString(data));
+                synchronized (h) {
+                    h.requireNotRestoring(service);
+                    if (h.find(service).isPresent()) throw new IOException("Service läuft noch auf der Worker-Node");
+                    byte[] data = de.jadenk.nexonet.node.backup.BackupChunkReader.read(h.files(service),
+                            params.path("path").asText(), params.path("offset").asLong(-1),
+                            params.path("size").asLong(-1), params.path("modified").asLong(-1));
+                    return Json.object().put("data", Base64.getEncoder().encodeToString(data));
+                }
             }
-            case "fs.write" -> h.files(service).write(params.path("path").asText(),
-                    Base64.getDecoder().decode(params.path("data").asText()));
-            case "fs.delete" -> h.files(service).delete(params.path("path").asText());
-            case "fs.mkdir" -> h.files(service).mkdir(params.path("path").asText());
-            case "fs.rename" -> h.files(service).rename(params.path("from").asText(), params.path("to").asText());
+            case "backup.restore" -> {
+                return Json.object().put("previous", restoreBackup(h, service, params.path("token").asText()));
+            }
+            case "fs.write" -> {
+                synchronized (h) {
+                    h.requireNotRestoring(service);
+                    h.files(service).write(params.path("path").asText(),
+                            Base64.getDecoder().decode(params.path("data").asText()));
+                }
+            }
+            case "fs.delete" -> {
+                synchronized (h) {
+                    h.requireNotRestoring(service);
+                    h.files(service).delete(params.path("path").asText());
+                }
+            }
+            case "fs.mkdir" -> {
+                synchronized (h) {
+                    h.requireNotRestoring(service);
+                    h.files(service).mkdir(params.path("path").asText());
+                }
+            }
+            case "fs.rename" -> {
+                synchronized (h) {
+                    h.requireNotRestoring(service);
+                    h.files(service).rename(params.path("from").asText(), params.path("to").asText());
+                }
+            }
             case "plugins.list" -> {
                 return Json.toTree(h.plugins(service));
             }
             default -> throw new IOException("Unbekannte Methode " + method);
         }
         return null;
+    }
+
+    private String restoreBackup(LocalServiceHost h, String service, String token) throws IOException {
+        h.beginBackupRestore(service);
+        Path temp = null;
+        try {
+            temp = java.nio.file.Files.createTempFile(dataDir, ".nexonet-backup-restore-", ".zip");
+            HttpResponse<InputStream> response;
+            try {
+                response = http.send(signed("/cluster/backup?token=" + enc(token), Duration.ofHours(1)),
+                        HttpResponse.BodyHandlers.ofInputStream());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Backup-Übertragung wurde abgebrochen", e);
+            }
+            try (InputStream input = response.body()) {
+                if (response.statusCode() != 200) {
+                    throw new IOException("Backup-Übertragung abgelehnt: HTTP " + response.statusCode());
+                }
+                var timeout = scheduler.schedule(() -> {
+                    try {
+                        input.close();
+                    } catch (IOException e) {
+                        LOG.warn("Backup-Übertragung konnte nach Zeitüberschreitung nicht geschlossen werden", e);
+                    }
+                }, 55, TimeUnit.MINUTES);
+                try {
+                    try (var output = java.nio.file.Files.newOutputStream(temp)) {
+                        byte[] buffer = new byte[256 * 1024];
+                        long total = 0;
+                        int count;
+                        while ((count = input.read(buffer)) != -1) {
+                            total += count;
+                            if (total > 1024L * 1024 * 1024 * 1024) throw new IOException("Backup-Archiv ist zu groß");
+                            output.write(buffer, 0, count);
+                        }
+                    }
+                } finally {
+                    timeout.cancel(false);
+                }
+            }
+            Path previous = de.jadenk.nexonet.node.backup.StaticBackupRestore.restoreArchive(
+                    temp, h.files(service).root());
+            return previous.toString();
+        } finally {
+            try {
+                if (temp != null) java.nio.file.Files.deleteIfExists(temp);
+            } finally {
+                h.endBackupRestore(service);
+            }
+        }
     }
 
     /* ---------------------------------------------------------------- NodeEvents → head */

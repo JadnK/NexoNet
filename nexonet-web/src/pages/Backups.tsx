@@ -68,7 +68,7 @@ export default function Backups() {
   const restore = async (backup: BackupEntry) => {
     if (!(await confirm({
       title: `Backup von ${backup.service} wiederherstellen?`,
-      text: "Der Service muss manuell gestoppt sein. Seine aktuellen Dateien werden auf der Head-Node in einem separaten Sicherheitsordner behalten; das Backup ersetzt anschließend den Service-Ordner.",
+      text: "Der Service muss manuell gestoppt sein. Seine aktuellen Dateien bleiben auf seiner Node in einem separaten Sicherheitsordner erhalten; das Backup ersetzt anschließend den Service-Ordner. Bei einem Verbindungsabbruch das Ergebnis vor dem Neustart auf der Node prüfen.",
       confirm: "Wiederherstellen",
       danger: true,
     }))) return;
@@ -102,8 +102,8 @@ export default function Backups() {
         dieselbe NexoNet-Version wie die Head-Node.
         Während der Sicherung keine Dateien außerhalb des Panels bearbeiten. Zeitpläne sichern aktuell
         ausschließlich bereits manuell gestoppte Services und stoppen oder starten keine Server.
-        Dynamische Services und vollständige NexoNet-Backups sind noch nicht verfügbar. Wiederherstellung ist nur
-        für manuell gestoppte statische Services auf der Head-Node möglich.
+        Dynamische Services und vollständige NexoNet-Backups sind noch nicht verfügbar. Wiederherstellung ist für
+        manuell gestoppte statische Services auf Head und Worker möglich.
       </Notice>
       <div className="row" style={{ margin: "16px 0" }}>
         <select value={selected} onChange={(event) => setSelected(event.target.value)} aria-label="Service">
@@ -144,7 +144,7 @@ export default function Backups() {
                 <td>{backup.service}</td><td>{dateTime(backup.createdAt)}</td><td>{bytes(backup.size)}</td>
                 <td className="actions">
                   <a className="btn small" href={`/api/backups/${enc(backup.service)}/${enc(backup.file)}`}>Herunterladen</a>
-                  <button className="btn small" disabled={!candidates.some((service) => service.name === backup.service && service.local)} onClick={() => void restore(backup)}>
+                  <button className="btn small" disabled={!candidates.some((service) => service.name === backup.service)} onClick={() => void restore(backup)}>
                     Wiederherstellen
                   </button>
                 </td>

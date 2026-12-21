@@ -259,10 +259,19 @@ verwenden. Zeitpläne sichern ausschließlich bereits manuell gestoppte statisch
 laufende Services werden nicht gestoppt und fehlgeschlagene Versuche nach fünf Minuten wiederholt.
 Der letzte Status erscheint im Backup-Bereich. Dynamische Services und ein vollständiger
 NexoNet-Import werden noch nicht unterstützt.
-Die Wiederherstellung ist nur bei manuell gestoppten statischen Head-Services möglich. Die bisherigen
-Dateien bleiben als `.nexonet-previous-...` im statischen Service-Verzeichnis erhalten; der Pfad
-erscheint im Auftrag. Bei einer Unterbrechung während des Austauschs Service gestoppt lassen und
-den Sicherheitsordner prüfen, bevor der Service wieder gestartet wird.
+Die Wiederherstellung ist bei manuell gestoppten statischen Services auf Head und Worker möglich.
+Die bisherigen Dateien bleiben als `.nexonet-previous-...` im statischen Service-Verzeichnis der
+jeweiligen Node erhalten; der Pfad erscheint im Auftrag. Bei einem Verbindungsabbruch kann das
+Ergebnis unklar sein: den Service gestoppt lassen und den Auftrag sowie die Dateien auf der Node
+prüfen. Bei Unterbrechung des Verzeichnistauschs verhindert eine Datei
+`.nexonet-restore-pending-<servicename>` den Start. Ihr Inhalt nennt den Service-, den alten und den
+entpackten Backup-Ordner. Zuerst die Dateien manuell prüfen und den gewünschten Stand unter dem
+Service-Namen wiederherstellen, erst danach die Markierung entfernen. Die Markierung schützt nicht
+garantiert gegen Datenverlust durch einen Stromausfall oder Dateisystemfehler.
+Worker laden das Archiv in eine temporäre Datei im Node-Datenverzeichnis; nach einem Prozessabbruch
+kann eine `.nexonet-backup-restore-*.zip` zurückbleiben, die sensible Daten enthält und nach Prüfung
+entfernt werden sollte. Die Übertragung ist auf 55 Minuten und 1 TiB Archivgröße begrenzt; das
+entpackte Archiv darf ebenfalls höchstens 1 TiB groß sein.
 Der Zugriff erfordert das globale Recht `backup.manage`; Backups können sensible Daten enthalten.
 
 Wichtig sind:

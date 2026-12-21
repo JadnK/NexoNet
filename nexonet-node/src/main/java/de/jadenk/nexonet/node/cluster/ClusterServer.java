@@ -56,7 +56,35 @@ public final class ClusterServer {
     private final TemplateService templates;
     private final SoftwareRepository software;
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+    private final Map<String, BackupDownload> backupDownloads = new ConcurrentHashMap<>();
     private Javalin app;
+
+    private static final class BackupDownload {
+        final String node;
+        final InputStream input;
+        final java.util.concurrent.atomic.AtomicBoolean claimed = new java.util.concurrent.atomic.AtomicBoolean();
+
+        BackupDownload(String node, InputStream input) {
+            this.node = node;
+            this.input = input;
+        }
+    }
+
+    @FunctionalInterface
+    public interface BackupDownloadWork {
+        void run(String token) throws java.io.IOException;
+    }
+
+    public void withBackupDownload(String node, InputStream input, BackupDownloadWork work) throws java.io.IOException {
+        String token = Ids.token(32);
+        BackupDownload download = new BackupDownload(node, input);
+        backupDownloads.put(token, download);
+        try (input) {
+            work.run(token);
+        } finally {
+            backupDownloads.remove(token, download);
+        }
+    }
 
     public ClusterServer(NodeConfig config, NodeManager nodes, NodeEvents events, SyncHandler syncHandler,
                          TemplateService templates, SoftwareRepository software) {
@@ -98,6 +126,7 @@ public final class ClusterServer {
         app.get("/cluster/template", this::template);
         app.get("/cluster/software/resolve", this::resolveSoftware);
         app.get("/cluster/software/download", this::downloadSoftware);
+        app.get("/cluster/backup", this::backupDownload);
         app.start(config.cluster.bindHost, config.cluster.port);
         LOG.info("Cluster-Port offen auf {}:{}", config.cluster.bindHost, config.cluster.port);
     }
@@ -223,7 +252,20 @@ public final class ClusterServer {
                 ctx.header(ClusterAuth.HEADER_SIGNATURE), path)) {
             throw new UnauthorizedResponse("invalid node signature");
         }
+
         return node;
+    }
+
+    private void backupDownload(Context ctx) {
+        String node = authorize(ctx);
+        String token = ctx.queryParam("token");
+        BackupDownload download = token == null ? null : backupDownloads.get(token);
+        if (download == null || !download.node.equals(node) || !download.claimed.compareAndSet(false, true)) {
+            throw new UnauthorizedResponse("backup download not available");
+        }
+        ctx.header("Cache-Control", "no-store");
+        ctx.contentType("application/zip");
+        ctx.result(download.input);
     }
 
     private void template(Context ctx) throws Exception {
