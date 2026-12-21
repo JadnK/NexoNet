@@ -5,6 +5,7 @@ import de.jadenk.nexonet.node.auth.Permission;
 import de.jadenk.nexonet.node.backup.BackupStore;
 import de.jadenk.nexonet.node.backup.BackupSchedule;
 import de.jadenk.nexonet.node.backup.BackupScheduler;
+import de.jadenk.nexonet.node.backup.DatabaseBackup;
 import de.jadenk.nexonet.node.backup.StaticBackupRestore;
 import de.jadenk.nexonet.node.cluster.LocalNodeHandle;
 import de.jadenk.nexonet.node.cluster.RemoteNodeHandle;
@@ -16,11 +17,13 @@ import java.io.IOException;
 final class BackupRoutes {
     private final HeadServices s;
     private final BackupStore store;
+    private final DatabaseBackup databaseBackup;
     private final BackupScheduler scheduler;
 
     BackupRoutes(HeadServices s) {
         this.s = s;
         this.store = new BackupStore(s.dataDir().resolve("backup"));
+        this.databaseBackup = new DatabaseBackup(s.dataDir().resolve("backup"), s.db());
         this.scheduler = new BackupScheduler(s, store);
     }
 
@@ -29,6 +32,33 @@ final class BackupRoutes {
     void stop() { scheduler.stop(); }
 
     void register(Javalin app) {
+        app.get("/api/database-backups", ctx -> {
+            Api.access(ctx).require(Permission.BACKUP_MANAGE);
+            ctx.json(databaseBackup.list());
+        });
+
+        app.post("/api/database-backups", ctx -> {
+            var access = Api.access(ctx);
+            access.require(Permission.BACKUP_MANAGE);
+            var job = s.jobs().submit("Backup NexoNet-Datenbank", access.username(), reporter -> {
+                reporter.progress(-1, "SQLite-Snapshot wird erstellt und geprüft");
+                var archive = databaseBackup.create();
+                s.audit().log(access, "backup.database.create", "nexonet.db", archive.getFileName().toString());
+                reporter.progress(1, "Datenbank-Backup erstellt (kein vollständiges NexoNet-Backup)");
+            });
+            ctx.status(202).json(job);
+        });
+
+        app.get("/api/database-backups/{file}", ctx -> {
+            Api.access(ctx).require(Permission.BACKUP_MANAGE);
+            String file = ctx.pathParam("file");
+            var input = databaseBackup.open(file);
+            ctx.header("Cache-Control", "no-store");
+            ctx.header("Content-Disposition", "attachment; filename=\"nexonet-database-" + file + "\"");
+            ctx.contentType("application/zip");
+            ctx.result(input);
+        });
+
         app.get("/api/backups/schedules", ctx -> {
             Api.access(ctx).require(Permission.BACKUP_MANAGE);
             ctx.json(s.tasks().list().stream().filter(task -> task.staticServices).map(task ->

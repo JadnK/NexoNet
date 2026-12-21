@@ -24,6 +24,7 @@ interface Schedule {
 
 export default function Backups() {
   const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [databaseBackups, setDatabaseBackups] = useState<BackupEntry[]>([]);
   const [candidates, setCandidates] = useState<BackupCandidate[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [selected, setSelected] = useState("");
@@ -32,12 +33,14 @@ export default function Backups() {
 
   const load = useCallback(async () => {
     try {
-      const [entries, services, plans] = await Promise.all([
+      const [entries, services, plans, databases] = await Promise.all([
         api.get<BackupEntry[]>("/api/backups"),
         api.get<BackupCandidate[]>("/api/backups/candidates"),
         api.get<Schedule[]>("/api/backups/schedules"),
+        api.get<BackupEntry[]>("/api/database-backups"),
       ]);
       setBackups(entries);
+      setDatabaseBackups(databases);
       setCandidates(services);
       setSchedules(plans);
       setSelected((value) => services.some((service) => service.name === value) ? value : services[0]?.name ?? "");
@@ -80,6 +83,15 @@ export default function Backups() {
     }
   };
 
+  const createDatabaseBackup = async () => {
+    try {
+      await api.post("/api/database-backups");
+      toast("Datenbank-Backup gestartet. Den Fortschritt findest du bei den Jobs oben.");
+    } catch (error) {
+      fail(error);
+    }
+  };
+
   const saveSchedule = async (schedule: Schedule) => {
     try {
       await api.put(`/api/backups/schedules/${enc(schedule.task)}`, schedule.config);
@@ -114,6 +126,19 @@ export default function Backups() {
         <button className="btn" onClick={() => void load()}>Aktualisieren</button>
       </div>
       <p className="muted small">Pro Service bleiben die letzten fünf erfolgreich erstellten Backups erhalten.</p>
+      <h2>NexoNet-Datenbank</h2>
+      <p className="muted small">
+        Nur die SQLite-Datenbank der Head-Node, einschließlich Benutzerkonten und Einstellungen.
+        Kein vollständiges NexoNet-Backup: Konfiguration, Templates, Serverdateien und Netzwerkdatenbanken
+        sind nicht enthalten. Ein Import im Panel ist noch nicht verfügbar. Die Archive enthalten sensible Daten.
+      </p>
+      <button className="btn" onClick={() => void createDatabaseBackup()}>Datenbank-Backup erstellen</button>
+      {databaseBackups.map((backup) => (
+        <div className="row" key={backup.file} style={{ marginTop: 8 }}>
+          <span>{dateTime(backup.createdAt)} · {bytes(backup.size)}</span>
+          <a className="btn small" href={`/api/database-backups/${enc(backup.file)}`}>Herunterladen</a>
+        </div>
+      ))}
       <h2>Geplante Backups für gestoppte Services</h2>
       <p className="muted small">
         Täglich nach der eingestellten Uhrzeit. Laufende oder nicht erreichbare Services werden nicht gesichert;

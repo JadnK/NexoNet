@@ -274,6 +274,15 @@ entfernt werden sollte. Die Übertragung ist auf 55 Minuten und 1 TiB Archivgrö
 entpackte Archiv darf ebenfalls höchstens 1 TiB groß sein.
 Der Zugriff erfordert das globale Recht `backup.manage`; Backups können sensible Daten enthalten.
 
+Unter **NexoNet-Datenbank** lässt sich zusätzlich ein konsistenter SQLite-Snapshot der laufenden
+Head-Node erstellen und herunterladen. Er berücksichtigt bereits bestätigte WAL-Daten, wird auf
+Integrität geprüft und separat unter `backup/.system/database/` gespeichert; die letzten fünf
+Archive bleiben erhalten. Er enthält Benutzerkonten, Sitzungen und vertrauliche Einstellungen.
+Er enthält **keine** Node-Konfiguration, Templates, Serverdateien oder Netzwerkdatenbank und ist
+deshalb kein vollständiges NexoNet-Backup. Ein Import über das Panel ist nicht verfügbar. Nach einem
+Prozessabbruch können temporäre `.database-snapshot-*`-Ordner unter `backup/` zurückbleiben, die
+ebenfalls vertrauliche Daten enthalten.
+
 Wichtig sind:
 
 | Pfad | Inhalt |
