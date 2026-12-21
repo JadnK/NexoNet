@@ -178,6 +178,12 @@ class DiscordServiceTest {
                 discord.resyncAll();
                 assertFalse(has(ranks, "booster"));
 
+                // an inherited rank gives no role: owner inherits vip, only the owner rank counts
+                ranks.saveGroup("owner", List.of(new RankService.RankNode("group.vip", true, Map.of(), null)));
+                ranks.saveMember(UUID, "Jaden", List.of(new RankService.RankNode("group.owner", true, Map.of(), null)));
+                discord.resyncAll();
+                assertFalse(fake.memberRoles.contains(VIP_ROLE));
+
                 // a rank given in the game is never taken away because a role is missing
                 ranks.saveMember(UUID, "Jaden", List.of(new RankService.RankNode("group.booster", true, Map.of(), null)));
                 discord.resyncAll();
@@ -207,9 +213,12 @@ class DiscordServiceTest {
         plan = DiscordService.plan(both, Set.of("1"), Set.of("default"), Set.of(), Set.of("vip"));
         assertEquals(Set.of("1"), plan.removeRoles());
         assertTrue(plan.addGroups().isEmpty());
-        // an inherited rank can't be taken away: the role comes back instead
-        plan = DiscordService.plan(both, Set.of(), Set.of("default", "vip"), Set.of("admin"), Set.of("vip"));
+        // only the rank that changed moves: other mapped ranks stay untouched
+        var two = List.of(new DiscordService.Mapping("owner", "1", DiscordService.Direction.BOTH),
+                new DiscordService.Mapping("buerger", "2", DiscordService.Direction.BOTH));
+        plan = DiscordService.plan(two, Set.of(), Set.of("owner"), Set.of("owner"), Set.of());
         assertEquals(Set.of("1"), plan.addRoles());
+        assertTrue(plan.addGroups().isEmpty() && plan.removeGroups().isEmpty() && plan.removeRoles().isEmpty());
     }
 
     @Test

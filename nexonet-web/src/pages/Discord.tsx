@@ -229,7 +229,7 @@ export default function DiscordPage() {
       <div className="form-block">
         <div className="explain">
           <h2>Ränge und Rollen</h2>
-          <p><strong>Rang → Rolle:</strong> Wer den Rang im Spiel hat (auch geerbt), bekommt die Rolle; ohne Rang wird sie entfernt.</p>
+          <p><strong>Rang → Rolle:</strong> Wer den Rang im Spiel bekommt, bekommt die Rolle; wird er entfernt, geht die Rolle auch. Geerbte Ränge zählen nicht – ein Owner bekommt nicht nebenbei die Rollen der Ränge, von denen Owner erbt.</p>
           <p><strong>Rolle → Rang:</strong> Wer die Rolle hat, bekommt den Rang. Geht die Rolle, wird nur ein so vergebener Rang wieder entfernt.</p>
           <p><strong>Beide Richtungen:</strong> Die Seite, die sich zuletzt geändert hat, gewinnt.</p>
         </div>

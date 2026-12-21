@@ -461,9 +461,10 @@ public final class DiscordService {
         member.path("roles").forEach(r -> roles.add(r.asText()));
         Set<String> marked = new HashSet<>(s.db().query("SELECT grp FROM discord_sync WHERE uuid = ?",
                 rs -> rs.getString(1), link.uuid()));
+        // only ranks the player was given himself: an owner who inherits "bürger" does not get the bürger role
         Set<String> direct = directGroups(link.uuid());
-        Set<String> effective = effectiveGroups(direct);
-        Plan plan = plan(mappings, roles, effective, direct, marked);
+        Set<String> held = direct.isEmpty() ? Set.of("default") : direct;
+        Plan plan = plan(mappings, roles, held, direct, marked);
 
         String base = "/guilds/" + guild() + "/members/" + link.discordId() + "/roles/";
         for (String role : plan.addRoles()) c.put(base + role);
@@ -534,7 +535,7 @@ public final class DiscordService {
                         if (was && direct.contains(m.group())) { // role taken away in Discord
                             removeGroups.add(m.group());
                             unmark.add(m.group());
-                        } else { // rank given in the game (or inherited)
+                        } else { // rank given in the game
                             addRoles.add(m.role());
                             mark.add(m.group());
                         }
@@ -574,28 +575,6 @@ public final class DiscordService {
             }
         }));
         return groups;
-    }
-
-    /** Direct ranks plus everything they inherit, and LuckPerms' "default". */
-    private Set<String> effectiveGroups(Set<String> direct) {
-        Map<String, List<String>> parents = new java.util.HashMap<>();
-        for (RankService.Group group : s.ranks().groups()) {
-            List<String> list = new ArrayList<>();
-            for (RankService.RankNode n : group.nodes()) {
-                if (n.value() && n.contexts().isEmpty() && n.key().startsWith("group.")) {
-                    list.add(n.key().substring("group.".length()));
-                }
-            }
-            parents.put(group.name(), list);
-        }
-        Set<String> result = new HashSet<>();
-        java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(direct);
-        queue.add("default");
-        while (!queue.isEmpty() && result.size() < 500) {
-            String group = queue.poll();
-            if (result.add(group)) queue.addAll(parents.getOrDefault(group, List.of()));
-        }
-        return result;
     }
 
     /* ---------------------------------------------------------------- status message */

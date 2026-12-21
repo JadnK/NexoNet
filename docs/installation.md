@@ -398,8 +398,10 @@ beantwortet nur seine eigenen Befehle.
 `/dc-verify CODE` im Spiel (auf dem Proxy). Der Code gilt 5 Minuten und nur einmal, pro Spieler
 sind fünf Versuche pro Minute erlaubt. `/dc-verify` ohne Code zeigt die aktuelle Verknüpfung.
 
-**Ränge und Rollen:** Pro Zuordnung *Rang → Rolle*, *Rolle → Rang* oder *beide Richtungen*. Geerbte
-Ränge zählen mit, `default` hat jeder. Eine Rolle nimmt nur Ränge wieder weg, die sie selbst gegeben
+**Ränge und Rollen:** Pro Zuordnung *Rang → Rolle*, *Rolle → Rang* oder *beide Richtungen*. Es zählen nur die Ränge,
+die ein Spieler selbst bekommen hat – geerbte nicht. Wer Owner bekommt, erhält also nur die
+Owner-Rolle, nicht zusätzlich die Rollen der Ränge, von denen Owner erbt. `default` zählt nur bei
+Spielern ohne eigenen Rang. Eine Rolle nimmt nur Ränge wieder weg, die sie selbst gegeben
 hat. Beim Lösen einer Verknüpfung bleiben die Discord-Rollen, wie sie sind.
 
 ## Deinstallieren
