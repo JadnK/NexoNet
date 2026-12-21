@@ -472,6 +472,76 @@ public final class NetworkDatabase {
         return names;
     }
 
+    /**
+     * Dumps every database of the container NexoNet manages into {@code dir} as {@code <name>.sql} (consistent per
+     * database). Fails – never skips – when Docker or the container is not usable.
+     *
+     * @return the dumped databases
+     */
+    public synchronized List<String> dumpManaged(java.nio.file.Path dir) throws java.io.IOException {
+        if (mode() != Mode.MANAGED) {
+            throw new java.io.IOException("Die Netzwerk-Datenbank wird nicht von NexoNet verwaltet");
+        }
+        Kind kind = kind();
+        if (!"running".equals(Docker.state(kind.container))) {
+            throw new java.io.IOException("Datenbank-Container " + kind.container + " läuft nicht – starten, dann erneut exportieren");
+        }
+        java.nio.file.Files.createDirectories(dir);
+        List<String> names = databases();
+        for (String name : names) {
+            if (!name.matches(NAME_PATTERN)) {
+                throw new java.io.IOException("Datenbank " + name + " hat einen Namen, den NexoNet nicht sichern kann");
+            }
+            java.nio.file.Path file = dir.resolve(name + ".sql");
+            Docker.Result result = kind == Kind.MARIADB
+                    ? Docker.runFiles(Duration.ofHours(2), null, file, "exec", "-e", "MYSQL_PWD=" + settings.get("netdb.adminPassword"),
+                    kind.container, "mariadb-dump", "-uroot", "--single-transaction", "--routines", "--events",
+                    "--triggers", "--add-drop-database", "--databases", name)
+                    : Docker.runFiles(Duration.ofHours(2), null, file, "exec", kind.container, "pg_dump", "-U",
+                    settings.get("netdb.user"), "--clean", "--if-exists", "--create", "-d", name);
+            if (!result.ok() || java.nio.file.Files.size(file) == 0) {
+                throw new java.io.IOException("Dump von " + name + " fehlgeschlagen: " + last(result.output()));
+            }
+        }
+        return names;
+    }
+
+    /**
+     * Loads dumps made by {@link #dumpManaged} into the managed container (created first if it is missing) and
+     * gives the network user access to every database again.
+     */
+    public synchronized void loadManagedDumps(java.nio.file.Path dir, List<String> names) throws java.io.IOException {
+        if (mode() != Mode.MANAGED) {
+            throw new java.io.IOException("Die Netzwerk-Datenbank wird nicht von NexoNet verwaltet");
+        }
+        Kind kind = kind();
+        if (!"running".equals(Docker.state(kind.container))) {
+            try {
+                createManaged(kind);
+            } catch (IllegalStateException e) {
+                throw new java.io.IOException("Datenbank-Container ließ sich nicht starten: " + e.getMessage(), e);
+            }
+        }
+        for (String name : names) {
+            if (!name.matches(NAME_PATTERN)) {
+                throw new java.io.IOException("Ungültiger Datenbankname im Import: " + name);
+            }
+            java.nio.file.Path file = dir.resolve(name + ".sql");
+            if (!java.nio.file.Files.isRegularFile(file)) {
+                throw new java.io.IOException("Dump für " + name + " fehlt");
+            }
+            Docker.Result result = kind == Kind.MARIADB
+                    ? Docker.runFiles(Duration.ofHours(2), file, null, "exec", "-i", "-e",
+                    "MYSQL_PWD=" + settings.get("netdb.adminPassword"), kind.container, "mariadb", "-uroot")
+                    : Docker.runFiles(Duration.ofHours(2), file, null, "exec", "-i", kind.container, "psql", "-U",
+                    settings.get("netdb.user"), "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-q");
+            if (!result.ok()) {
+                throw new java.io.IOException("Einspielen von " + name + " fehlgeschlagen: " + last(result.output()));
+            }
+            createDatabase(name); // grants for the network user (the dump recreated the database)
+        }
+    }
+
     /** Creates another database the network user may use, e.g. one just for LuckPerms. */
     public void createDatabase(String name) {
         if (name == null || !name.matches(NAME_PATTERN)) {

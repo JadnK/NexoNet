@@ -346,6 +346,21 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
             case "backup.restore" -> {
                 return Json.object().put("previous", restoreBackup(h, service, params.path("token").asText()));
             }
+            case "backup.prepare" -> {
+                Path archive = downloadBackup(params.path("token").asText());
+                try {
+                    h.prepareRestore(params.path("kind").asText(), params.path("name").asText(), params.path("id").asText(), archive);
+                } finally {
+                    java.nio.file.Files.deleteIfExists(archive);
+                }
+            }
+            case "backup.commit" -> {
+                return Json.object().put("previous",
+                        h.commitRestore(params.path("kind").asText(), params.path("name").asText(), params.path("id").asText()));
+            }
+            case "backup.finish" -> h.finishRestore(params.path("kind").asText(), params.path("name").asText(), params.path("id").asText());
+            case "backup.rollback" -> h.rollbackRestore(params.path("kind").asText(), params.path("name").asText(), params.path("id").asText());
+            case "backup.discard" -> h.discardRestore(params.path("kind").asText(), params.path("name").asText(), params.path("id").asText());
             case "backup.persistentList" -> {
                 return Json.toTree(h.listPersistentBackup(params.path("task").asText(), params.path("path").asText("")));
             }
@@ -392,7 +407,24 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
         h.beginBackupRestore(service);
         Path temp = null;
         try {
-            temp = java.nio.file.Files.createTempFile(dataDir, ".nexonet-backup-restore-", ".zip");
+            temp = downloadBackup(token);
+            Path previous = de.jadenk.nexonet.node.backup.StaticBackupRestore.restoreArchive(
+                    temp, h.files(service).root());
+            return previous.toString();
+        } finally {
+            try {
+                if (temp != null) java.nio.file.Files.deleteIfExists(temp);
+            } finally {
+                h.endBackupRestore(service);
+            }
+        }
+    }
+
+    /** Fetches an archive the head offered under {@code token} into a temporary file (one hour at most). */
+    private Path downloadBackup(String token) throws IOException {
+        Path temp = java.nio.file.Files.createTempFile(dataDir, ".nexonet-backup-restore-", ".zip");
+        boolean ok = false;
+        try {
             HttpResponse<InputStream> response;
             try {
                 response = http.send(signed("/cluster/backup?token=" + enc(token), Duration.ofHours(1)),
@@ -427,14 +459,11 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
                     timeout.cancel(false);
                 }
             }
-            Path previous = de.jadenk.nexonet.node.backup.StaticBackupRestore.restoreArchive(
-                    temp, h.files(service).root());
-            return previous.toString();
+            ok = true;
+            return temp;
         } finally {
-            try {
-                if (temp != null) java.nio.file.Files.deleteIfExists(temp);
-            } finally {
-                h.endBackupRestore(service);
+            if (!ok) {
+                java.nio.file.Files.deleteIfExists(temp);
             }
         }
     }

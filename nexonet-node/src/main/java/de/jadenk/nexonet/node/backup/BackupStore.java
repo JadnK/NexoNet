@@ -105,16 +105,16 @@ public final class BackupStore {
     }
 
     @FunctionalInterface
-    private interface DirectoryReader {
+    interface DirectoryReader {
         List<SafeFs.FileEntry> list(String path) throws IOException;
     }
 
     @FunctionalInterface
-    private interface ChunkReader {
+    interface ChunkReader {
         byte[] read(String path, long offset, long size, long modified) throws IOException;
     }
 
-    private static void writeStableTree(ZipOutputStream zip, String prefix, String directory, int depth,
+    static void writeStableTree(ZipOutputStream zip, String prefix, String directory, int depth,
                                         DirectoryReader directories, ChunkReader chunks, List<BackupCheck> checks) throws IOException {
         if (depth > 128) throw new IOException("Verzeichnisstruktur für Backup zu tief");
         List<SafeFs.FileEntry> before = directories.list(directory);
@@ -151,11 +151,11 @@ public final class BackupStore {
     }
 
     @FunctionalInterface
-    private interface ZipWriter {
+    interface ZipWriter {
         void write(ZipOutputStream zip) throws IOException;
     }
 
-    private Path createArchive(String service, int retain, ZipWriter writer) throws IOException {
+    synchronized Path createArchive(String service, int retain, ZipWriter writer) throws IOException {
         if (service == null || !service.matches("[A-Za-z0-9_-]{1,100}") || retain < 1) {
             throw new IllegalArgumentException("Ungültiger Service-Name oder Aufbewahrungswert");
         }
@@ -247,6 +247,11 @@ public final class BackupStore {
 
     public synchronized InputStream open(String service, String file) throws IOException {
         return Files.newInputStream(archivePath(service, file));
+    }
+
+    /** The checked path of a stored archive, for reading it in place (restore, export). */
+    public synchronized Path path(String service, String file) throws IOException {
+        return archivePath(service, file);
     }
 
     private Path archivePath(String service, String file) throws IOException {

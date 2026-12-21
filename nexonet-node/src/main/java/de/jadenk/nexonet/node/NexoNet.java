@@ -103,6 +103,8 @@ public final class NexoNet {
     }
 
     private void run(Path dataDir, Arguments arguments) throws Exception {
+        // an import checked on the setup page takes the place of the empty installation before anything is loaded
+        de.jadenk.nexonet.node.backup.ImportService.applyPending(dataDir);
         Path configFile = dataDir.resolve("config.json");
         boolean firstStart = !Files.exists(configFile);
         NodeConfig config = NodeConfig.load(configFile);

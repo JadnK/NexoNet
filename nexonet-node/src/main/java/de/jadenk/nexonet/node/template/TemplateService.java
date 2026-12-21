@@ -59,7 +59,10 @@ public final class TemplateService {
         List<TemplateInfo> result = new ArrayList<>();
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(root, Files::isDirectory)) {
             for (Path dir : stream) {
-                result.add(info(dir));
+                // working folders of a restore (.nexonet-…) are no templates
+                if (dir.getFileName().toString().matches("[A-Za-z0-9_\\-]{1,32}")) {
+                    result.add(info(dir));
+                }
             }
         }
         result.sort(Comparator.comparing(t -> t.name().toLowerCase()));
@@ -123,10 +126,20 @@ public final class TemplateService {
     public SafeFs fs(String name) {
         validateName(name);
         Path dir = root.resolve(name);
+        requireNotRestoring(dir);
         if (!Files.isDirectory(dir)) {
             throw new IllegalArgumentException("Template nicht gefunden: " + name);
         }
         return new SafeFs(dir);
+    }
+
+    /** A template whose restore was not finished must not reach a server half old, half new. */
+    private static void requireNotRestoring(Path dir) {
+        try {
+            de.jadenk.nexonet.node.backup.DirectorySwap.requireNoPending(dir);
+        } catch (IOException e) {
+            throw new IllegalStateException(e.getMessage());
+        }
     }
 
     public void copyInto(String name, Path target) throws IOException {
@@ -135,6 +148,7 @@ public final class TemplateService {
 
     public void copyInto(String name, Path target, SafeFs.Overwrite overwrite) throws IOException {
         validateName(name);
+        de.jadenk.nexonet.node.backup.DirectorySwap.requireNoPending(root.resolve(name));
         SafeFs.copyRecursively(root.resolve(name), target, overwrite);
     }
 

@@ -30,7 +30,7 @@ import java.util.Set;
 public final class WebServer {
 
     private static final Logger LOG = LoggerFactory.getLogger(WebServer.class);
-    private static final Set<String> PUBLIC = Set.of("/api/auth/status", "/api/auth/login", "/api/setup",
+    private static final Set<String> PUBLIC = Set.of("/api/auth/status", "/api/auth/login", "/api/setup", "/api/setup/import",
             "/api/auth/forgot-password", "/api/auth/reset-password");
     private static final Set<String> TWO_FACTOR_SETUP = Set.of("/api/auth/me", "/api/auth/logout",
             "/api/account/totp/setup", "/api/account/totp/enable", "/api/account/password");
@@ -168,6 +168,11 @@ public final class WebServer {
         }
         if (PUBLIC.contains(path) || path.equals("/api/ws")) {
             return;
+        }
+        // a complete export is one consistent state: no changes until it is written (logging in and out still works)
+        if (s.services().everythingLocked() && ctx.method() != HandlerType.GET && ctx.method() != HandlerType.HEAD
+                && !path.startsWith("/api/auth/")) {
+            throw new HttpResponseException(423, "Ein vollständiger Export läuft – Änderungen sind gleich wieder möglich");
         }
         AccessContext access = resolve(ctx).orElseThrow(() -> new UnauthorizedResponse("Nicht angemeldet"));
         ctx.attribute(Api.ACCESS, access);

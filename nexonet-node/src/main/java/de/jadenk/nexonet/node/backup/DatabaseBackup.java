@@ -38,28 +38,39 @@ public final class DatabaseBackup {
         Files.createDirectories(directory);
         Path staging = Files.createTempDirectory(root, ".database-snapshot-");
         try {
-            Path snapshot = staging.resolve("nexonet.db");
-            try {
-                database.withLock(connection -> {
-                    try (var statement = connection.prepareStatement("VACUUM INTO ?")) {
-                        statement.setString(1, snapshot.toString());
-                        statement.execute();
-                    }
-                    return null;
-                });
-                try (var copy = DriverManager.getConnection("jdbc:sqlite:" + snapshot);
-                     var statement = copy.createStatement();
-                     var result = statement.executeQuery("PRAGMA integrity_check")) {
-                    if (!result.next() || !"ok".equals(result.getString(1)) || result.next()) {
-                        throw new IOException("SQLite-Integritätsprüfung des Datenbank-Backups fehlgeschlagen");
-                    }
-                }
-            } catch (SQLException e) {
-                throw new IOException("Datenbank-Backup fehlgeschlagen: " + e.getMessage(), e);
-            }
+            snapshot(database, staging.resolve("nexonet.db"));
             return store.create(NAME, staging, 5);
         } finally {
             SafeFs.deleteRecursively(staging);
+        }
+    }
+
+    /** A consistent copy of the live database (committed WAL data included), checked for integrity. */
+    public static void snapshot(Database database, Path target) throws IOException {
+        try {
+            database.withLock(connection -> {
+                try (var statement = connection.prepareStatement("VACUUM INTO ?")) {
+                    statement.setString(1, target.toString());
+                    statement.execute();
+                }
+                return null;
+            });
+            check(target);
+        } catch (SQLException e) {
+            throw new IOException("Datenbank-Backup fehlgeschlagen: " + e.getMessage(), e);
+        }
+    }
+
+    /** Fails unless {@code file} is an intact SQLite database. */
+    public static void check(Path file) throws IOException {
+        try (var copy = DriverManager.getConnection("jdbc:sqlite:" + file);
+             var statement = copy.createStatement();
+             var result = statement.executeQuery("PRAGMA integrity_check")) {
+            if (!result.next() || !"ok".equals(result.getString(1)) || result.next()) {
+                throw new IOException("SQLite-Integritätsprüfung fehlgeschlagen: " + file.getFileName());
+            }
+        } catch (SQLException e) {
+            throw new IOException("Keine gültige SQLite-Datenbank: " + e.getMessage(), e);
         }
     }
 

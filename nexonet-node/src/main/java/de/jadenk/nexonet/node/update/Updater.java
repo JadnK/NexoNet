@@ -336,6 +336,31 @@ public final class Updater {
         };
     }
 
+    /**
+     * Restarts NexoNet outside an update (e.g. to apply an import): under systemd by its exit code, otherwise by
+     * starting the same jar again after the shutdown. Waits {@code delayMillis} first so an HTTP answer gets out.
+     */
+    public void restartNow(long delayMillis) {
+        boolean systemd = System.getenv("INVOCATION_ID") != null;
+        if (!systemd) {
+            try {
+                pendingRelaunch = relaunch(runningJar(), null);
+            } catch (RuntimeException e) {
+                LOG.warn("NexoNet kann sich nicht selbst neu starten ({}) – bitte von Hand starten", e.getMessage());
+            }
+        }
+        Thread thread = new Thread(() -> {
+            try {
+                Thread.sleep(delayMillis);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            exit.accept(systemd ? RESTART_EXIT_CODE : 0);
+        }, "nexonet-restart");
+        thread.setDaemon(false);
+        thread.start();
+    }
+
     /** Called as the last step of the shutdown. */
     public static void runPendingRelaunch() {
         Runnable relaunch = pendingRelaunch;

@@ -232,6 +232,18 @@ public final class RemoteNodeHandle implements NodeHandle {
         }
     }
 
+    /**
+     * One step of a multi-step restore on this worker ({@code backup.prepare}, {@code .commit}, {@code .finish},
+     * {@code .rollback}, {@code .discard}). Prepare fetches the archive offered under {@code token}.
+     */
+    public JsonNode restoreStep(String step, String kind, String name, String id, String token) throws IOException {
+        ObjectNode params = Json.object().put("kind", kind).put("name", name).put("id", id);
+        if (token != null) {
+            params.put("token", token);
+        }
+        return call("backup." + step, params, step.equals("prepare") ? 3600 : 120);
+    }
+
     @Override
     public List<SafeFs.FileEntry> listPersistentBackup(String task, String path) throws IOException {
         ObjectNode params = Json.object().put("task", task).put("path", path);

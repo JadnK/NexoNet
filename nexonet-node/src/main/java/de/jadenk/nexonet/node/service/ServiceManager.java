@@ -220,6 +220,126 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         }
     }
 
+    @FunctionalInterface
+    public interface LockedWork {
+        void run() throws IOException;
+    }
+
+    /**
+     * For restoring a dynamic backup: the task is deactivated with no services (or no longer exists), and every
+     * task in {@code alsoStopped} – those sharing a template that gets replaced – has no services either. None of
+     * them starts until {@code work} is done.
+     */
+    public void withRestoreLock(String target, java.util.Collection<String> alsoStopped, LockedWork work) throws IOException {
+        java.util.Set<String> locked = new java.util.LinkedHashSet<>();
+        synchronized (this) {
+            Optional<ServiceTask> task = tasks.copy(target);
+            if (task.isPresent()) {
+                if (task.get().staticServices) throw new IOException("Task " + target + " ist statisch");
+                if (task.get().enabled) throw new IOException("Task " + target + " vor der Wiederherstellung deaktivieren");
+            }
+            java.util.Set<String> names = new java.util.LinkedHashSet<>();
+            names.add(target);
+            names.addAll(alsoStopped);
+            for (String name : names) {
+                if (!byTask(name).isEmpty()) {
+                    throw new IOException(name.equalsIgnoreCase(target)
+                            ? "Alle Services von " + target + " müssen gestoppt sein"
+                            : "Task " + name + " nutzt ein Template, das ersetzt wird – seine Services müssen gestoppt sein");
+                }
+            }
+            for (String name : names) {
+                if (!backingUpTasks.add(key(name))) {
+                    locked.forEach(backingUpTasks::remove);
+                    throw new IOException("Task " + name + " wird gerade gesichert oder wiederhergestellt");
+                }
+                locked.add(key(name));
+            }
+        }
+        try {
+            work.run();
+        } finally {
+            locked.forEach(backingUpTasks::remove);
+        }
+    }
+
+    private volatile boolean everythingLocked;
+
+    /** Says why a service must not start on a node right now (e.g. imported data not delivered yet), or null. */
+    @FunctionalInterface
+    public interface StartGuard {
+        String blocked(String node, ServiceTask task, String service);
+    }
+
+    private volatile StartGuard startGuard;
+
+    public void setStartGuard(StartGuard guard) {
+        this.startGuard = guard;
+    }
+
+    /** For a complete export: no service runs anywhere, and none starts until {@code work} is done. */
+    public void withEverythingStopped(LockedWork work) throws IOException {
+        withEverythingStopped(false, null, work);
+    }
+
+    /**
+     * Runs work while no service runs anywhere and none may start. With {@code stopRunning} the running services are
+     * stopped first – starts are locked before that, so the auto-scaler cannot bring them back – and the auto-scaler
+     * starts them again afterwards like after any stop. Without it, running services are an error.
+     */
+    public void withEverythingStopped(boolean stopRunning, java.util.function.Consumer<String> progress, LockedWork work)
+            throws IOException {
+        synchronized (this) {
+            if (everythingLocked) throw new IOException("Ein Export läuft bereits");
+            if (!stopRunning && !services.isEmpty()) {
+                throw new IOException("Für einen vollständigen Export müssen alle Services gestoppt sein – es laufen noch: "
+                        + runningNames());
+            }
+            everythingLocked = true;
+        }
+        try {
+            if (!services.isEmpty()) {
+                stopEverything(progress == null ? step -> { } : progress);
+            }
+            work.run();
+        } finally {
+            everythingLocked = false;
+        }
+    }
+
+    private String runningNames() {
+        return String.join(", ", services.values().stream().map(i -> i.name).sorted().toList());
+    }
+
+    private void stopEverything(java.util.function.Consumer<String> progress) throws IOException {
+        broadcast("Das Netzwerk wird für eine Sicherung kurz gestoppt.");
+        progress.accept("Alle Services werden gestoppt: " + runningNames());
+        for (ServiceInfo info : new ArrayList<>(services.values())) {
+            try {
+                stop(info.name);
+            } catch (IOException | RuntimeException e) {
+                LOG.debug("Stop von {} für den Export fehlgeschlagen: {}", info.name, e.getMessage());
+            }
+        }
+        long deadline = System.currentTimeMillis() + java.util.concurrent.TimeUnit.MINUTES.toMillis(3);
+        while (!services.isEmpty()) {
+            if (System.currentTimeMillis() > deadline) {
+                throw new IOException("Diese Services haben nicht innerhalb von drei Minuten gestoppt: " + runningNames()
+                        + ". Der Export wurde nicht erstellt.");
+            }
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Export abgebrochen");
+            }
+        }
+    }
+
+    public boolean everythingLocked() {
+        return everythingLocked;
+    }
+
     /* ---------------------------------------------------------------- queries */
 
     public List<ServiceInfo> list() {
@@ -491,7 +611,8 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
 
     private synchronized ServiceInfo startNamed(ServiceTask task, String forcedName, String preferredNode, Overrides overrides)
             throws IOException {
-        if (backingUpTasks.contains(key(task.name))) throw new IOException("Task wird gerade gesichert");
+        if (backingUpTasks.contains(key(task.name))) throw new IOException("Task wird gerade gesichert oder wiederhergestellt");
+        if (everythingLocked) throw new IOException("Ein vollständiger Export läuft – Services starten danach wieder");
         if (!task.environment.proxy() && !settings.eulaAccepted()) {
             throw new IOException("Die Minecraft-EULA wurde noch nicht akzeptiert (Einstellungen → Netzwerk)");
         }
@@ -509,6 +630,11 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             settings.remove(HELD + key(name)); // started again – the auto-scaler may look after it
         }
         NodeHandle node = nodes.select(task, preferredNode, this::reservedOn, this::countOn);
+        StartGuard guard = startGuard;
+        String blocked = guard == null ? null : guard.blocked(node.name(), task, name);
+        if (blocked != null) {
+            throw new IOException(blocked);
+        }
 
         ServiceSpec spec = new ServiceSpec();
         spec.name = name;

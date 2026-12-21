@@ -192,6 +192,7 @@ public final class LocalServiceHost {
         }
         requireNotRestoring(spec.name);
         if (spec.staticService) StaticBackupRestore.requireNoPendingRestore(staticDir().resolve(spec.name));
+        else de.jadenk.nexonet.node.backup.DirectorySwap.requireNoPending(persistentDir(spec.task));
         if (!config.resources.hostServices) {
             throw new IOException("Diese Node startet keine Services (resources.hostServices=false)");
         }
@@ -318,6 +319,64 @@ public final class LocalServiceHost {
     public synchronized byte[] readPersistentBackup(String task, String path, long offset, long size, long modified)
             throws IOException {
         return de.jadenk.nexonet.node.backup.BackupChunkReader.read(persistentBackupFiles(task), path, offset, size, modified);
+    }
+
+    /* ---------------------------------------------------------------- multi-step restore (dynamic, import) */
+
+    /** The largest restore a node accepts in one go. */
+    private static final long MAX_RESTORE_BYTES = 1024L * 1024 * 1024 * 1024;
+
+    /**
+     * The directory a restore step works on: the dauerhafte Dateien of a task ({@code persistent}) or the files of a
+     * static service ({@code static}). Refused while anything of it runs on this node.
+     */
+    private synchronized Path restoreTarget(String kind, String name) throws IOException {
+        if ("persistent".equals(kind)) {
+            if (name == null || !name.matches(de.jadenk.nexonet.node.task.ServiceTask.NAME_PATTERN)) {
+                throw new IOException("Ungültiger Task-Name");
+            }
+            if (services.values().stream().anyMatch(s -> s.spec().task.equalsIgnoreCase(name))) {
+                throw new IOException("Auf Node " + nodeName + " läuft noch ein Service des Tasks " + name);
+            }
+            return persistentDir(name);
+        }
+        if ("static".equals(kind)) {
+            if (name == null || !name.matches("[A-Za-z0-9_\\-]{1,40}")) {
+                throw new IOException("Ungültiger Service-Name");
+            }
+            requireNotRestoring(name);
+            if (find(name).isPresent()) {
+                throw new IOException(name + " läuft noch auf Node " + nodeName);
+            }
+            return staticDir().resolve(name);
+        }
+        throw new IOException("Unbekannte Art der Wiederherstellung: " + kind);
+    }
+
+    /** Unpacks {@code archive} next to the target; nothing is replaced yet. */
+    public void prepareRestore(String kind, String name, String id, Path archive) throws IOException {
+        Path target = restoreTarget(kind, name);
+        de.jadenk.nexonet.node.backup.DirectorySwap.prepare(target, id, fresh ->
+                new de.jadenk.nexonet.node.backup.BackupStore(target.getParent())
+                        .restoreToNewDirectory(archive, fresh, MAX_RESTORE_BYTES));
+    }
+
+    /** Swaps the prepared content in; returns where the former content lies ("" when there was none). */
+    public synchronized String commitRestore(String kind, String name, String id) throws IOException {
+        Path previous = de.jadenk.nexonet.node.backup.DirectorySwap.commit(restoreTarget(kind, name), id);
+        return previous == null ? "" : previous.toString();
+    }
+
+    public synchronized void finishRestore(String kind, String name, String id) throws IOException {
+        de.jadenk.nexonet.node.backup.DirectorySwap.finish(restoreTarget(kind, name), id);
+    }
+
+    public synchronized void rollbackRestore(String kind, String name, String id) throws IOException {
+        de.jadenk.nexonet.node.backup.DirectorySwap.rollback(restoreTarget(kind, name), id);
+    }
+
+    public void discardRestore(String kind, String name, String id) throws IOException {
+        de.jadenk.nexonet.node.backup.DirectorySwap.discard(restoreTarget(kind, name), id);
     }
 
     public synchronized void endBackupRestore(String name) {

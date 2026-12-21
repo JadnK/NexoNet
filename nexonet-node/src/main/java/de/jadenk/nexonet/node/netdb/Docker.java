@@ -52,6 +52,52 @@ public final class Docker {
         }
     }
 
+    /**
+     * Runs docker with stdin read from {@code input} and stdout written to {@code output} (either may be null), for
+     * database dumps that do not fit in memory. The result carries what was written to stderr.
+     */
+    static Result runFiles(Duration timeout, java.nio.file.Path input, java.nio.file.Path output, String... args) {
+        List<String> command = new ArrayList<>();
+        command.add("docker");
+        command.addAll(List.of(args));
+        try {
+            ProcessBuilder builder = new ProcessBuilder(command);
+            if (input != null) {
+                builder.redirectInput(input.toFile());
+            }
+            if (output != null) {
+                builder.redirectOutput(output.toFile());
+            } else {
+                builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            }
+            Process process = builder.start();
+            if (input == null) {
+                process.getOutputStream().close();
+            }
+            ByteArrayOutputStream err = new ByteArrayOutputStream();
+            Thread reader = new Thread(() -> {
+                try (InputStream in = process.getErrorStream()) {
+                    in.transferTo(err);
+                } catch (IOException ignored) {
+                    // process ended
+                }
+            }, "docker-errors");
+            reader.setDaemon(true);
+            reader.start();
+            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly();
+                return new Result(-1, "Zeitüberschreitung nach " + timeout.toSeconds() + " s");
+            }
+            reader.join(2000);
+            return new Result(process.exitValue(), err.toString(StandardCharsets.UTF_8).trim());
+        } catch (IOException e) {
+            return new Result(-1, "docker nicht gefunden");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new Result(-1, "abgebrochen");
+        }
+    }
+
     /** Docker server version, or the reason Docker cannot be used. */
     static Result version() {
         Result result = run(Duration.ofSeconds(15), "version", "--format", "{{.Server.Version}}");
