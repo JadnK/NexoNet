@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.5.0] – 2026-12-22
+
+### Neu
+- Spieler-Profil: Spielzeit gesamt und pro Task, Besuche, „dabei seit“, zuletzt gesehen auf welchem Server, Ränge, Strafen (aktiv und insgesamt) und verknüpfter Discord-Account in einem Fenster. Jedes Profil hat einen eigenen Link (`/players/<uuid>`).
+- Die Spielzeit wird ab diesem Update erfasst; für bekannte Spieler beginnt sie bei null.
+
+### Geändert
+- Discord-Rollen: Übertragen wird nur noch, was sich ändert (Rang gegeben/genommen, Rolle gegeben/genommen). Von Hand in Discord vergebene oder entfernte Rollen werden nicht mehr überschrieben, auch wenn sie nicht zum Rang im Spiel passen.
+
 ## [2.4.2] – 2026-12-22
 
 ### Behoben
