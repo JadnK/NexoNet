@@ -206,6 +206,20 @@ public final class RemoteNodeHandle implements NodeHandle {
     }
 
     @Override
+    public byte[] readBackupChunk(String service, String path, long offset, long size, long modified) throws IOException {
+        ObjectNode params = params(service);
+        params.put("path", path);
+        params.put("offset", offset);
+        params.put("size", size);
+        params.put("modified", modified);
+        try {
+            return Base64.getDecoder().decode(call("backup.readChunk", params, 120).path("data").asText());
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Ungültige Backup-Daten von Node " + name, e);
+        }
+    }
+
+    @Override
     public void writeFile(String service, String path, byte[] data) throws IOException {
         ObjectNode params = params(service);
         params.put("path", path);

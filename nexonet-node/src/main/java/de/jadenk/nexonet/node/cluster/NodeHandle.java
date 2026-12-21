@@ -47,6 +47,8 @@ public interface NodeHandle {
 
     byte[] readFile(String service, String path, long maxBytes) throws IOException;
 
+    byte[] readBackupChunk(String service, String path, long offset, long size, long modified) throws IOException;
+
     void writeFile(String service, String path, byte[] data) throws IOException;
 
     void deleteFile(String service, String path) throws IOException;

@@ -11,9 +11,14 @@ interface BackupEntry {
   size: number;
 }
 
+interface BackupCandidate {
+  name: string;
+  local: boolean;
+}
+
 export default function Backups() {
   const [backups, setBackups] = useState<BackupEntry[]>([]);
-  const [candidates, setCandidates] = useState<string[]>([]);
+  const [candidates, setCandidates] = useState<BackupCandidate[]>([]);
   const [selected, setSelected] = useState("");
   const [loaded, setLoaded] = useState(false);
   const { fail, toast, confirm } = useFeedback();
@@ -22,11 +27,11 @@ export default function Backups() {
     try {
       const [entries, services] = await Promise.all([
         api.get<BackupEntry[]>("/api/backups"),
-        api.get<string[]>("/api/backups/candidates"),
+        api.get<BackupCandidate[]>("/api/backups/candidates"),
       ]);
       setBackups(entries);
       setCandidates(services);
-      setSelected((value) => services.includes(value) ? value : services[0] ?? "");
+      setSelected((value) => services.some((service) => service.name === value) ? value : services[0]?.name ?? "");
       setLoaded(true);
     } catch (error) {
       fail(error);
@@ -68,17 +73,18 @@ export default function Backups() {
 
   return (
     <>
-      <PageHeader title="Backups" sub="Manuelle Sicherungen angehaltener statischer Services auf der Head-Node." />
+      <PageHeader title="Backups" sub="Manuelle Sicherungen angehaltener statischer Services auf Head- und Worker-Nodes." />
       <Notice>
-        Nur manuell gestoppte statische Services auf der Head-Node können derzeit gesichert werden.
-        Während der Sicherung keine Dateien außerhalb des Panels bearbeiten. Zeitpläne, Worker,
+        Nur manuell gestoppte statische Services können derzeit gesichert werden. Worker benötigen
+        dieselbe NexoNet-Version wie die Head-Node.
+        Während der Sicherung keine Dateien außerhalb des Panels bearbeiten. Zeitpläne, dynamische Services
         und vollständige NexoNet-Backups sind noch nicht verfügbar. Wiederherstellung ist nur
         für manuell gestoppte statische Services auf der Head-Node möglich.
       </Notice>
       <div className="row" style={{ margin: "16px 0" }}>
         <select value={selected} onChange={(event) => setSelected(event.target.value)} aria-label="Service">
           {candidates.length === 0 && <option value="">Kein geeigneter Service</option>}
-          {candidates.map((service) => <option key={service} value={service}>{service}</option>)}
+          {candidates.map((service) => <option key={service.name} value={service.name}>{service.name}</option>)}
         </select>
         <button className="btn primary" disabled={!selected} onClick={create}>Backup erstellen</button>
         <button className="btn" onClick={() => void load()}>Aktualisieren</button>
@@ -93,7 +99,7 @@ export default function Backups() {
                 <td>{backup.service}</td><td>{dateTime(backup.createdAt)}</td><td>{bytes(backup.size)}</td>
                 <td className="actions">
                   <a className="btn small" href={`/api/backups/${enc(backup.service)}/${enc(backup.file)}`}>Herunterladen</a>
-                  <button className="btn small" disabled={!candidates.includes(backup.service)} onClick={() => void restore(backup)}>
+                  <button className="btn small" disabled={!candidates.some((service) => service.name === backup.service && service.local)} onClick={() => void restore(backup)}>
                     Wiederherstellen
                   </button>
                 </td>

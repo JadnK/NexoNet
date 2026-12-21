@@ -97,6 +97,11 @@ public final class LocalNodeHandle implements NodeHandle {
     }
 
     @Override
+    public byte[] readBackupChunk(String service, String path, long offset, long size, long modified) throws IOException {
+        return de.jadenk.nexonet.node.backup.BackupChunkReader.read(host.files(service), path, offset, size, modified);
+    }
+
+    @Override
     public void writeFile(String service, String path, byte[] data) throws IOException {
         host.files(service).write(path, data);
     }

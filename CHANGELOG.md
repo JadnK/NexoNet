@@ -7,7 +7,7 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 ## [Unveröffentlicht]
 
 ### In Vorbereitung
-- Neuer Backup-Bereich für manuelle Sicherungen und Wiederherstellung gestoppter statischer Services auf der Head-Node, mit Download und fünf Sicherungen pro Service. Automatische Sicherungen, Worker und vollständige NexoNet-Backups sind noch nicht verfügbar.
+- Neuer Backup-Bereich für manuelle Sicherungen gestoppter statischer Services auf Head- und Worker-Nodes, mit Download und fünf Sicherungen pro Service. Wiederherstellung ist bisher nur auf der Head-Node möglich; automatische Sicherungen und vollständige NexoNet-Backups sind noch nicht verfügbar.
 
 ## [2.1.0] – 2026-12-21
 

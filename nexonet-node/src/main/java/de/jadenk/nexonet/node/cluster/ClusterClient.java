@@ -327,6 +327,13 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
                 byte[] data = h.files(service).read(params.path("path").asText(), params.path("max").asLong(SafeFs.MAX_TEXT_SIZE));
                 return Json.object().put("data", Base64.getEncoder().encodeToString(data));
             }
+            case "backup.readChunk" -> {
+                if (h.find(service).isPresent()) throw new IOException("Service läuft noch auf der Worker-Node");
+                byte[] data = de.jadenk.nexonet.node.backup.BackupChunkReader.read(h.files(service),
+                        params.path("path").asText(), params.path("offset").asLong(-1),
+                        params.path("size").asLong(-1), params.path("modified").asLong(-1));
+                return Json.object().put("data", Base64.getEncoder().encodeToString(data));
+            }
             case "fs.write" -> h.files(service).write(params.path("path").asText(),
                     Base64.getDecoder().decode(params.path("data").asText()));
             case "fs.delete" -> h.files(service).delete(params.path("path").asText());

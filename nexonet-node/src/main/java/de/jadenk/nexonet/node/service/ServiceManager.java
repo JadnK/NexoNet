@@ -185,9 +185,6 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                     throw new IOException("Nur manuell angehaltene statische Services können gesichert werden");
                 }
                 node = filesNode(info.name);
-                if (!node.local()) {
-                    throw new IOException("Worker-Backups sind noch nicht verfügbar");
-                }
                 if (!backingUp.add(key(info.name))) {
                     throw new IOException("Backup für diesen Service läuft bereits");
                 }

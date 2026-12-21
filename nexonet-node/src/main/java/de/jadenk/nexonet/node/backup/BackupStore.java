@@ -1,6 +1,7 @@
 package de.jadenk.nexonet.node.backup;
 
 import de.jadenk.nexonet.node.util.SafeFs;
+import de.jadenk.nexonet.node.cluster.NodeHandle;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,12 +35,43 @@ public final class BackupStore {
      * Existing backups are pruned only after the new archive has been verified and published.
      */
     public synchronized Path create(String service, Path source, int retain) throws IOException {
-        if (service == null || !service.matches("[A-Za-z0-9_-]{1,100}") || retain < 1) {
-            throw new IllegalArgumentException("Ungültiger Service-Name oder Aufbewahrungswert");
-        }
         Path base = source.toAbsolutePath().normalize();
         if (!Files.isDirectory(base, LinkOption.NOFOLLOW_LINKS) || root.startsWith(base) || base.startsWith(root)) {
             throw new IOException("Ungültiger Sicherungsordner");
+        }
+        return createArchive(service, retain, zip -> Files.walkFileTree(base, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                if (!dir.equals(base)) {
+                    zip.putNextEntry(new ZipEntry(base.relativize(dir).toString().replace('\\', '/') + "/"));
+                    zip.closeEntry();
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                if (!attrs.isRegularFile()) throw new IOException("Nicht unterstützter Dateityp: " + file);
+                zip.putNextEntry(new ZipEntry(base.relativize(file).toString().replace('\\', '/')));
+                Files.copy(file, zip);
+                zip.closeEntry();
+                return FileVisitResult.CONTINUE;
+            }
+        }));
+    }
+
+    public synchronized Path createRemote(String service, NodeHandle node, int retain) throws IOException {
+        return createArchive(service, retain, zip -> writeRemote(zip, node, service, "", 0));
+    }
+
+    @FunctionalInterface
+    private interface ZipWriter {
+        void write(ZipOutputStream zip) throws IOException;
+    }
+
+    private Path createArchive(String service, int retain, ZipWriter writer) throws IOException {
+        if (service == null || !service.matches("[A-Za-z0-9_-]{1,100}") || retain < 1) {
+            throw new IllegalArgumentException("Ungültiger Service-Name oder Aufbewahrungswert");
         }
         if (Files.exists(root, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Backup-Ordner ist kein Verzeichnis");
@@ -62,27 +94,7 @@ public final class BackupStore {
         Path archive = directory.resolve(id + ".zip");
         try {
             try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(temp))) {
-                Files.walkFileTree(base, new SimpleFileVisitor<>() {
-                    @Override
-                    public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-                        if (!dir.equals(base)) {
-                            zip.putNextEntry(new ZipEntry(base.relativize(dir).toString().replace('\\', '/') + "/"));
-                            zip.closeEntry();
-                        }
-                        return FileVisitResult.CONTINUE;
-                    }
-
-                    @Override
-                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                        if (!attrs.isRegularFile()) {
-                            throw new IOException("Nicht unterstützter Dateityp: " + file);
-                        }
-                        zip.putNextEntry(new ZipEntry(base.relativize(file).toString().replace('\\', '/')));
-                        Files.copy(file, zip);
-                        zip.closeEntry();
-                        return FileVisitResult.CONTINUE;
-                    }
-                });
+                writer.write(zip);
             }
             verify(temp, Long.MAX_VALUE);
             Files.move(temp, archive, StandardCopyOption.ATOMIC_MOVE);
@@ -90,6 +102,37 @@ public final class BackupStore {
             return archive;
         } finally {
             Files.deleteIfExists(temp);
+        }
+    }
+
+    private static void writeRemote(ZipOutputStream zip, NodeHandle node, String service, String directory, int depth)
+            throws IOException {
+        if (depth > 128) throw new IOException("Verzeichnisstruktur für Backup zu tief");
+        for (SafeFs.FileEntry entry : node.listFiles(service, directory)) {
+            String name = entry.name();
+            if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")
+                    || name.contains("/") || name.contains("\\") || name.contains("\0")) {
+                throw new IOException("Ungültiger Dateiname im Worker-Backup");
+            }
+            String path = directory.isEmpty() ? name : directory + "/" + name;
+            if (!path.equals(entry.path())) throw new IOException("Ungültiger Dateipfad im Worker-Backup");
+            if (entry.directory()) {
+                zip.putNextEntry(new ZipEntry(path + "/"));
+                zip.closeEntry();
+                writeRemote(zip, node, service, path, depth + 1);
+            } else {
+                if (entry.size() < 0) throw new IOException("Ungültige Dateigröße im Worker-Backup");
+                zip.putNextEntry(new ZipEntry(path));
+                long offset = 0;
+                do {
+                    byte[] data = node.readBackupChunk(service, path, offset, entry.size(), entry.modified());
+                    int expected = (int) Math.min(BackupChunkReader.CHUNK_SIZE, entry.size() - offset);
+                    if (data.length != expected) throw new IOException("Unvollständige Backup-Daten: " + path);
+                    zip.write(data);
+                    offset += data.length;
+                } while (offset < entry.size());
+                zip.closeEntry();
+            }
         }
     }
 

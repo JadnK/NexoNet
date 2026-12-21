@@ -29,8 +29,9 @@ final class BackupRoutes {
             Api.access(ctx).require(Permission.BACKUP_MANAGE);
             ctx.json(s.services().listWithStopped().stream()
                     .filter(info -> info.staticService && info.state == ServiceState.STOPPED && info.held)
-                    .filter(info -> s.nodes().handle(info.node).map(node -> node.local() && node.connected()).orElse(false))
-                    .map(info -> info.name).toList());
+                    .filter(info -> s.nodes().handle(info.node).map(node -> node.connected()).orElse(false))
+                    .map(info -> java.util.Map.of("name", info.name, "local",
+                            s.nodes().handle(info.node).map(node -> node.local()).orElse(false))).toList());
         });
 
         app.post("/api/backups", ctx -> {
@@ -39,9 +40,10 @@ final class BackupRoutes {
             String name = Api.required(Api.body(ctx), "service");
             var job = s.jobs().submit("Backup " + name, access.username(), reporter ->
                     s.services().withStoppedStaticBackup(name, (node, info) -> {
-                        if (!(node instanceof LocalNodeHandle local)) throw new IOException("Node ist nicht lokal");
                         reporter.progress(-1, "Backup wird erstellt und geprüft");
-                        var archive = store.create(info.name, local.host().files(info.name).root(), 5);
+                        var archive = node instanceof LocalNodeHandle local
+                                ? store.create(info.name, local.host().files(info.name).root(), 5)
+                                : store.createRemote(info.name, node, 5);
                         s.audit().log(access, "backup.create", info.name, archive.getFileName().toString());
                         reporter.progress(1, "Backup erstellt");
                     }));
