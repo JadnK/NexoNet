@@ -26,6 +26,7 @@ import Settings from "./pages/Settings";
 import DatabasePage from "./pages/Database";
 import Account from "./pages/Account";
 import Backups from "./pages/Backups";
+import DiscordPage from "./pages/Discord";
 
 
 function Shell({ children }: { children: ReactNode }) {
@@ -78,6 +79,7 @@ function Shell({ children }: { children: ReactNode }) {
             {link("/roles", "Rollen", canAny("roles.manage"))}
             {link("/database", "Datenbank", canAny("database.manage"))}
             {link("/backups", "Backups", canAny("backup.manage"))}
+            {link("/discord", "Discord", canAny("discord.manage"))}
             {link("/audit", "Protokoll", canAny("audit.view"))}
             {link("/settings", "Einstellungen", canAny("settings.manage"))}
           </div>
@@ -161,6 +163,7 @@ export default function App() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/database" element={<DatabasePage />} />
         <Route path="/backups" element={<Backups />} />
+        <Route path="/discord" element={<DiscordPage />} />
         <Route path="/account" element={<Account />} />
         <Route path="/setup" element={<Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />

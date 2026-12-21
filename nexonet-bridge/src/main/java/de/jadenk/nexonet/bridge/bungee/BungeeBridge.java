@@ -98,6 +98,23 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
                 }
             }
         });
+        getProxy().getPluginManager().registerCommand(this, new Command("dc-verify") {
+            @Override
+            public void execute(CommandSender sender, String[] args) {
+                if (!(sender instanceof ProxiedPlayer player)) {
+                    return;
+                }
+                if (!directory.flag("discord", false)) {
+                    player.sendMessage(text("<red>Die Discord-Verknüpfung ist nicht eingerichtet."));
+                    return;
+                }
+                JsonObject request = BridgeClient.message(Protocol.DISCORD_VERIFY);
+                request.addProperty("uuid", player.getUniqueId().toString());
+                request.addProperty("name", player.getName());
+                request.addProperty("code", args.length == 0 ? "" : args[0]);
+                client.send(request);
+            }
+        });
         ranks = de.jadenk.nexonet.bridge.ranks.Ranks.create(this, client, new BridgeClient.Log() {
             @Override
             public void info(String message) {
@@ -447,6 +464,8 @@ public final class BungeeBridge extends Plugin implements Listener, BridgeClient
             case Protocol.EVACUATE_SERVICE -> evacuate(message);
             case Protocol.KICK_PLAYER -> player(message).ifPresent(player ->
                     player.disconnect(text("<red>" + BridgeClient.string(message, "reason", "Vom Server geworfen"))));
+            case Protocol.DISCORD_RESULT -> player(message).ifPresent(player ->
+                    player.sendMessage(text(BridgeClient.string(message, "message", ""))));
             case Protocol.BROADCAST -> getProxy().broadcast(text("<gold>[" + directory.text("name", "Netzwerk") + "] <white>"
                     + BridgeClient.string(message, "message", "")));
             case Protocol.PUNISHMENTS -> {

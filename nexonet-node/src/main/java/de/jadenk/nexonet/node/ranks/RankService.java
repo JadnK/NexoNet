@@ -68,6 +68,12 @@ public final class RankService {
     private final Map<String, Set<String>> knownPermissions = new ConcurrentHashMap<>();
     private volatile Consumer<JsonNode> broadcaster = message -> { };
     private volatile Consumer<String> onPending = text -> { };
+    private volatile Runnable onChange = () -> { };
+
+    /** Called after every change of ranks or player ranks, e.g. to mirror them to Discord roles. */
+    public void setOnChange(Runnable listener) {
+        this.onChange = listener == null ? () -> { } : listener;
+    }
 
     /** Called when a change from the game waits for approval in the panel. */
     public void setOnPending(Consumer<String> listener) {
@@ -235,6 +241,11 @@ public final class RankService {
             broadcaster.accept(snapshot());
         } catch (RuntimeException e) {
             LOG.warn("Ränge konnten nicht verteilt werden: {}", e.getMessage());
+        }
+        try {
+            onChange.run();
+        } catch (RuntimeException e) {
+            LOG.warn("Rang-Änderung nicht weitergegeben: {}", e.getMessage());
         }
     }
 

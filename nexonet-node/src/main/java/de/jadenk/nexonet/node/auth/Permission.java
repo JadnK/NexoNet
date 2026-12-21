@@ -48,7 +48,8 @@ public enum Permission {
     AUDIT_VIEW("audit.view", Scope.GLOBAL, "System", "Protokoll aller Aktionen sehen"),
     BACKUP_MANAGE("backup.manage", Scope.GLOBAL, "System", "Backups erstellen und herunterladen (enthält alle Serverdateien)"),
     SETTINGS_MANAGE("settings.manage", Scope.GLOBAL, "System", "Netzwerk- und Sicherheitseinstellungen ändern"),
-    DATABASE_MANAGE("database.manage", Scope.GLOBAL, "System", "Netzwerk-Datenbank einrichten und ihre Zugangsdaten sehen");
+    DATABASE_MANAGE("database.manage", Scope.GLOBAL, "System", "Netzwerk-Datenbank einrichten und ihre Zugangsdaten sehen"),
+    DISCORD_MANAGE("discord.manage", Scope.GLOBAL, "System", "Discord-Bot einrichten und Verknüpfungen verwalten");
 
     public enum Scope { GLOBAL, TASK, TEMPLATE }
 

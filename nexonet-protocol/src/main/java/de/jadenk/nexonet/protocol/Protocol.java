@@ -70,6 +70,10 @@ public final class Protocol {
     public static final String BROADCAST = "broadcast";
     /** NexoNet restarts soon: {@code seconds} until then, {@code reason} for the players. Servers show a countdown. */
     public static final String RESTART_NOTICE = "restart_notice";
+    /** Proxy → head: {@code /dc-verify CODE} of a player (uuid, name, code). */
+    public static final String DISCORD_VERIFY = "discord_verify";
+    /** Head → proxy: text for the player after {@code /dc-verify} (uuid, message). */
+    public static final String DISCORD_RESULT = "discord_result";
     public static final String PING = "ping";
     public static final String ERROR = "error";
 

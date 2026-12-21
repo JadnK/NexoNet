@@ -184,6 +184,21 @@ public final class Database implements AutoCloseable {
                 expires_at INTEGER NOT NULL
             );
             """,
+            // 10: Minecraft accounts linked to Discord, and ranks that came from (or were in step with) Discord roles
+            """
+            CREATE TABLE discord_links (
+                uuid TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                discord_id TEXT NOT NULL UNIQUE,
+                discord_name TEXT NOT NULL,
+                linked_at INTEGER NOT NULL
+            );
+            CREATE TABLE discord_sync (
+                uuid TEXT NOT NULL REFERENCES discord_links(uuid) ON DELETE CASCADE,
+                grp TEXT NOT NULL,
+                PRIMARY KEY (uuid, grp)
+            );
+            """,
     };
 
     private final Connection connection;

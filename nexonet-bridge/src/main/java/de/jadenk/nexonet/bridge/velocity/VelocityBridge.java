@@ -104,6 +104,35 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
         client.scheduler().scheduleAtFixedRate(this::reportPlayers, 2, 3, TimeUnit.SECONDS);
         client.scheduler().scheduleAtFixedRate(this::reportMetrics, 5, 10, TimeUnit.SECONDS);
         registerHubCommand();
+        registerDiscordCommand();
+    }
+
+    /** {@code /dc-verify CODE}: links the player with the Discord account that asked for the code. */
+    private void registerDiscordCommand() {
+        proxy.getCommandManager().register(proxy.getCommandManager().metaBuilder("dc-verify").plugin(this).build(),
+                new SimpleCommand() {
+                    @Override
+                    public void execute(Invocation invocation) {
+                        if (!(invocation.source() instanceof Player player)) {
+                            return;
+                        }
+                        if (!directory.flag("discord", false)) {
+                            player.sendMessage(text("<red>Die Discord-Verknüpfung ist nicht eingerichtet."));
+                            return;
+                        }
+                        String[] args = invocation.arguments();
+                        JsonObject request = BridgeClient.message(Protocol.DISCORD_VERIFY);
+                        request.addProperty("uuid", player.getUniqueId().toString());
+                        request.addProperty("name", player.getUsername());
+                        request.addProperty("code", args.length == 0 ? "" : args[0]);
+                        client.send(request);
+                    }
+
+                    @Override
+                    public boolean hasPermission(Invocation invocation) {
+                        return directory.flag("discord", false);
+                    }
+                });
     }
 
     @Subscribe
@@ -447,6 +476,8 @@ public final class VelocityBridge implements BridgeClient.Handler, ServiceDirect
             case Protocol.EVACUATE_SERVICE -> evacuate(message);
             case Protocol.KICK_PLAYER -> player(message).ifPresent(player ->
                     player.disconnect(text("<red>" + BridgeClient.string(message, "reason", "Vom Server geworfen"))));
+            case Protocol.DISCORD_RESULT -> player(message).ifPresent(player ->
+                    player.sendMessage(text(BridgeClient.string(message, "message", ""))));
             case Protocol.BROADCAST -> proxy.sendMessage(text("<gold>[" + directory.text("name", "Netzwerk") + "] <white>"
                     + BridgeClient.string(message, "message", "")));
             case Protocol.PUNISHMENTS -> {

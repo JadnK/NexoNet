@@ -13,6 +13,7 @@ import de.jadenk.nexonet.node.task.ServiceTask;
 import de.jadenk.nexonet.node.task.TaskService;
 import de.jadenk.nexonet.node.util.Ids;
 import de.jadenk.nexonet.node.util.Json;
+import de.jadenk.nexonet.node.util.Threads;
 import de.jadenk.nexonet.node.util.RingBuffer;
 import de.jadenk.nexonet.protocol.Protocol;
 import org.slf4j.Logger;
@@ -233,6 +234,20 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     @FunctionalInterface
     public interface LockedWork {
         void run() throws IOException;
+    }
+
+    /** {@code /dc-verify} from a proxy; returns the text for the player. */
+    @FunctionalInterface
+    public interface DiscordVerifier {
+        String verify(String uuid, String name, String code);
+    }
+
+    private volatile DiscordVerifier discordVerifier;
+    private volatile java.util.function.BooleanSupplier discordActive = () -> false;
+
+    public void setDiscord(DiscordVerifier verifier, java.util.function.BooleanSupplier active) {
+        discordVerifier = verifier;
+        discordActive = active == null ? () -> false : active;
     }
 
     /** Called by the restart schedule for tasks that back up on their nightly restart. */
@@ -1187,6 +1202,20 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 }
                 return;
             }
+            case Protocol.DISCORD_VERIFY -> {
+                DiscordVerifier verifier = discordVerifier;
+                if (!info.proxy() || !networkFeatures(info)) return;
+                String uuid = message.path("uuid").asText("");
+                String player = message.path("name").asText("");
+                String code = message.path("code").asText("");
+                Threads.daemon("discord-verify", () -> {
+                    String text = verifier == null ? "<red>Die Discord-Verknüpfung ist nicht eingerichtet."
+                            : verifier.verify(uuid, player, code);
+                    ObjectNode reply = Json.object().put("t", Protocol.DISCORD_RESULT).put("uuid", uuid).put("message", text);
+                    nodes.handle(info.node).ifPresent(h -> h.sendBridge(info.name, reply));
+                });
+                return;
+            }
             case Protocol.PROXY_COMMANDS -> {
                 {
                     List<String> commands = new ArrayList<>();
@@ -1355,6 +1384,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         network.put("maxPlayers", settings.integer("network.maxPlayers", 500));
         network.put("globalPlayerCount", settings.bool("network.globalPlayerCount"));
         network.put("hubCommand", settings.bool("network.hubCommand"));
+        network.put("discord", discordActive.getAsBoolean());
         network.set("commands", Json.tree(settings.get("network.commandRules").isBlank() ? "[]" : settings.get("network.commandRules")));
         network.put("commandDenied", settings.get("network.commandDenied"));
         network.put("onlinePlayers", onlinePlayers());

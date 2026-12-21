@@ -38,6 +38,7 @@ public final class WebServer {
     private final HeadServices s;
     private Javalin app;
     private BackupRoutes backupRoutes;
+    private DiscordRoutes discordRoutes;
 
     public WebServer(HeadServices services) {
         this.s = services;
@@ -138,16 +139,20 @@ public final class WebServer {
         new RankRoutes(s).register(app);
         new PunishmentRoutes(s).register(app);
         new DatabaseRoutes(s).register(app);
+        discordRoutes = new DiscordRoutes(s);
+        discordRoutes.register(app);
         new LiveSocket(s, this).register(app);
 
         app.start(s.config().web.host, s.config().web.port);
         backupRoutes.start();
+        discordRoutes.start();
         LOG.info("Web-Panel läuft auf http://{}:{}{}", s.config().web.host.equals("0.0.0.0") ? "<server-ip>" : s.config().web.host,
                 s.config().web.port, hasPanel ? "" : " (ohne Oberfläche – Build ohne :nexonet-web)");
     }
 
     public void stop() {
         if (backupRoutes != null) backupRoutes.stop();
+        if (discordRoutes != null) discordRoutes.stop();
         if (app != null) {
             app.stop();
         }
