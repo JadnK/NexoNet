@@ -116,11 +116,11 @@ public final class PunishmentService {
     public List<Punishment> active() {
         long now = System.currentTimeMillis();
         return db.query("SELECT " + COLUMNS + " FROM punishments WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?) "
-                + "ORDER BY created_at DESC", this::row, now);
+                + "ORDER BY created_at DESC, id DESC", this::row, now);
     }
 
     public List<Punishment> history(String uuid) {
-        return db.query("SELECT " + COLUMNS + " FROM punishments WHERE uuid = ? ORDER BY created_at DESC LIMIT 200",
+        return db.query("SELECT " + COLUMNS + " FROM punishments WHERE uuid = ? ORDER BY created_at DESC, id DESC LIMIT 200",
                 this::row, uuid(uuid));
     }
 
