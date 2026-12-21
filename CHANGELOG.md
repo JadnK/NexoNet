@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.2.1] – 2026-12-21
+
+### Behoben
+- Mit `services.runAsUser` gibt NexoNet die Dateien eines statischen Servers direkt nach dem Stopp an die gemeinsame Gruppe zurück. Private Dateien, die Plugins wie spark als Service-Benutzer anlegen (z. B. `spark-*.tmp`), blockieren damit keine Backups, Exporte oder den Dateimanager mehr. Beim Start der Node werden auch ältere Ordner freigegeben; fehlt dafür die sudo-Regel, steht eine Warnung im Log.
+
 ## [2.2.0] – 2026-12-21
 
 ### Neu
