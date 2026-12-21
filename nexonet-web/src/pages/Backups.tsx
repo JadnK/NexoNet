@@ -16,21 +16,30 @@ interface BackupCandidate {
   local: boolean;
 }
 
+interface Schedule {
+  task: string;
+  config: { enabled: boolean; time: string; zone: string };
+  status: Record<string, string>;
+}
+
 export default function Backups() {
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [candidates, setCandidates] = useState<BackupCandidate[]>([]);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [selected, setSelected] = useState("");
   const [loaded, setLoaded] = useState(false);
   const { fail, toast, confirm } = useFeedback();
 
   const load = useCallback(async () => {
     try {
-      const [entries, services] = await Promise.all([
+      const [entries, services, plans] = await Promise.all([
         api.get<BackupEntry[]>("/api/backups"),
         api.get<BackupCandidate[]>("/api/backups/candidates"),
+        api.get<Schedule[]>("/api/backups/schedules"),
       ]);
       setBackups(entries);
       setCandidates(services);
+      setSchedules(plans);
       setSelected((value) => services.some((service) => service.name === value) ? value : services[0]?.name ?? "");
       setLoaded(true);
     } catch (error) {
@@ -71,14 +80,29 @@ export default function Backups() {
     }
   };
 
+  const saveSchedule = async (schedule: Schedule) => {
+    try {
+      await api.put(`/api/backups/schedules/${enc(schedule.task)}`, schedule.config);
+      toast(`Backup-Zeitplan für ${schedule.task} gespeichert`);
+    } catch (error) {
+      fail(error);
+    }
+  };
+
+  const editSchedule = (task: string, change: Partial<Schedule["config"]>) => {
+    setSchedules((items) => items.map((item) => item.task === task
+      ? { ...item, config: { ...item.config, ...change } } : item));
+  };
+
   return (
     <>
       <PageHeader title="Backups" sub="Manuelle Sicherungen angehaltener statischer Services auf Head- und Worker-Nodes." />
       <Notice>
         Nur manuell gestoppte statische Services können derzeit gesichert werden. Worker benötigen
         dieselbe NexoNet-Version wie die Head-Node.
-        Während der Sicherung keine Dateien außerhalb des Panels bearbeiten. Zeitpläne, dynamische Services
-        und vollständige NexoNet-Backups sind noch nicht verfügbar. Wiederherstellung ist nur
+        Während der Sicherung keine Dateien außerhalb des Panels bearbeiten. Zeitpläne sichern aktuell
+        ausschließlich bereits manuell gestoppte Services und stoppen oder starten keine Server.
+        Dynamische Services und vollständige NexoNet-Backups sind noch nicht verfügbar. Wiederherstellung ist nur
         für manuell gestoppte statische Services auf der Head-Node möglich.
       </Notice>
       <div className="row" style={{ margin: "16px 0" }}>
@@ -90,6 +114,27 @@ export default function Backups() {
         <button className="btn" onClick={() => void load()}>Aktualisieren</button>
       </div>
       <p className="muted small">Pro Service bleiben die letzten fünf erfolgreich erstellten Backups erhalten.</p>
+      <h2>Geplante Backups für gestoppte Services</h2>
+      <p className="muted small">
+        Täglich nach der eingestellten Uhrzeit. Laufende oder nicht erreichbare Services werden nicht gesichert;
+        fehlgeschlagene Versuche werden nach fünf Minuten erneut versucht.
+      </p>
+      {schedules.map((schedule) => (
+        <div className="panel" key={schedule.task} style={{ marginBottom: 12, padding: 14 }}>
+          <div className="row">
+            <strong>{schedule.task}</strong>
+            <label><input type="checkbox" checked={schedule.config.enabled}
+              onChange={(event) => editSchedule(schedule.task, { enabled: event.target.checked })} /> Aktiv</label>
+            <input aria-label={`Uhrzeit ${schedule.task}`} type="time" value={schedule.config.time}
+              onChange={(event) => editSchedule(schedule.task, { time: event.target.value })} />
+            <input aria-label={`Zeitzone ${schedule.task}`} value={schedule.config.zone}
+              onChange={(event) => editSchedule(schedule.task, { zone: event.target.value })} />
+            <button className="btn small" onClick={() => void saveSchedule(schedule)}>Speichern</button>
+          </div>
+          {Object.entries(schedule.status).map(([name, status]) =>
+            <div className="muted small" key={name}>{name}: {status || "Noch kein geplanter Versuch"}</div>)}
+        </div>
+      ))}
       <div className="table-wrap">
         <table className="table">
           <thead><tr><th>Service</th><th>Erstellt</th><th>Größe</th><th /></tr></thead>

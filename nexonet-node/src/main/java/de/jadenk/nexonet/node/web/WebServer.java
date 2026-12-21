@@ -37,6 +37,7 @@ public final class WebServer {
 
     private final HeadServices s;
     private Javalin app;
+    private BackupRoutes backupRoutes;
 
     public WebServer(HeadServices services) {
         this.s = services;
@@ -125,7 +126,8 @@ public final class WebServer {
 
         new AuthRoutes(s, this).register(app);
         new ServiceRoutes(s).register(app);
-        new BackupRoutes(s).register(app);
+        backupRoutes = new BackupRoutes(s);
+        backupRoutes.register(app);
         new TaskRoutes(s).register(app);
         new TemplateRoutes(s).register(app);
         new SoftwareRoutes(s).register(app);
@@ -139,11 +141,13 @@ public final class WebServer {
         new LiveSocket(s, this).register(app);
 
         app.start(s.config().web.host, s.config().web.port);
+        backupRoutes.start();
         LOG.info("Web-Panel läuft auf http://{}:{}{}", s.config().web.host.equals("0.0.0.0") ? "<server-ip>" : s.config().web.host,
                 s.config().web.port, hasPanel ? "" : " (ohne Oberfläche – Build ohne :nexonet-web)");
     }
 
     public void stop() {
+        if (backupRoutes != null) backupRoutes.stop();
         if (app != null) {
             app.stop();
         }

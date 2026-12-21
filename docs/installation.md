@@ -255,8 +255,10 @@ Wer weiter per SFTP hochladen will, gibt sich und NexoNet gemeinsam Rechte – s
 Im Panel unter **Backups** können manuell gestoppte statische Services auf Head und Worker
 gesichert und die letzten fünf Archive heruntergeladen werden. Während der Sicherung dürfen
 Dateien nicht außerhalb des Panels verändert werden. Worker müssen dieselbe Version wie der Head
-verwenden. Laufende und dynamische Services,
-automatische Sicherungen und ein vollständiger NexoNet-Import werden noch nicht unterstützt.
+verwenden. Zeitpläne sichern ausschließlich bereits manuell gestoppte statische Services;
+laufende Services werden nicht gestoppt und fehlgeschlagene Versuche nach fünf Minuten wiederholt.
+Der letzte Status erscheint im Backup-Bereich. Dynamische Services und ein vollständiger
+NexoNet-Import werden noch nicht unterstützt.
 Die Wiederherstellung ist nur bei manuell gestoppten statischen Head-Services möglich. Die bisherigen
 Dateien bleiben als `.nexonet-previous-...` im statischen Service-Verzeichnis erhalten; der Pfad
 erscheint im Auftrag. Bei einer Unterbrechung während des Austauschs Service gestoppt lassen und

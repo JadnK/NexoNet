@@ -3,6 +3,8 @@ package de.jadenk.nexonet.node.web;
 import de.jadenk.nexonet.node.HeadServices;
 import de.jadenk.nexonet.node.auth.Permission;
 import de.jadenk.nexonet.node.backup.BackupStore;
+import de.jadenk.nexonet.node.backup.BackupSchedule;
+import de.jadenk.nexonet.node.backup.BackupScheduler;
 import de.jadenk.nexonet.node.backup.StaticBackupRestore;
 import de.jadenk.nexonet.node.cluster.LocalNodeHandle;
 import de.jadenk.nexonet.node.service.ServiceState;
@@ -13,13 +15,41 @@ import java.io.IOException;
 final class BackupRoutes {
     private final HeadServices s;
     private final BackupStore store;
+    private final BackupScheduler scheduler;
 
     BackupRoutes(HeadServices s) {
         this.s = s;
         this.store = new BackupStore(s.dataDir().resolve("backup"));
+        this.scheduler = new BackupScheduler(s, store);
     }
 
+    void start() { scheduler.start(); }
+
+    void stop() { scheduler.stop(); }
+
     void register(Javalin app) {
+        app.get("/api/backups/schedules", ctx -> {
+            Api.access(ctx).require(Permission.BACKUP_MANAGE);
+            ctx.json(s.tasks().list().stream().filter(task -> task.staticServices).map(task ->
+                    java.util.Map.of("task", task.name, "config", scheduler.schedule(task.name),
+                            "status", s.services().staticData(task.name).keySet().stream().collect(
+                                    java.util.stream.Collectors.toMap(name -> name,
+                                            name -> s.settings().get(BackupScheduler.statusKey(name)))))).toList());
+        });
+
+        app.put("/api/backups/schedules/{task}", ctx -> {
+            var access = Api.access(ctx);
+            access.require(Permission.BACKUP_MANAGE);
+            var task = s.tasks().find(ctx.pathParam("task"))
+                    .orElseThrow(() -> new io.javalin.http.NotFoundResponse("Task nicht gefunden"));
+            if (!task.staticServices) throw new io.javalin.http.BadRequestResponse("Nur statische Tasks werden unterstützt");
+            BackupSchedule schedule = Api.body(ctx, BackupSchedule.class);
+            schedule.validate();
+            s.settings().set(BackupScheduler.configKey(task.name), de.jadenk.nexonet.node.util.Json.write(schedule));
+            s.audit().log(access, "backup.schedule", task.name, de.jadenk.nexonet.node.util.Json.write(schedule));
+            ctx.json(schedule);
+        });
+
         app.get("/api/backups", ctx -> {
             Api.access(ctx).require(Permission.BACKUP_MANAGE);
             ctx.json(store.list());
