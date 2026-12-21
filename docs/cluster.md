@@ -60,24 +60,19 @@ sudo ufw allow from 10.0.0.0/24 to any port 2560 proto tcp
 ## Node hinzufügen
 
 1. Im Panel unter **Nodes → Node hinzufügen** einen Namen eingeben, z. B. `node-2`.
-2. NexoNet zeigt einen Befehl mit Adresse und Schlüssel. Der Schlüssel wird nur einmal angezeigt.
-3. Auf der neuen Maschine NexoNet installieren (Installationsskript oder von Hand) und den
-   Befehl einmal ausführen:
+2. Die angezeigte Head-Adresse prüfen und gegebenenfalls durch die private IP oder einen
+   DNS-only-Namen mit Cluster-Port ersetzen. Eine über Cloudflare geproxte Panel-Domain
+   funktioniert für den direkten Cluster-Port nicht.
+3. Den Testbefehl auf dem Worker ausführen und das einmalig angezeigte Secret verdeckt eingeben.
+   Er prüft die WebSocket-Anmeldung, ohne eine aktive Node zu ersetzen. Der Test benötigt Linux,
+   curl und Java 21 oder neuer und muss zu einer Head-Node mit Test-Unterstützung verbinden.
+4. Den Installationsbefehl ausführen, Secret und private IP des Workers eingeben. Auf einem neuen
+   Linux-Server richtet er den systemd-Dienst ein und startet ihn. Er benötigt zusätzlich sudo
+   und Python 3 und installiert bei Bedarf Java 21; bestehende Installationen werden nicht überschrieben.
+5. Die Node erscheint im Panel mit grüner Lampe. Bei Problemen: `journalctl -u nexonet -f`.
 
-   ```bash
-   sudo systemctl stop nexonet
-   cd /opt/nexonet
-   sudo -u nexonet java -jar NexoNet.jar --data /opt/nexonet \
-     --worker --head ws://10.0.0.1:2560 --name node-2 --secret <schlüssel>
-   ```
-
-   NexoNet speichert die Angaben in `config.json`. Mit Strg+C beenden und als Dienst starten:
-
-   ```bash
-   sudo systemctl start nexonet
-   ```
-
-4. Die Node erscheint im Panel mit grüner Lampe.
+Die Befehle laden die zur Head-Version passende veröffentlichte Version von GitHub. Eine
+Entwicklerversion ohne veröffentlichten Tag lässt sich damit nicht installieren.
 
 Ein Worker hat kein eigenes Panel; sein Port 8080 bleibt zu.
 
@@ -91,7 +86,9 @@ Für größere Netzwerke kann die Head-Node nur das Panel betreiben:
 
 ## Schlüssel erneuern oder Node entfernen
 
-- **Neues Secret** trennt die Node sofort. Den neuen Befehl auf der Node ausführen.
+- **Neues Secret** trennt die Node sofort. Bei einer bestehenden Installation in
+  `/opt/nexonet/config.json` `cluster.secret` aktualisieren und den Dienst neu starten; dabei
+  werden die auf der Node laufenden Services beendet.
 - **Entfernen** sperrt die Node aus. Server, die dort noch laufen, verwaltet NexoNet nicht mehr –
   stoppe sie vorher.
 

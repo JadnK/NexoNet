@@ -10,6 +10,11 @@ PORT=8080
 VERSION="latest"
 LOCAL_JAR=""
 RUNAS=1
+WORKER=0
+HEAD=""
+NODE=""
+SECRET=""
+INTERNAL_HOST=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -18,6 +23,10 @@ while [ $# -gt 0 ]; do
     --port) PORT="$2"; shift 2 ;;
     --dir) DIR="$2"; shift 2 ;;
     --no-runas) RUNAS=0; shift ;;
+    --worker) WORKER=1; shift ;;
+    --head) HEAD="$2"; shift 2 ;;
+    --name) NODE="$2"; shift 2 ;;
+    --internal-host) INTERNAL_HOST="$2"; shift 2 ;;
     -h|--help) sed -n '2,4p' "$0"; exit 0 ;;
     *) echo "Unbekannte Option: $1" >&2; exit 1 ;;
   esac
@@ -28,6 +37,16 @@ fail() { printf '\033[1;31mFehler:\033[0m %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || fail "Bitte mit sudo ausführen."
 command -v systemctl >/dev/null || fail "systemd wird benötigt."
+
+if [ "$WORKER" -eq 1 ]; then
+  [ -n "$HEAD" ] && [ -n "$INTERNAL_HOST" ] && [[ "$NODE" =~ ^[A-Za-z0-9_-]{2,32}$ ]] || fail "Worker benötigt --head, --name und --internal-host."
+  [ ! -e "$DIR/config.json" ] && [ ! -e "$DIR/NexoNet.jar" ] \
+    && [ ! -e /etc/systemd/system/nexonet.service ] \
+    && ! systemctl cat nexonet.service >/dev/null 2>&1 || fail "Eine NexoNet-Installation existiert bereits; nichts wurde überschrieben."
+  read -r SECRET || fail "Worker-Secret fehlt auf stdin."
+  [ -n "$SECRET" ] || fail "Worker-Secret ist leer."
+  command -v python3 >/dev/null || fail "Python 3 wird benötigt."
+fi
 
 java_major() {
   java -version 2>&1 | awk -F'"' '/version/ {split($2, v, "."); print (v[1] == "1" ? v[2] : v[1]); exit}'
@@ -80,12 +99,26 @@ mv -f "$DIR/NexoNet.jar.new" "$DIR/NexoNet.jar"
 if [ ! -f "$DIR/config.json" ]; then
   RUNAS_USER=""
   [ "$RUNAS" -eq 1 ] && RUNAS_USER="nexonet-mc"
+  if [ "$WORKER" -eq 1 ]; then
+    printf '%s\n' "$SECRET" | python3 -c '
+import json, os, sys
+path, head, name, runas, internal_host = sys.argv[1:]
+secret = sys.stdin.readline().rstrip("\n")
+config = {"role": "WORKER", "nodeName": name, "cluster": {"headAddress": head, "secret": secret},
+          "services": {"runAsUser": runas}, "network": {"internalHost": internal_host}}
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "w") as f:
+    json.dump(config, f, indent=2)
+' "$DIR/config.json" "$HEAD" "$NODE" "$RUNAS_USER" "$INTERNAL_HOST"
+    unset SECRET
+  else
   cat > "$DIR/config.json" <<EOF
 {
   "web": { "port": $PORT },
   "services": { "runAsUser": "$RUNAS_USER" }
 }
 EOF
+  fi
 fi
 chown -R nexonet:nexonet "$DIR"
 chmod 750 "$DIR"
@@ -130,7 +163,14 @@ LimitNOFILE=65536
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
-systemctl enable --now nexonet >/dev/null 2>&1
+systemctl enable --now nexonet
+
+if [ "$WORKER" -eq 1 ]; then
+  sleep 2
+  systemctl is-active --quiet nexonet || fail "Worker-Dienst nicht aktiv. Details: journalctl -u nexonet -n 100 --no-pager"
+  say "Worker-Dienst gestartet. Verbindung prüfen: journalctl -u nexonet -f"
+  exit 0
+fi
 
 if [ "$UPDATE" -eq 1 ]; then
   say "Update abgeschlossen. NexoNet läuft wieder."

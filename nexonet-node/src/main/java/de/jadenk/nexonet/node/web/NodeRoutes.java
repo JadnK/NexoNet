@@ -25,6 +25,7 @@ final class NodeRoutes {
         result.put("name", name);
         result.put("secret", secret);
         result.put("headAddress", address);
+        result.put("version", de.jadenk.nexonet.node.Version.get());
         result.put("command", "java -jar NexoNet.jar --worker --head " + address + " --name " + name + " --secret " + secret);
         return result;
     }

@@ -9,7 +9,7 @@ interface JoinInfo {
   name: string;
   secret: string;
   headAddress: string;
-  command: string;
+  version: string;
 }
 
 export default function Nodes() {
@@ -19,10 +19,22 @@ export default function Nodes() {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [join, setJoin] = useState<JoinInfo | null>(null);
+  const [headAddress, setHeadAddress] = useState("");
+
+  const showJoin = (info: JoinInfo) => {
+    setJoin(info);
+    setHeadAddress(info.headAddress);
+  };
+  const shellQuote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
+  const workerCommand = (mode: "--test" | "--install") => {
+    if (!join) return "";
+    const url = `https://raw.githubusercontent.com/JadnK/NexoNet/v${join.version}/packaging/worker-install.sh`;
+    return `tmp=$(mktemp) && curl -fsSL ${shellQuote(url)} -o "$tmp" && bash "$tmp" ${mode} --head ${shellQuote(headAddress.trim())} --name ${shellQuote(join.name)} --version ${shellQuote(join.version)}; status=$?; rm -f "$tmp"; (exit "$status")`;
+  };
 
   const add = async () => {
     try {
-      setJoin(await api.post<JoinInfo>("/api/nodes", { name }));
+      showJoin(await api.post<JoinInfo>("/api/nodes", { name }));
       setAdding(false);
     } catch (e) {
       fail(e);
@@ -32,7 +44,7 @@ export default function Nodes() {
   const rotate = async (node: NodeView) => {
     if (!(await confirm({ title: `Secret von ${node.name} erneuern?`, text: "Die Node wird getrennt und muss mit dem neuen Secret neu gestartet werden.", confirm: "Erneuern" }))) return;
     try {
-      setJoin(await api.post<JoinInfo>(`/api/nodes/${enc(node.name)}/rotate`));
+      showJoin(await api.post<JoinInfo>(`/api/nodes/${enc(node.name)}/rotate`));
     } catch (e) {
       fail(e);
     }
@@ -151,8 +163,7 @@ export default function Nodes() {
             <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
           </Field>
           <p className="muted small">
-            Danach bekommst du einen Befehl, den du auf dem neuen Server ausführst. Er verbindet sich mit einem eigenen,
-            geheimen Schlüssel.
+            Danach bekommst du Befehle zum Testen und Installieren. Die Node verbindet sich mit einem eigenen Schlüssel.
           </p>
         </Modal>
       )}
@@ -161,22 +172,25 @@ export default function Nodes() {
         <Modal title={`Node ${join.name} verbinden`} onClose={() => setJoin(null)} wide footer={<button className="btn primary" onClick={() => setJoin(null)}>Fertig</button>}>
           <Notice>Das Secret wird nur jetzt angezeigt. Wer es kennt, kann sich als diese Node ausgeben.</Notice>
           <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 10 }}>
-            <li>Kopiere <code>NexoNet.jar</code> auf den neuen Server (Java 21 oder neuer).</li>
             <li>
-              Starte dort einmal mit diesem Befehl – danach reicht <code>java -jar NexoNet.jar</code>:
-              <div style={{ marginTop: 6 }}>
-                <CopyField value={join.command} />
-              </div>
+              <Field label="Direkte Cluster-Adresse der Head-Node" hint="Private IP oder DNS-only-Domain mit Cluster-Port; keine Cloudflare-Proxy-Domain.">
+                <input value={headAddress} onChange={(e) => setHeadAddress(e.target.value)} />
+              </Field>
+              <div>Secret (nur einmal angezeigt; beim Befehl verdeckt eingeben):</div>
+              <CopyField value={join.secret} />
             </li>
             <li>
-              Öffne den Cluster-Port der Head-Node (<code>{join.headAddress.replace("ws://", "")}</code>) nur für diese
-              Node – am besten über ein privates Netz oder VPN.
+              Verbindung und Anmeldung testen (Linux, curl und Java 21+ erforderlich):
+              <CopyField value={workerCommand("--test")} />
             </li>
             <li>
-              Setze auf der neuen Node in <code>config.json</code> <code>network.internalHost</code> auf ihre private
-              IP, damit Proxies ihre Server erreichen.
+              Auf einem neuen Linux-Server installieren und systemd-Dienst starten (sudo und Python 3 erforderlich):
+              <CopyField value={workerCommand("--install")} />
             </li>
           </ol>
+          <p className="muted small">Die Installation fragt nach der privaten IP des Workers. Eine vorhandene NexoNet-Installation wird nicht überschrieben; bei Secret-Wechsel die bestehende Konfiguration manuell aktualisieren.</p>
+          <p className="muted small">Die Befehle benötigen die veröffentlichte NexoNet-Version {join.version} auf GitHub.</p>
+          <p className="muted small">Die angezeigte Adresse ist nur ein Vorschlag. Öffne den Cluster-Port ausschließlich für deine Nodes, vorzugsweise über ein privates Netz oder VPN.</p>
         </Modal>
       )}
     </>

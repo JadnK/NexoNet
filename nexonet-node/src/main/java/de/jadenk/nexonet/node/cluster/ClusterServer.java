@@ -88,7 +88,8 @@ public final class ClusterServer {
                 Session session = new Session();
                 sessions.put(ctx.sessionId(), session);
                 ctx.enableAutomaticPings(25, TimeUnit.SECONDS);
-                send(ctx, session, Json.object().put("t", "challenge").put("nonce", session.nonce));
+                send(ctx, session, Json.object().put("t", "challenge").put("nonce", session.nonce)
+                        .put("probe", true));
             });
             ws.onMessage(ctx -> handle(ctx, ctx.message()));
             ws.onClose(ctx -> closed(ctx.sessionId()));
@@ -151,6 +152,12 @@ public final class ClusterServer {
                 LOG.warn("Abgelehnte Node-Verbindung von {} (Name '{}')", remote(ctx), node);
                 send(ctx, session, Json.object().put("t", "error").put("message", "Authentifizierung fehlgeschlagen"));
                 ctx.closeSession(4003, "forbidden");
+                return;
+            }
+            if (message.path("probe").asBoolean(false)) {
+                send(ctx, session, Json.object().put("t", "probe_ok").put("head", config.nodeName)
+                        .put("version", de.jadenk.nexonet.node.Version.get()));
+                ctx.closeSession(1000, "probe complete");
                 return;
             }
             RemoteNodeHandle created = new RemoteNodeHandle(node, remote(ctx),
