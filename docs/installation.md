@@ -312,6 +312,22 @@ deshalb kein vollständiges NexoNet-Backup. Nach einem
 Prozessabbruch können temporäre `.database-snapshot-*`-Ordner unter `backup/` zurückbleiben, die
 ebenfalls vertrauliche Daten enthalten.
 
+### Backup beim nächtlichen Neustart
+
+Im Task unter **Automatischer Neustart** sorgt **Beim Neustart ein Backup erstellen** dafür, dass
+zur Neustart-Zeit statt eines einfachen Neustarts gesichert wird. Ablauf:
+
+1. Vorwarnung und Spieler-Verschiebung wie beim normalen Neustart.
+2. Der Task wird gesperrt (auch für die automatische Skalierung), alle seine Services werden gestoppt.
+3. Statische Tasks: Jeder statische Server des Tasks wird gesichert, auch manuell angehaltene; die
+   letzten fünf Backups pro Server bleiben. Dynamische Tasks: Konfiguration, Templates und dauerhafte
+   Dateien aller Nodes, ohne dass der Task deaktiviert werden muss.
+4. Die Sperre wird aufgehoben. Statische Server, die vorher liefen, starten wieder; dynamische
+   Tasks starten wie eingestellt.
+
+Schlägt das Backup fehl (z. B. weil eine Node offline ist), starten die Server trotzdem. Der Job
+endet dann als fehlgeschlagen, der Grund steht unter **Backups → Geplante Backups** und im Protokoll.
+
 ### Vollständiger Export und Import
 
 Unter **Backups → Vollständiger Export** entsteht ein Archiv mit dem ganzen NexoNet: Datenbank

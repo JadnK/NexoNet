@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.3.0] – 2026-12-21
+
+### Neu
+- Backup beim automatischen Neustart: Der Task wird gesperrt und gestoppt, gesichert (statische Server einzeln, dynamische Tasks mit Templates und dauerhaften Dateien aller Nodes) und danach wieder gestartet. Ein fehlgeschlagenes Backup hält die Server nicht unten; Job, Backup-Status und Protokoll zeigen den Grund.
+
 ## [2.2.1] – 2026-12-21
 
 ### Behoben
