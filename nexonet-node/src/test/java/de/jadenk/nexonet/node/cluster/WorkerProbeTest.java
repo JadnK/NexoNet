@@ -1,6 +1,7 @@
 package de.jadenk.nexonet.node.cluster;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -39,6 +40,41 @@ class WorkerProbeTest {
                 assertThrows(Exception.class, () -> WorkerProbe.check(address, "worker", "wrong"));
                 assertSame(existing, nodes.handle("worker").orElseThrow());
             } finally {
+                server.stop();
+            }
+        }
+    }
+
+    @Test
+    void workerConnectsAndAuthenticatesNormally() throws Exception {
+        int port;
+        try (ServerSocket socket = new ServerSocket(0)) {
+            port = socket.getLocalPort();
+        }
+        try (Database db = new Database(temp.resolve("worker.db"))) {
+            db.migrate();
+            NodeManager nodes = new NodeManager(db, new EventBus(), "head");
+            String secret = nodes.register("worker");
+            NodeConfig head = new NodeConfig();
+            head.cluster.bindHost = "127.0.0.1";
+            head.cluster.port = port;
+            ClusterServer server = new ClusterServer(head, nodes, null, null, null, null);
+            NodeConfig worker = new NodeConfig();
+            worker.nodeName = "worker";
+            worker.cluster.headAddress = "ws://127.0.0.1:" + port;
+            worker.cluster.secret = secret;
+            ClusterClient client = new ClusterClient(worker, temp);
+            server.start();
+            try {
+                client.start();
+                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+                while (!client.authenticated() && System.nanoTime() < deadline) {
+                    Thread.sleep(25);
+                }
+                assertTrue(client.authenticated(), "Worker hat sich nicht angemeldet");
+                assertFalse(nodes.handle("worker").isEmpty());
+            } finally {
+                client.stop();
                 server.stop();
             }
         }

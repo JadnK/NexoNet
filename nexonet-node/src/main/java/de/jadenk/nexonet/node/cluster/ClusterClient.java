@@ -148,6 +148,12 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
         private final StringBuilder buffer = new StringBuilder();
 
         @Override
+        public void onOpen(WebSocket webSocket) {
+            socket = webSocket;
+            webSocket.request(1);
+        }
+
+        @Override
         public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
             buffer.append(data);
             if (last) {
@@ -185,6 +191,10 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
         if (ws == null) {
             return;
         }
+        send(ws, message);
+    }
+
+    private void send(WebSocket ws, JsonNode message) {
         String text = Json.write(message);
         synchronized (sendLock) {
             try {
@@ -195,7 +205,7 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
         }
     }
 
-    private void handle(WebSocket ws, JsonNode message) {
+    void handle(WebSocket ws, JsonNode message) {
         switch (message.path("t").asText()) {
             case "challenge" -> {
                 ObjectNode auth = Json.object();
@@ -203,7 +213,7 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
                 auth.put("node", config.nodeName);
                 auth.put("version", Version.get());
                 auth.put("mac", ClusterAuth.wsMac(config.cluster.secret, config.nodeName, message.path("nonce").asText()));
-                rpcExecutor.submit(() -> send(auth));
+                rpcExecutor.submit(() -> send(ws, auth));
             }
             case "welcome" -> {
                 authenticated = true;

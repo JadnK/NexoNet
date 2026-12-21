@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Behoben
+- Worker konnten nach dem Verbinden bei der Anmeldung hängen bleiben, obwohl der Verbindungstest erfolgreich war
+
 ## [1.12.0] – 2026-12-21
 
 ### Neu
