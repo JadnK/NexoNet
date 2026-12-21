@@ -3,7 +3,7 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api, enc } from "../api";
-import { live, useLiveEvents } from "../live";
+import { live, useLiveEvents, useLiveStatus } from "../live";
 import { useFeedback } from "../ui";
 
 interface Completions {
@@ -27,6 +27,14 @@ export default function Terminal({ service, canCommand }: { service: string; can
   /** Tab cycling: the line before the word, the matches and which one is shown. */
   const cycle = useRef<{ head: string; matches: string[]; index: number } | null>(null);
   const [suggestions, setSuggestions] = useState<{ list: string[]; active: number } | null>(null);
+  const [viewers, setViewers] = useState<string[]>([]);
+  const liveStatus = useLiveStatus();
+
+  useEffect(() => setViewers([]), [service]);
+  useEffect(() => {
+    if (!liveStatus.connected) setViewers([]);
+  }, [liveStatus.connected]);
+  useLiveEvents(`console-viewers:${service}`, (data) => setViewers(data as string[]));
 
   const loadCompletions = async (): Promise<Completions> => {
     const cached = completions.current;
@@ -160,6 +168,9 @@ export default function Terminal({ service, canCommand }: { service: string; can
 
   return (
     <div className="console">
+      <div className="small muted" aria-live="polite">
+        {liveStatus.connected ? `Schauen zu: ${viewers.join(", ") || "–"}` : "Zuschauer nur bei Live-Verbindung verfügbar"}
+      </div>
       <div className="console-screen" ref={host} />
       {suggestions && (
         <div className="console-suggestions" role="listbox" aria-label="Vorschläge">

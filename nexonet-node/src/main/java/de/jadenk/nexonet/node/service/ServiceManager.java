@@ -1034,7 +1034,9 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         network.set("commands", Json.tree(settings.get("network.commandRules").isBlank() ? "[]" : settings.get("network.commandRules")));
         network.put("commandDenied", settings.get("network.commandDenied"));
         network.put("onlinePlayers", onlinePlayers());
-        network.put("maintenance", proxy != null && tasks.find(proxy.task).map(t -> t.maintenance).orElse(false));
+        network.put("maintenance", de.jadenk.nexonet.node.scheduler.MaintenanceSchedule
+                .parse(settings.get("network.maintenanceSchedule")).active(java.time.Instant.now())
+                || (proxy != null && tasks.find(proxy.task).map(t -> t.maintenance).orElse(false)));
         return network;
     }
 

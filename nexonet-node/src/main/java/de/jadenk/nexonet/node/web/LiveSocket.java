@@ -198,10 +198,11 @@ final class LiveSocket {
         client.queue.add(Json.write(message));
     }
 
-    private void close(String sessionId) {
+    private synchronized void close(String sessionId) {
         Client client = clients.remove(sessionId);
         if (client != null) {
             client.open = false;
+            client.topics.stream().filter(t -> t.startsWith("console:")).forEach(this::publishViewers);
         }
     }
 
@@ -220,7 +221,7 @@ final class LiveSocket {
         String topic = message.path("topic").asText();
         switch (op) {
             case "sub" -> subscribe(client, topic);
-            case "unsub" -> client.topics.remove(topic.toLowerCase(Locale.ROOT));
+            case "unsub" -> unsubscribe(client, topic);
             case "cmd" -> command(client, message);
             default -> {
                 // ignore
@@ -228,9 +229,25 @@ final class LiveSocket {
         }
     }
 
-    private void subscribe(Client client, String topic) {
+    private synchronized void unsubscribe(Client client, String topic) {
+        String key = topic.toLowerCase(Locale.ROOT);
+        if (client.topics.remove(key) && key.startsWith("console:")) publishViewers(key);
+    }
+
+    private synchronized void subscribe(Client client, String topic) {
         AccessContext access = client.access;
         String key = topic.toLowerCase(Locale.ROOT);
+        if (key.startsWith("console-viewers:")) {
+            String service = topic.substring("console-viewers:".length());
+            Optional<ServiceInfo> info = s.services().find(service);
+            if (info.isEmpty() || !access.can(Permission.SERVICES_CONSOLE, info.get().task)) {
+                enqueue(client, "error", Map.of("message", "Keine Berechtigung für diese Konsole"), false);
+                return;
+            }
+            client.topics.add(key);
+            publishViewers("console:" + service.toLowerCase(Locale.ROOT));
+            return;
+        }
         if (key.startsWith("console:")) {
             Optional<ServiceInfo> info = s.services().find(topic.substring("console:".length()));
             if (info.isEmpty() || !access.can(Permission.SERVICES_CONSOLE, info.get().task)) {
@@ -239,8 +256,10 @@ final class LiveSocket {
             }
             client.topics.add(key);
             enqueue(client, key, s.services().console(info.get().name, 1000), true);
+            publishViewers(key);
             return;
         }
+
         switch (key) {
             case EventBus.SERVICES -> {
                 client.topics.add(key);
@@ -260,6 +279,23 @@ final class LiveSocket {
                 }
             }
             default -> enqueue(client, "error", Map.of("message", "Unbekanntes Thema " + topic), false);
+        }
+    }
+
+    private void publishViewers(String console) {
+        String service = console.substring("console:".length());
+        var info = s.services().find(service);
+        if (info.isEmpty()) return;
+        List<String> viewers = clients.values().stream()
+                .filter(c -> c.open && c.topics.contains(console)
+                        && c.access.can(Permission.SERVICES_CONSOLE, info.get().task))
+                .map(c -> c.access.username()).distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+        String topic = "console-viewers:" + service;
+        for (Client client : clients.values()) {
+            if (client.open && client.topics.contains(topic)
+                    && client.access.can(Permission.SERVICES_CONSOLE, info.get().task)) {
+                enqueue(client, topic, viewers, false);
+            }
         }
     }
 
@@ -308,18 +344,26 @@ final class LiveSocket {
     }
 
     /** Sessions can be revoked and roles can change – re-check every connection regularly. */
-    private void revalidate() {
+    private synchronized void revalidate() {
         for (Map.Entry<String, Client> entry : clients.entrySet()) {
             Client client = entry.getValue();
             Optional<AccessContext> access = web.resolveSession(client.token, client.ip);
             if (access.isEmpty()) {
                 client.open = false;
                 client.ctx.closeSession(4001, "session ended");
-                clients.remove(entry.getKey());
+                close(entry.getKey());
             } else {
                 client.access = access.get();
-                client.topics.removeIf(topic -> topic.startsWith("console:")
-                        && s.services().find(topic.substring(8)).map(i -> !client.access.can(Permission.SERVICES_CONSOLE, i.task)).orElse(false));
+                for (String topic : Set.copyOf(client.topics)) {
+                    if (topic.startsWith("console:") || topic.startsWith("console-viewers:")) {
+                        String service = topic.substring(topic.indexOf(':') + 1);
+                        if (s.services().find(service).map(i -> !client.access.can(Permission.SERVICES_CONSOLE, i.task)).orElse(true)) {
+                            client.topics.remove(topic);
+                            if (topic.startsWith("console-viewers:")) enqueue(client, topic, List.of(), false);
+                            if (topic.startsWith("console:")) publishViewers(topic);
+                        }
+                    }
+                }
             }
         }
     }

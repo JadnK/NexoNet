@@ -20,7 +20,12 @@ final class NodeRoutes {
 
     private Map<String, Object> joinInfo(Context ctx, String name, String secret) {
         String host = ctx.host() == null ? "<head-ip>" : ctx.host().replaceFirst(":\\d+$", "");
-        String address = "ws://" + host + ":" + s.config().cluster.port;
+        String address = s.settings().get("cluster.advertisedAddress");
+        if (address.isEmpty()) {
+            if (!host.matches("[A-Za-z0-9.\\-:\\[\\]]+") && !host.equals("<head-ip>"))
+                throw new IllegalArgumentException("Ungültiger Panel-Host; Cluster-Adresse in den Einstellungen setzen");
+            address = "ws://" + host + ":" + s.config().cluster.port;
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("name", name);
         result.put("secret", secret);

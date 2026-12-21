@@ -45,6 +45,7 @@ export default function Tasks() {
           )
         }
       />
+      <p className="muted">Automatische Neustarts werden pro Task eingerichtet: Task öffnen und „Automatischer Neustart“ wählen.</p>
       <CategoryTabs category={category} />
       <div className="table-wrap">
         <table className="table">
@@ -90,10 +91,12 @@ export default function Tasks() {
                     {task.staticServices && <span className="tag">Statisch</span>}
                     {task.standalone && <span className="tag">Ohne Proxy</span>}
                     {task.autoScale.enabled && <span className="tag">Auto-Scale</span>}
+                    {task.autoRestart?.enabled && <span className="tag">Geplanter Neustart</span>}
                     {!task.enabled && <span className="tag red">Pausiert</span>}
                   </span>
                 </td>
                 <td className="actions" onClick={(e) => e.stopPropagation()}>
+                  {can("tasks.resources", task.name) && <Link className="btn ghost small" to={`/tasks/${enc(task.name)}?section=restart`}>Neustartplan</Link>}
                   {can("tasks.edit", task.name) && (
                     <>
                       <button className="btn ghost small" onClick={() => toggle(task, "maintenance")}>

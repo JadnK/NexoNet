@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.14.0] – 2026-12-21
+
+### Neu
+- Zuschaueranzeige für Live-Konsolen und separat einstellbare Cluster-Adresse für Worker-Befehle
+- Netzwerkweiter Wartungsplan mit einmaliger oder wöchentlicher Wiederholung und Vorwarnung
+- Direkter Einstieg in automatische Neustartpläne aus der Task-Übersicht
+
 ## [1.13.0] – 2026-12-21
 
 ### Neu

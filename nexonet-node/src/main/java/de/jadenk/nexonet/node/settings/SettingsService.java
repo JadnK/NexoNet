@@ -25,6 +25,8 @@ public final class SettingsService {
         EDITABLE.put("network.motdSecondLine", "");
         EDITABLE.put("network.maintenanceMotd", "<red>Wartungsarbeiten – wir sind gleich zurück");
         EDITABLE.put("network.maintenanceKick", "<red>Das Netzwerk wird gerade gewartet.");
+        EDITABLE.put("network.maintenanceSchedule", "{\"enabled\":false}");
+        EDITABLE.put("cluster.advertisedAddress", "");
         EDITABLE.put("network.fullKick", "<red>Das Netzwerk ist voll.");
         EDITABLE.put("network.noFallbackKick", "<red>Gerade ist kein Lobby-Server erreichbar. Versuche es gleich noch einmal.");
         EDITABLE.put("network.globalPlayerCount", "true");
@@ -142,6 +144,22 @@ public final class SettingsService {
                 }
             }
             case "network.commandRules" -> validateCommandRules(value);
+            case "network.maintenanceSchedule" -> {
+                if (value.length() > 2000) throw new IllegalArgumentException("Wartungsplan ist zu lang");
+                de.jadenk.nexonet.node.scheduler.MaintenanceSchedule.parse(value);
+            }
+            case "cluster.advertisedAddress" -> {
+                if (!value.isEmpty()) {
+                    java.net.URI uri = java.net.URI.create(value);
+                    if (!List.of("ws", "wss").contains(uri.getScheme()) || uri.getHost() == null
+                            || uri.getUserInfo() != null || uri.getPort() < 1 || uri.getPort() > 65535
+                            || !(uri.getPath().isEmpty() || uri.getPath().equals("/"))
+                            || uri.getQuery() != null || uri.getFragment() != null
+                            || !value.matches("[A-Za-z0-9.\\-:\\[\\]/]+")) {
+                        throw new IllegalArgumentException("Cluster-Adresse: ws:// oder wss:// mit Host und Port, ohne Pfad");
+                    }
+                }
+            }
             case "mail.port" -> {
                 int port = Integer.parseInt(value);
                 if (port < 1 || port > 65535) throw new IllegalArgumentException("SMTP-Port: 1–65535");

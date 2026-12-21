@@ -60,7 +60,10 @@ sudo ufw allow from 10.0.0.0/24 to any port 2560 proto tcp
 ## Node hinzufügen
 
 1. Im Panel unter **Nodes → Node hinzufügen** einen Namen eingeben, z. B. `node-2`.
-2. Die angezeigte Head-Adresse prüfen und gegebenenfalls durch die private IP oder einen
+2. Unter **Einstellungen → Cluster-Adresse** lässt sich eine von der Panel-Adresse unabhängige
+   `ws://`- oder `wss://`-Adresse mit Port für neue Befehle hinterlegen. Leer verwendet den
+   Panel-Host und Cluster-Port. Die Einstellung ändert weder Listener noch Firewall.
+   Die angezeigte Head-Adresse prüfen und gegebenenfalls durch die private IP oder einen
    DNS-only-Namen mit Cluster-Port ersetzen. Eine über Cloudflare geproxte Panel-Domain
    funktioniert für den direkten Cluster-Port nicht.
 3. Den Testbefehl auf dem Worker ausführen und das einmalig angezeigte Secret verdeckt eingeben.

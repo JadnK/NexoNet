@@ -46,6 +46,7 @@ weiterhin dazu, wenn sie fehlen oder aktualisiert wurden.
 
 ## Geplanter Neustart
 
+In der Task-Übersicht führt **Neustartplan** direkt zur Einstellung des jeweiligen Tasks.
 Im Task-Editor unter **Automatischer Neustart** Uhrzeit, Zeitzone, Wochentage, Vorwarnung
 (0–120 Sekunden) und Nachricht einstellen. Der Plan betrifft laufende Services des Tasks;
 gestoppte Services bleiben gestoppt. Dynamische Services behalten wie üblich nur ihre
@@ -57,6 +58,23 @@ Der Plan läuft nur, während die Head-Node läuft. Ein Termin wird pro Tag höc
 ausgelöst und nicht nachgeholt, wenn NexoNet zum Zeitpunkt der Vorwarnung ausgeschaltet war.
 Bei der Zeitumstellung werden übersprungene Uhrzeiten auf die nächste gültige Uhrzeit verschoben;
 eine doppelt vorkommende Uhrzeit wird nur beim ersten Auftreten berücksichtigt.
+
+## Netzwerk-Wartungsplan
+
+Unter **Einstellungen → Wartungsplan** kann eine einmalige oder wöchentliche Wartung mit
+Beginn, Ende, Zeitzone und Vorwarnung eingerichtet werden. Liegt das Ende vor dem Beginn,
+endet die Wartung am Folgetag. Beim Beginn werden Spieler ohne `nexonet.maintenance.bypass`
+von verbundenen Proxies getrennt. Die Warnung wird einmal an verbundene Proxies gesendet;
+ohne verbundene Proxies kann sie nicht zugestellt werden.
+Der Plan wird auch nach einem Head-Neustart anhand der aktuellen Zeit angewendet. Manuelle
+Task-Wartungen bleiben unabhängig vom Plan erhalten. Ausschalten oder Ändern des Plans
+beendet nur dessen eigenen Wartungsmodus. Bei der Zeitumstellung werden übersprungene
+Uhrzeiten nach vorne verschoben und doppelte Uhrzeiten beim ersten Auftreten berücksichtigt;
+falls dadurch das Ende nicht nach dem Beginn liegt, entfällt dieser Termin.
+
+Die Service-Konsole zeigt angemeldete Benutzer mit geöffnetem Live-Konsolenfenster.
+Mehrere Tabs desselben Benutzers zählen als eine Person; bei HTTP-Ersatzbetrieb ist die
+Zuschaueranzeige nicht verfügbar.
 
 ### Ältere Tasks
 

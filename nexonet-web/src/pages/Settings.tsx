@@ -31,6 +31,53 @@ interface MailRecipient {
   disabled: boolean;
 }
 
+interface MaintenancePlan {
+  enabled: boolean;
+  mode: "once" | "weekly";
+  date: string;
+  start: string;
+  end: string;
+  zone: string;
+  days: number[];
+  warningMinutes: number;
+}
+
+function MaintenanceEditor({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const defaults: MaintenancePlan = { enabled: false, mode: "once", date: "", start: "02:00", end: "03:00",
+    zone: "Europe/Berlin", days: [1], warningMinutes: 10 };
+  let plan: MaintenancePlan;
+  try {
+    plan = { ...defaults, ...JSON.parse(value) };
+  } catch {
+    return <Notice kind="error">Der gespeicherte Wartungsplan ist ungültig.</Notice>;
+  }
+  const update = (patch: Partial<MaintenancePlan>) => onChange(JSON.stringify({ ...plan, ...patch }));
+  return (
+    <>
+      <Check checked={plan.enabled} onChange={(enabled) => update({ enabled })} label="Wartungsplan aktivieren"
+        hint="Gilt für alle Proxies. Bereits aktive manuelle Task-Wartungen bleiben nach Ablauf bestehen." />
+      {plan.enabled && <>
+        <div className="grid-3">
+          <Field label="Wiederholung"><select value={plan.mode} onChange={(e) => update({ mode: e.target.value as MaintenancePlan["mode"] })}>
+            <option value="once">Einmalig</option><option value="weekly">Wöchentlich</option>
+          </select></Field>
+          {plan.mode === "once" && <Field label="Datum"><input type="date" value={plan.date} onChange={(e) => update({ date: e.target.value })} /></Field>}
+          <Field label="Zeitzone" hint="IANA-Name, z. B. Europe/Berlin"><input value={plan.zone} onChange={(e) => update({ zone: e.target.value })} /></Field>
+          <Field label="Beginn"><input type="time" value={plan.start} onChange={(e) => update({ start: e.target.value })} /></Field>
+          <Field label="Ende" hint="Vor Beginn bedeutet am nächsten Tag"><input type="time" value={plan.end} onChange={(e) => update({ end: e.target.value })} /></Field>
+          <Field label="Vorwarnung in Minuten" hint="0 deaktiviert die Nachricht"><input type="number" min={0} max={1440} value={plan.warningMinutes} onChange={(e) => update({ warningMinutes: Number(e.target.value) })} /></Field>
+        </div>
+        {plan.mode === "weekly" && <div className="row">
+          {["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((day, i) =>
+            <Check key={day} label={day} checked={plan.days.includes(i + 1)}
+              onChange={(on) => update({ days: on ? [...plan.days, i + 1] : plan.days.filter((d) => d !== i + 1) })} />)}
+        </div>}
+        <p className="muted small">Zum Beginn werden Spieler ohne Wartungsberechtigung getrennt; die Vorwarnung geht an verbundene Proxies. Die Zeiten gelten auch nach einem Head-Neustart.</p>
+      </>}
+    </>
+  );
+}
+
 const MAIL_EVENTS = [
   ["crash", "Server abgestürzt"],
   ["crashloop", "Mehrere Abstürze hintereinander"],
@@ -295,6 +342,25 @@ export default function Settings() {
           </div>
           <Check checked={bool("network.globalPlayerCount")} onChange={(c) => set("network.globalPlayerCount", String(c))} label="Gemeinsame Spielerzahl" hint="Alle Proxies zeigen in der Serverliste die Spieler des ganzen Netzwerks." />
           <Check checked={bool("network.hubCommand")} onChange={(c) => set("network.hubCommand", String(c))} label="/hub und /lobby" hint="Spieler kommen mit /hub zurück in eine Lobby." />
+        </div>
+      </div>
+
+      <div className="form-block">
+        <div className="explain">
+          <h2>Wartungsplan</h2>
+          <p>Netzwerkweit einmalig oder wöchentlich Wartungszeiten planen.</p>
+        </div>
+        <div className="fields">
+          <MaintenanceEditor value={v("network.maintenanceSchedule")} onChange={(value) => set("network.maintenanceSchedule", value)} />
+        </div>
+      </div>
+
+      <div className="form-block">
+        <div className="explain"><h2>Cluster-Adresse</h2><p>Unabhängig von der Panel-Adresse für neue Worker-Befehle.</p></div>
+        <div className="fields">
+          <Field label="Öffentliche Cluster-Adresse" hint={`z. B. wss://cluster.example.de:443 oder ws://cluster.example.de:${data.node.clusterPort}. Leer: Panel-Host und Cluster-Port. Diese Einstellung öffnet keine Ports und ändert keinen Listener; ws:// nur über ein vertrauenswürdiges Netz verwenden.`}>
+            <input value={v("cluster.advertisedAddress")} onChange={(e) => set("cluster.advertisedAddress", e.target.value)} placeholder={`ws://cluster.example.de:${data.node.clusterPort}`} />
+          </Field>
         </div>
       </div>
 

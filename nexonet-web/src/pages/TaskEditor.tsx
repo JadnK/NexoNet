@@ -104,6 +104,12 @@ export default function TaskEditor() {
     }
   }, [name]);
 
+  useEffect(() => {
+    if (task && query.get("section") === "restart") {
+      document.getElementById("auto-restart")?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [task?.name, query]);
+
   if (!task) return error ? <Notice kind="error">{error}</Notice> : <Loading />;
 
   const set = <K extends keyof Task>(key: K, value: Task[K]) => setTask({ ...task, [key]: value });
@@ -348,7 +354,7 @@ export default function TaskEditor() {
 
         <div className="form-block">
           <div className="explain">
-            <h2>Automatischer Neustart</h2>
+            <h2 id="auto-restart">Automatischer Neustart</h2>
             <p>Startet laufende Services dieses Tasks zur gewählten Uhrzeit neu. Gestoppte Services bleiben aus.</p>
             <p>Bei dynamischen Services bleiben wie sonst nur die eingestellten dauerhaften Dateien erhalten.</p>
           </div>
