@@ -65,6 +65,7 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
 
     private volatile LocalServiceHost host;
     private volatile BridgeServer bridge;
+    private volatile de.jadenk.nexonet.node.update.Updater updater;
     private volatile WebSocket socket;
     private volatile boolean authenticated;
     private volatile boolean running = true;
@@ -78,6 +79,10 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
     public void bind(LocalServiceHost host, BridgeServer bridge) {
         this.host = host;
         this.bridge = bridge;
+    }
+
+    public void setUpdater(de.jadenk.nexonet.node.update.Updater updater) {
+        this.updater = updater;
     }
 
     public boolean authenticated() {
@@ -299,6 +304,11 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
         }
         String service = params.path("service").asText(null);
         switch (method) {
+            case "node.update" -> {
+                var workerUpdater = updater;
+                if (workerUpdater == null) throw new IOException("Updater ist nicht verfügbar");
+                workerUpdater.updateWorker(params.path("version").asText());
+            }
             case "service.start" -> h.start(Json.convert(params.path("spec"), ServiceSpec.class));
             case "service.stop" -> h.stop(service);
             case "service.kill" -> h.kill(service);

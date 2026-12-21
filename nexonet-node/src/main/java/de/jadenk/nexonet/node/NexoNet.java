@@ -138,6 +138,7 @@ public final class NexoNet {
         client.bind(host, bridge);
         // Workers follow the head node's version automatically.
         Updater updater = new Updater(programArgs, NexoNet::exitAsync);
+        client.setUpdater(updater);
         client.onHeadVersion(updater::followHead);
         client.start();
         shutdownSteps.add(host::shutdown);

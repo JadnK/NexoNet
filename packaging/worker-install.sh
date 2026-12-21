@@ -15,9 +15,11 @@ while [ "$#" -gt 0 ]; do
     *) echo "Unbekannte Option: $1" >&2; exit 2 ;;
   esac
 done
-[ -n "$MODE" ] && [ -n "$HEAD" ] && [[ "$NODE" =~ ^[A-Za-z0-9_-]{2,32}$ ]] \
-  && [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]] \
-  || { echo "Benötigt: --test oder --install, --head, --name und --version." >&2; exit 2; }
+if [ -z "$MODE" ] || [ -z "$HEAD" ] || ! [[ "$NODE" =~ ^[A-Za-z0-9_-]{2,32}$ ]] \
+  || ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+  echo "Benötigt: --test oder --install, --head, --name und --version." >&2
+  exit 2
+fi
 command -v curl >/dev/null || { echo "curl wird benötigt." >&2; exit 1; }
 java_major() {
   java -version 2>&1 | awk -F'"' '/version/ {split($2, v, "."); print (v[1] == "1" ? v[2] : v[1]); exit}'
@@ -40,8 +42,10 @@ if ! command -v java >/dev/null || [ "$(java_major)" -lt 21 ]; then
     echo "Java 21 bitte zuerst selbst installieren." >&2
     exit 1
   fi
-  command -v java >/dev/null && [ "$(java_major)" -ge 21 ] \
-    || { echo "Java 21 ist nicht als Standard verfügbar." >&2; exit 1; }
+  if ! command -v java >/dev/null || [ "$(java_major)" -lt 21 ]; then
+    echo "Java 21 ist nicht als Standard verfügbar." >&2
+    exit 1
+  fi
 fi
 [ -t 0 ] || { echo "Bitte den Befehl in einem interaktiven Terminal ausführen." >&2; exit 1; }
 read -r -s -p "Node-Secret aus dem Panel: " SECRET

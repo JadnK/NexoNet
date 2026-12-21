@@ -4,7 +4,10 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [1.13.0] – 2026-12-21
+
+### Neu
+- Node-Seite mit Tailscale-Einrichtung, Deinstallationsanleitung, Versionsanzeige und Worker-Update auf die Head-Version
 
 ### Behoben
 - Worker konnten nach dem Verbinden bei der Anmeldung hängen bleiben, obwohl der Verbindungstest erfolgreich war

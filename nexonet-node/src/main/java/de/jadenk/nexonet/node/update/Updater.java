@@ -347,6 +347,14 @@ public final class Updater {
 
     /* ---------------------------------------------------------------- workers */
 
+    /** Starts an explicitly requested worker update, reporting errors before accepting it. */
+    public void updateWorker(String headVersion) throws IOException {
+        if (!newer(headVersion, Version.get())) {
+            throw new IllegalStateException("Die Head-Version ist nicht neuer als diese Node.");
+        }
+        install(release(headVersion));
+    }
+
     /** Workers follow the head: a newer head version is installed right away. */
     public void followHead(String headVersion) {
         if (!newer(headVersion, Version.get())) {

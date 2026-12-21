@@ -181,6 +181,7 @@ public final class ClusterServer {
             case "rpc_result" -> handle.completeRpc(message);
             case "node_stats" -> {
                 handle.updateStats(Json.convert(message.path("stats"), NodeHandle.NodeStats.class));
+                nodes.publish();
             }
             case "service_state" -> events.serviceState(node, Json.convert(message.path("update"), NodeEvents.ServiceUpdate.class));
             case "service_log" -> {

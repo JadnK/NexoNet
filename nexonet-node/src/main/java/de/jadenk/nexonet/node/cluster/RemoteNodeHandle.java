@@ -84,6 +84,10 @@ public final class RemoteNodeHandle implements NodeHandle {
         closer.run();
     }
 
+    public void updateToHead() throws IOException {
+        call("node.update", Json.object().put("version", de.jadenk.nexonet.node.Version.get()), 60);
+    }
+
     void send(JsonNode message) {
         sender.accept(Json.write(message));
     }

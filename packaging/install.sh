@@ -39,10 +39,14 @@ fail() { printf '\033[1;31mFehler:\033[0m %s\n' "$*" >&2; exit 1; }
 command -v systemctl >/dev/null || fail "systemd wird benötigt."
 
 if [ "$WORKER" -eq 1 ]; then
-  [ -n "$HEAD" ] && [ -n "$INTERNAL_HOST" ] && [[ "$NODE" =~ ^[A-Za-z0-9_-]{2,32}$ ]] || fail "Worker benötigt --head, --name und --internal-host."
-  [ ! -e "$DIR/config.json" ] && [ ! -e "$DIR/NexoNet.jar" ] \
-    && [ ! -e /etc/systemd/system/nexonet.service ] \
-    && ! systemctl cat nexonet.service >/dev/null 2>&1 || fail "Eine NexoNet-Installation existiert bereits; nichts wurde überschrieben."
+  if [ -z "$HEAD" ] || [ -z "$INTERNAL_HOST" ] || ! [[ "$NODE" =~ ^[A-Za-z0-9_-]{2,32}$ ]]; then
+    fail "Worker benötigt --head, --name und --internal-host."
+  fi
+  if [ -e "$DIR/config.json" ] || [ -e "$DIR/NexoNet.jar" ] \
+    || [ -e /etc/systemd/system/nexonet.service ] \
+    || systemctl cat nexonet.service >/dev/null 2>&1; then
+    fail "Eine NexoNet-Installation existiert bereits; nichts wurde überschrieben."
+  fi
   read -r SECRET || fail "Worker-Secret fehlt auf stdin."
   [ -n "$SECRET" ] || fail "Worker-Secret ist leer."
   command -v python3 >/dev/null || fail "Python 3 wird benötigt."

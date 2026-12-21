@@ -20,6 +20,7 @@ export default function Nodes() {
   const [name, setName] = useState("");
   const [join, setJoin] = useState<JoinInfo | null>(null);
   const [headAddress, setHeadAddress] = useState("");
+  const [guide, setGuide] = useState<"add" | "remove" | null>(null);
 
   const showJoin = (info: JoinInfo) => {
     setJoin(info);
@@ -51,14 +52,34 @@ export default function Nodes() {
   };
 
   const remove = async (node: NodeView) => {
-    if (!(await confirm({ title: `${node.name} entfernen?`, text: "Die Node kann sich danach nicht mehr verbinden. Laufende Services dort werden nicht mehr verwaltet.", confirm: "Entfernen", danger: true }))) return;
+    if (!(await confirm({ title: `${node.name} entfernen?`, text: "Die Node wird nur aus dem Panel entfernt, nicht automatisch deinstalliert. Laufende Services dort werden danach nicht mehr verwaltet. Nutze anschließend die Deinstallationsanleitung.", confirm: "Entfernen", danger: true }))) return;
     try {
       await api.del(`/api/nodes/${enc(node.name)}`);
       toast(`${node.name} entfernt`);
+      setGuide("remove");
     } catch (e) {
       fail(e);
     }
   };
+
+  const update = async (node: NodeView) => {
+    if (!(await confirm({ title: `${node.name} aktualisieren?`, text: "Die Node lädt die Version der Head-Node und startet neu. Laufende Services auf diesem Worker werden dabei gestoppt; dynamische, nicht persistent gespeicherte Daten gehen verloren.", confirm: "Update starten" }))) return;
+    try {
+      await api.post(`/api/nodes/${enc(node.name)}/update`, {});
+      toast(`Update für ${node.name} angefordert. Fortschritt im Worker-Log prüfen.`);
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const newer = (a?: string, b?: string) => {
+    if (!a?.match(/^\d+\.\d+\.\d+$/) || !b?.match(/^\d+\.\d+\.\d+$/)) return false;
+    const av = a.split(".").map(Number), bv = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) {
+      if (av[i] !== bv[i]) return av[i] > bv[i];
+    }
+    return false;
+  };
+  const headVersion = nodes.find((node) => node.local)?.stats.version;
 
   return (
     <>
@@ -67,9 +88,13 @@ export default function Nodes() {
         sub="Maschinen, auf denen Services laufen. Die Head-Node mit dem Panel zählt mit, weitere Worker verbinden sich über den Cluster-Port."
         actions={
           can("nodes.manage") && (
+            <>
+            <button className="btn ghost" onClick={() => setGuide("add")}>Anleitung</button>
+            <button className="btn ghost" onClick={() => setGuide("remove")}>Deinstallation</button>
             <button className="btn primary" onClick={() => { setName(""); setAdding(true); }}>
               Node hinzufügen
             </button>
+            </>
           )
         }
       />
@@ -83,6 +108,7 @@ export default function Nodes() {
               <th style={{ width: "18%" }}>Arbeitsspeicher</th>
               <th className="right">Services</th>
               <th>Java</th>
+              <th>NexoNet</th>
               <th>System</th>
               <th />
             </tr>
@@ -125,10 +151,16 @@ export default function Nodes() {
                   <span className="faint"> / {node.stats.maxServices}</span>
                 </td>
                 <td className="small">{node.stats.javaVersions.join(", ") || "–"}</td>
+                <td className="small">{node.connected ? node.stats.version || "Wird geladen …" : "Offline"}</td>
                 <td className="small muted">{node.stats.os ?? "–"}</td>
                 <td className="actions">
                   {can("nodes.manage") && !node.local && (
                     <>
+                      {node.connected && newer(headVersion, node.stats.version) && (
+                        <button className="btn ghost small" onClick={() => update(node)}>
+                          Auf {headVersion} aktualisieren
+                        </button>
+                      )}
                       <button className="btn ghost small" onClick={() => rotate(node)}>
                         Neues Secret
                       </button>
@@ -159,12 +191,33 @@ export default function Nodes() {
             </>
           }
         >
+          <Notice>Für Head und Worker an verschiedenen Standorten zuerst ein privates Netzwerk (z. B. Tailscale) einrichten. Die Anleitung findest du unter „Anleitung“ auf dieser Seite.</Notice>
           <Field label="Name der neuen Node" hint="z. B. node-2 oder game-01">
             <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
           </Field>
           <p className="muted small">
             Danach bekommst du Befehle zum Testen und Installieren. Die Node verbindet sich mit einem eigenen Schlüssel.
           </p>
+        </Modal>
+      )}
+
+      {guide && (
+        <Modal title={guide === "add" ? "Nodes über Tailscale verbinden" : "Worker deinstallieren"} onClose={() => setGuide(null)} wide footer={<button className="btn primary" onClick={() => setGuide(null)}>Schließen</button>}>
+          {guide === "add" ? (
+            <>
+              <p>Auf Head und Worker Tailscale installieren, anmelden und die jeweilige private IP anzeigen:</p>
+              <CopyField value={"curl -fsSL https://tailscale.com/install.sh | sh\nsudo tailscale up\ntailscale ip -4"} />
+              <p>In <code>/opt/nexonet/config.json</code> auf jeder Maschine <code>network.internalHost</code> auf deren eigene Tailscale-IP setzen. Änderungen erfordern einen Neustart und stoppen laufende Services.</p>
+              <p>Beim Hinzufügen als Cluster-Adresse <code>ws://HEAD-TAILSCALE-IP:2560</code> verwenden und beim Installer die Tailscale-IP des Workers eingeben. Den Cluster-Port und die verwendeten Backend-Ports nur zwischen den Nodes freigeben, nicht öffentlich.</p>
+            </>
+          ) : (
+            <>
+              <Notice>Das Entfernen im Panel deinstalliert den Worker nicht automatisch. Stoppen beendet seine Services; nicht persistente Daten dynamischer Services können dabei gelöscht werden.</Notice>
+              <p>Auf dem Worker ausführen. Die Konfiguration und Serverdaten bleiben erhalten, soweit sie beim Stoppen nicht als dynamische Daten entfernt werden:</p>
+              <CopyField value={"sudo python3 -c 'import json,sys; c=json.load(open(\"/opt/nexonet/config.json\")); sys.exit(0 if c.get(\"role\") == \"WORKER\" else \"Abbruch: Keine Worker-Node\")' && \\\nsudo systemctl disable --now nexonet && \\\nsudo rm -f /etc/systemd/system/nexonet.service && \\\nsudo systemctl daemon-reload && \\\nsudo rm -f /opt/nexonet/NexoNet.jar"} />
+              <p>Danach die Node im Panel entfernen. Diese Befehle gelten für die Standardinstallation unter <code>/opt/nexonet</code>.</p>
+            </>
+          )}
         </Modal>
       )}
 

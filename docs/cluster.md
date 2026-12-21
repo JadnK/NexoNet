@@ -76,6 +76,29 @@ Entwicklerversion ohne veröffentlichten Tag lässt sich damit nicht installiere
 
 Ein Worker hat kein eigenes Panel; sein Port 8080 bleibt zu.
 
+### Privates Netz mit Tailscale
+
+Auf Head und Worker Tailscale nach der [offiziellen Anleitung](https://tailscale.com/download)
+installieren, beide im selben Tailnet anmelden und jeweils `tailscale ip -4` ausführen. In
+`config.json` auf jeder Maschine `network.internalHost` auf deren eigene Tailscale-IP setzen.
+Als Cluster-Adresse beim Hinzufügen `ws://HEAD-TAILSCALE-IP:2560` angeben; der Installer fragt
+nach der Tailscale-IP des Workers. Der Cluster-Port und alle benötigten Backend-Ports müssen
+zwischen den Nodes über Tailscale erreichbar sein. Firewall-Regeln und Tailnet-Zugriffsregeln
+entsprechend konfigurieren; Backend-Ports nicht öffentlich freigeben. Die Verwendung von `ws://`
+ohne VPN oder TLS verschlüsselt den Clusterverkehr nicht.
+
+Änderungen an `config.json` erfordern einen Neustart der jeweiligen Node. Dabei werden deren
+laufende Services gestoppt; nicht persistente Daten dynamischer Services können verloren gehen.
+
+## Node-Version und Updates
+
+Auf der Nodes-Seite zeigt NexoNet die laufende Version verbundener Nodes an. Ist die Head-Version
+neuer, kann ein Update auf diese Version angefordert werden. Der Worker lädt das entsprechende
+Release und startet neu; laufende Services werden gestoppt. Eine akzeptierte Anforderung ist noch
+keine Bestätigung für den erfolgreichen Abschluss: Worker-Log und Versionsanzeige prüfen.
+Ältere Worker ohne diese Update-Funktion melden eine unbekannte Methode; ihr bisheriger
+automatischer Update-Mechanismus beim Neuverbinden bleibt erhalten.
+
 ## Head-Node ohne eigene Server
 
 Für größere Netzwerke kann die Head-Node nur das Panel betreiben:
@@ -91,6 +114,10 @@ Für größere Netzwerke kann die Head-Node nur das Panel betreiben:
   werden die auf der Node laufenden Services beendet.
 - **Entfernen** sperrt die Node aus. Server, die dort noch laufen, verwaltet NexoNet nicht mehr –
   stoppe sie vorher.
+- Das Entfernen deinstalliert den Worker nicht. Eine Anleitung zum Entfernen von Dienst und
+  Programmdatei unter Erhalt der Konfiguration und statischer Daten steht auf der Nodes-Seite.
+  Bereits installierte Worker besitzen keine Berechtigung, ihren systemweiten Dienst selbst zu
+  entfernen. Beim Stoppen können nicht persistente dynamische Daten gelöscht werden.
 
 ## Fehlersuche
 

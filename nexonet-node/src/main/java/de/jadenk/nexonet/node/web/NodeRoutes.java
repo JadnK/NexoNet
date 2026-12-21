@@ -55,6 +55,19 @@ final class NodeRoutes {
             ctx.json(joinInfo(ctx, name, secret));
         });
 
+        app.post("/api/nodes/{name}/update", ctx -> {
+            AccessContext access = Api.access(ctx);
+            access.require(Permission.NODES_MANAGE);
+            String name = ctx.pathParam("name");
+            var handle = s.nodes().handle(name).orElseThrow(() -> new IllegalArgumentException("Node nicht verbunden"));
+            if (!(handle instanceof de.jadenk.nexonet.node.cluster.RemoteNodeHandle remote) || !remote.connected()) {
+                throw new IllegalArgumentException("Nur verbundene Worker können hier aktualisiert werden");
+            }
+            remote.updateToHead();
+            s.audit().log(access, "node.update", name, "Update auf Head-Version angefordert");
+            ctx.status(202).json(Api.ok());
+        });
+
         app.delete("/api/nodes/{name}", ctx -> {
             AccessContext access = Api.access(ctx);
             access.require(Permission.NODES_MANAGE);
