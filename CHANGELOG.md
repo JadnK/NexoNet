@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 
 ## [Unveröffentlicht]
 
+## [2.0.0] – 2026-12-21
+
+### Wichtig beim Update
+- Bestehende Worker mit `ws://` verbinden sich nach dem Update nicht mehr automatisch: WSS mit gültigem Zertifikat einrichten oder unverschlüsseltes WS ausdrücklich nur für ein geschütztes VPN freigeben. Anleitung: [Cluster](docs/cluster.md).
+- Für koordinierte Spieler-Verschiebungen müssen Proxy-Services nach dem Update neu gestartet werden.
+
 ### Neu
 - Neue Benutzer können per E-Mail eingeladen werden und ihr Passwort über einen einmaligen Link selbst festlegen; alternativ bleibt die manuelle Passwortvergabe möglich.
 - Option pro Task, Spieler vor einem geplanten Server-Neustart nach Möglichkeit auf eine andere Lobby zu verschieben.
