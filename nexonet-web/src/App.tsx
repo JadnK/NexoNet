@@ -148,6 +148,7 @@ export default function App() {
         <Route path="/services" element={<Services />} />
         <Route path="/services/:name" element={<ServiceDetail />} />
         <Route path="/players" element={<Players />} />
+        <Route path="/players/:uuid" element={<Players />} />
         <Route path="/ranks" element={<Ranks />} />
         <Route path="/tasks" element={<Tasks />} />
         <Route path="/tasks/new" element={<TaskEditor />} />

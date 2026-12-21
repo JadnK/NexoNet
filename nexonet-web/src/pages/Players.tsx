@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, enc, type Punishment, type RanksOverview, type Service } from "../api";
 import { useCan } from "../auth";
 import { useLive } from "../live";
@@ -11,6 +11,7 @@ import PlayerDialog, {
   ownPermissions,
   playerGroups,
   untilText,
+  type PlayerProfile,
   type PlayerRef,
 } from "../components/PlayerDialog";
 
@@ -31,7 +32,25 @@ export default function Players() {
   const [tab, setTab] = useState<Tab>("online");
   const [filter, setFilter] = useState("");
   const [message, setMessage] = useState("");
-  const [selected, setSelected] = useState<PlayerRef | null>(null);
+  const [selected, select] = useState<PlayerRef | null>(null);
+  // the open player is part of the address, so a profile can be linked: /players/<uuid>
+  const { uuid } = useParams();
+  const navigate = useNavigate();
+  const setSelected = (player: PlayerRef | null) => {
+    select(player);
+    navigate(player ? `/players/${player.uuid}` : "/players", { replace: !!player && !!uuid });
+  };
+  useEffect(() => {
+    if (!uuid) {
+      select(null);
+      return;
+    }
+    if (selected?.uuid === uuid) return;
+    api.get<PlayerProfile>(`/api/players/${enc(uuid)}/profile`)
+      .then((p) => select({ uuid, name: p.name ?? uuid, lastSeen: p.lastSeen, lastServer: p.lastServer }))
+      .catch(() => select({ uuid, name: uuid }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uuid]);
   const ranks = useLoad(() => (can("ranks.view") ? api.get<RanksOverview>("/api/ranks") : Promise.resolve(null)));
   const punishments = useLoad(() => api.get<Punishment[]>("/api/punishments").catch(() => [] as Punishment[]));
   const activeOf = (uuid: string) => (punishments.data ?? []).filter((p) => p.uuid === uuid);

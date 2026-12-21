@@ -183,6 +183,42 @@ final class ServiceRoutes {
             ctx.json(result);
         });
 
+        app.get("/api/players/{uuid}/profile", ctx -> {
+            AccessContext access = Api.access(ctx);
+            if (!access.canAny(Permission.SERVICES_VIEW) && !access.can(Permission.RANKS_VIEW)) {
+                throw new io.javalin.http.ForbiddenResponse("Keine Berechtigung");
+            }
+            String uuid = uuid(ctx);
+            var profile = s.playerHistory().profile(uuid).orElse(null);
+            boolean narrow = access.permissions().limited() && !access.can(Permission.RANKS_VIEW);
+            if (narrow && (profile == null || profile.lastServer() == null
+                    || !access.can(Permission.SERVICES_VIEW, profile.lastServer().replaceFirst("-\\d+$", "")))) {
+                throw new io.javalin.http.ForbiddenResponse("Keine Berechtigung");
+            }
+            ObjectNode node = Json.object();
+            node.put("uuid", uuid);
+            if (profile != null) {
+                node.put("name", profile.name());
+                if (profile.firstSeen() != null) node.put("firstSeen", profile.firstSeen());
+                node.put("lastSeen", profile.lastSeen());
+                node.put("lastServer", profile.lastServer());
+                node.put("playtime", profile.playtime());
+                node.put("sessions", profile.sessions());
+                var tasks = node.putArray("tasks");
+                // someone limited to some tasks only sees the time spent on those
+                profile.tasks().stream().filter(t -> access.can(Permission.SERVICES_VIEW, t.task()))
+                        .forEach(t -> tasks.addObject().put("task", t.task()).put("seconds", t.seconds()));
+            }
+            if (access.can(Permission.DISCORD_MANAGE) || access.can(Permission.RANKS_VIEW)) {
+                s.db().one("SELECT discord_name, discord_id, linked_at FROM discord_links WHERE uuid = ?", rs -> {
+                    node.putObject("discord").put("name", rs.getString(1)).put("id", rs.getString(2))
+                            .put("linkedAt", rs.getLong(3));
+                    return true;
+                }, uuid);
+            }
+            ctx.json(node);
+        });
+
         app.post("/api/players/{uuid}/send", ctx -> {
             AccessContext access = Api.access(ctx);
             String target = Api.required(Api.body(ctx), "target");

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, enc, type Punishment, type RankMember, type RankNode, type RanksOverview, type Service } from "../api";
 import { useCan } from "../auth";
-import { dateTime, relTime } from "../format";
+import { dateTime, duration, relTime } from "../format";
 import { Check, Field, Modal, Tabs, useFeedback, useLoad } from "../ui";
 
 const TASK = "nexonet-task";
@@ -51,6 +51,19 @@ export function OwnPermissionsTag({ member }: { member: RankMember | undefined }
 }
 
 type Tab = "overview" | "ranks" | "permissions" | "punish";
+
+/** Playtime, visits and the Discord link of a player (GET /api/players/{uuid}/profile). */
+export interface PlayerProfile {
+  uuid: string;
+  name?: string;
+  firstSeen?: number;
+  lastSeen?: number;
+  lastServer?: string | null;
+  playtime?: number;
+  sessions?: number;
+  tasks?: { task: string; seconds: number }[];
+  discord?: { name: string; id: string; linkedAt: number };
+}
 
 export function isActive(p: Punishment) {
   return !p.revokedAt && (!p.expiresAt || p.expiresAt > Date.now());
@@ -102,6 +115,7 @@ export default function PlayerDialog({
   const history = useLoad(() =>
     can("players.punish") || can("services.view") ? api.get<Punishment[]>(`/api/punishments?uuid=${player.uuid}`) : Promise.resolve(null),
   );
+  const profile = useLoad(() => api.get<PlayerProfile>(`/api/players/${player.uuid}/profile`).catch(() => null), [player.uuid]);
   const active = (history.data ?? []).filter(isActive);
   const member = ranks.data?.users.find((u) => u.uuid === player.uuid);
   const online = !!player.server || !!player.proxy;
@@ -144,6 +158,8 @@ export default function PlayerDialog({
           groups={ranks.data ? groups : null}
           own={own}
           active={active}
+          profile={profile.data}
+          punishments={history.data?.length ?? null}
           onTab={setTab}
           onKicked={onClose}
         />
@@ -206,6 +222,8 @@ function Overview({
   groups,
   own,
   active,
+  profile,
+  punishments,
   onTab,
   onKicked,
 }: {
@@ -216,6 +234,8 @@ function Overview({
   groups: RankNode[] | null;
   own: RankNode[];
   active: Punishment[];
+  profile: PlayerProfile | null;
+  punishments: number | null;
   onTab: (tab: Tab) => void;
   onKicked: () => void;
 }) {
@@ -266,20 +286,16 @@ function Overview({
               Online auf {player.server ? <Link to={`/services/${enc(player.server)}`}>{player.server}</Link> : "…"}
               {player.proxy && <span className="muted"> über {player.proxy}</span>}
             </>
-          ) : player.lastSeen ? (
+          ) : (player.lastSeen ?? profile?.lastSeen) ? (
             <>
-              Offline – zuletzt {relTime(player.lastSeen)}
-              {player.lastServer && <span className="muted"> auf {player.lastServer}</span>}
+              Offline – zuletzt {relTime(player.lastSeen ?? profile?.lastSeen)}
+              {(player.lastServer ?? profile?.lastServer) && (
+                <span className="muted"> auf {player.lastServer ?? profile?.lastServer}</span>
+              )}
             </>
           ) : (
             "Offline – noch nicht im Netzwerk gesehen"
           )}
-        </dd>
-        <dt>UUID</dt>
-        <dd>
-          <button className="linklike mono small" onClick={copy} title="Kopieren">
-            {player.uuid}
-          </button>
         </dd>
         {groups && (
           <>
@@ -307,6 +323,71 @@ function Overview({
             </dd>
           </>
         )}
+        {profile && profile.lastSeen != null && (
+          <>
+            <dt>Spielzeit</dt>
+            <dd>
+              {profile.playtime ? duration(profile.playtime * 1000) : "noch nicht erfasst"}
+              {!!profile.sessions && (
+                <span className="muted"> · {profile.sessions} {profile.sessions === 1 ? "Besuch" : "Besuche"}</span>
+              )}
+              {profile.firstSeen && <span className="muted"> · dabei seit {dateTime(profile.firstSeen)}</span>}
+            </dd>
+          </>
+        )}
+        {profile?.tasks && profile.tasks.length > 0 && (
+          <>
+            <dt>Meiste Zeit</dt>
+            <dd>
+              <div className="playtime-bars">
+                {profile.tasks.slice(0, 5).map((t) => (
+                  <div className="playtime-bar" key={t.task}>
+                    <span className="playtime-name">{t.task}</span>
+                    <span className="playtime-track">
+                      <span style={{ width: `${Math.max(3, (t.seconds / profile.tasks![0].seconds) * 100)}%` }} />
+                    </span>
+                    <span className="playtime-value">{duration(t.seconds * 1000)}</span>
+                  </div>
+                ))}
+              </div>
+            </dd>
+          </>
+        )}
+        {profile && (profile.discord || groups) && (
+          <>
+            <dt>Discord</dt>
+            <dd>
+              {profile.discord ? (
+                <>
+                  {profile.discord.name}
+                  <span className="muted"> · verknüpft {relTime(profile.discord.linkedAt)}</span>
+                </>
+              ) : (
+                <span className="faint">nicht verknüpft</span>
+              )}
+            </dd>
+          </>
+        )}
+        {punishments !== null && (
+          <>
+            <dt>Strafen</dt>
+            <dd>
+              {punishments === 0 ? <span className="faint">keine</span> : (
+                <>
+                  {active.length > 0 ? `${active.length} aktiv, ` : ""}
+                  {punishments} insgesamt{" "}
+                  <button className="linklike small" onClick={() => onTab("punish")}>ansehen</button>
+                </>
+              )}
+            </dd>
+          </>
+        )}
+        <dt>UUID</dt>
+        <dd>
+          <button className="linklike mono small" onClick={copy} title="Kopieren">
+            {player.uuid}
+          </button>
+        </dd>
       </dl>
 
       {canMove && (

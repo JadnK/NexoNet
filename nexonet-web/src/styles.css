@@ -750,6 +750,13 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--s-13); }
   overflow-wrap: anywhere;
 }
 
+.playtime-bars { display: grid; gap: 4px; max-width: 420px; }
+.playtime-bar { display: grid; grid-template-columns: minmax(70px, auto) 1fr auto; gap: 10px; align-items: center; font-size: var(--s-13); }
+.playtime-name { color: var(--text); }
+.playtime-track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.playtime-track span { display: block; height: 100%; background: var(--yellow); }
+.playtime-value { color: var(--muted); font-variant-numeric: tabular-nums; }
+
 /* ------------------------------------------------------------------ upload progress */
 
 .upload-progress {

@@ -199,6 +199,18 @@ public final class Database implements AutoCloseable {
                 PRIMARY KEY (uuid, grp)
             );
             """,
+            // 11: playtime – in total, per task – first visit and number of visits
+            """
+            ALTER TABLE players_seen ADD COLUMN first_seen INTEGER;
+            ALTER TABLE players_seen ADD COLUMN playtime INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE players_seen ADD COLUMN sessions INTEGER NOT NULL DEFAULT 0;
+            CREATE TABLE player_playtime (
+                uuid TEXT NOT NULL,
+                task TEXT NOT NULL,
+                seconds INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (uuid, task)
+            );
+            """,
     };
 
     private final Connection connection;
