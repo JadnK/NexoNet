@@ -284,6 +284,7 @@ public final class LocalServiceHost {
         if (name == null || !name.matches("[A-Za-z0-9_\\-]{1,40}")) {
             throw new IOException("Ungültiger Service-Name");
         }
+
         requireNotRestoring(name);
         if (find(name).isPresent()) throw new IOException("Service läuft noch");
         Path directory = staticDir().resolve(name);
@@ -292,6 +293,31 @@ public final class LocalServiceHost {
         }
         StaticBackupRestore.requireNoPendingRestore(directory);
         restoring.add(key(name));
+    }
+
+    private SafeFs persistentBackupFiles(String task) throws IOException {
+        if (task == null || !task.matches(de.jadenk.nexonet.node.task.ServiceTask.NAME_PATTERN)) {
+            throw new IOException("Ungültiger Task-Name");
+        }
+        if (services.values().stream().anyMatch(service -> service.spec().task.equalsIgnoreCase(task))) {
+            throw new IOException("Auf Node " + nodeName + " läuft noch ein Service des Tasks " + task);
+        }
+        Path root = persistentDir(task);
+        if (Files.exists(root, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Ungültiges Verzeichnis für dauerhafte Task-Dateien");
+        }
+        return new SafeFs(root);
+    }
+
+    public synchronized List<SafeFs.FileEntry> listPersistentBackup(String task, String path) throws IOException {
+        SafeFs fs = persistentBackupFiles(task);
+        if (!Files.exists(fs.root(), LinkOption.NOFOLLOW_LINKS) && (path == null || path.isEmpty())) return List.of();
+        return fs.list(path);
+    }
+
+    public synchronized byte[] readPersistentBackup(String task, String path, long offset, long size, long modified)
+            throws IOException {
+        return de.jadenk.nexonet.node.backup.BackupChunkReader.read(persistentBackupFiles(task), path, offset, size, modified);
     }
 
     public synchronized void endBackupRestore(String name) {

@@ -102,6 +102,16 @@ public final class LocalNodeHandle implements NodeHandle {
     }
 
     @Override
+    public List<SafeFs.FileEntry> listPersistentBackup(String task, String path) throws IOException {
+        return host.listPersistentBackup(task, path);
+    }
+
+    @Override
+    public byte[] readPersistentBackup(String task, String path, long offset, long size, long modified) throws IOException {
+        return host.readPersistentBackup(task, path, offset, size, modified);
+    }
+
+    @Override
     public void writeFile(String service, String path, byte[] data) throws IOException {
         host.files(service).write(path, data);
     }

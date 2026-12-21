@@ -233,6 +233,23 @@ public final class RemoteNodeHandle implements NodeHandle {
     }
 
     @Override
+    public List<SafeFs.FileEntry> listPersistentBackup(String task, String path) throws IOException {
+        ObjectNode params = Json.object().put("task", task).put("path", path);
+        return Json.mapper().convertValue(call("backup.persistentList", params, 30), new TypeReference<>() {});
+    }
+
+    @Override
+    public byte[] readPersistentBackup(String task, String path, long offset, long size, long modified) throws IOException {
+        ObjectNode params = Json.object().put("task", task).put("path", path)
+                .put("offset", offset).put("size", size).put("modified", modified);
+        try {
+            return Base64.getDecoder().decode(call("backup.persistentChunk", params, 120).path("data").asText());
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Ungültige Backup-Daten von Node " + name, e);
+        }
+    }
+
+    @Override
     public void writeFile(String service, String path, byte[] data) throws IOException {
         ObjectNode params = params(service);
         params.put("path", path);

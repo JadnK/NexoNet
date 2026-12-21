@@ -257,8 +257,8 @@ gesichert und die letzten fünf Archive heruntergeladen werden. Während der Sic
 Dateien nicht außerhalb des Panels verändert werden. Worker müssen dieselbe Version wie der Head
 verwenden. Zeitpläne sichern ausschließlich bereits manuell gestoppte statische Services;
 laufende Services werden nicht gestoppt und fehlgeschlagene Versuche nach fünf Minuten wiederholt.
-Der letzte Status erscheint im Backup-Bereich. Dynamische Services und ein vollständiger
-NexoNet-Import werden noch nicht unterstützt.
+Der letzte Status erscheint im Backup-Bereich. Ein vollständiger NexoNet-Import wird noch
+nicht unterstützt.
 Die Wiederherstellung ist bei manuell gestoppten statischen Services auf Head und Worker möglich.
 Die bisherigen Dateien bleiben als `.nexonet-previous-...` im statischen Service-Verzeichnis der
 jeweiligen Node erhalten; der Pfad erscheint im Auftrag. Bei einem Verbindungsabbruch kann das
@@ -273,6 +273,18 @@ kann eine `.nexonet-backup-restore-*.zip` zurückbleiben, die sensible Daten ent
 entfernt werden sollte. Die Übertragung ist auf 55 Minuten und 1 TiB Archivgröße begrenzt; das
 entpackte Archiv darf ebenfalls höchstens 1 TiB groß sein.
 Der Zugriff erfordert das globale Recht `backup.manage`; Backups können sensible Daten enthalten.
+
+Für dynamische Tasks können manuelle und tägliche Backups erstellt werden. Dafür den Task
+deaktivieren und seine Services vollständig stoppen; alle registrierten Worker müssen verbunden
+sein und dieselbe NexoNet-Version verwenden. Das Archiv enthält `task.json`, die wirksamen
+Templates unter `templates/` und die dauerhaften Task-Dateien jeder Node unter
+`nodes/<Node>/persistent/`. Temporäre Laufzeitverzeichnisse und ungespeicherte Daten laufender
+Services sind nicht enthalten. Während eines Backups weder Templates noch dauerhafte Dateien
+ändern, auch nicht im Panel; Änderungen werden bestmöglich erkannt, aber kein Dateisystem-Snapshot
+erstellt. Der Task bleibt deaktiviert. Zeitpläne stoppen Services nicht und wiederholen fehlgeschlagene
+Versuche nach fünf Minuten. Die letzten fünf Archive pro Task liegen unter `backup/.dynamic/`.
+Eine dynamische Wiederherstellung im Panel ist noch nicht verfügbar; Templates können von mehreren
+Tasks gemeinsam genutzt werden und dürfen nicht unbedacht überschrieben werden.
 
 Unter **NexoNet-Datenbank** lässt sich zusätzlich ein konsistenter SQLite-Snapshot der laufenden
 Head-Node erstellen und herunterladen. Er berücksichtigt bereits bestätigte WAL-Daten, wird auf

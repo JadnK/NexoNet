@@ -346,6 +346,15 @@ public final class ClusterClient implements NodeEvents, ServiceResources {
             case "backup.restore" -> {
                 return Json.object().put("previous", restoreBackup(h, service, params.path("token").asText()));
             }
+            case "backup.persistentList" -> {
+                return Json.toTree(h.listPersistentBackup(params.path("task").asText(), params.path("path").asText("")));
+            }
+            case "backup.persistentChunk" -> {
+                byte[] data = h.readPersistentBackup(params.path("task").asText(), params.path("path").asText(),
+                        params.path("offset").asLong(-1), params.path("size").asLong(-1),
+                        params.path("modified").asLong(-1));
+                return Json.object().put("data", Base64.getEncoder().encodeToString(data));
+            }
             case "fs.write" -> {
                 synchronized (h) {
                     h.requireNotRestoring(service);

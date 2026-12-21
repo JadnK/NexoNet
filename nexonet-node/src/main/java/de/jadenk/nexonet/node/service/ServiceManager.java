@@ -138,6 +138,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
     private final Set<String> restartRequests = ConcurrentHashMap.newKeySet();
     private final Map<String, Object> fileLocks = new ConcurrentHashMap<>();
     private final Set<String> backingUp = ConcurrentHashMap.newKeySet();
+    private final Set<String> backingUpTasks = ConcurrentHashMap.newKeySet();
     private final Map<String, Deque<Long>> crashes = new ConcurrentHashMap<>();
     private final Map<String, Long> backoffUntil = new ConcurrentHashMap<>();
     private final Map<String, String> taskStatus = new ConcurrentHashMap<>();
@@ -184,6 +185,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 if (!info.staticService || info.state != ServiceState.STOPPED || !info.held) {
                     throw new IOException("Nur manuell angehaltene statische Services können gesichert werden");
                 }
+
                 node = filesNode(info.name);
                 if (!backingUp.add(key(info.name))) {
                     throw new IOException("Backup für diesen Service läuft bereits");
@@ -194,6 +196,27 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
             } finally {
                 backingUp.remove(key(info.name));
             }
+        }
+    }
+
+    @FunctionalInterface
+    public interface StoppedDynamicWork {
+        void run(ServiceTask task) throws IOException;
+    }
+
+    public void withStoppedDynamicBackup(String name, StoppedDynamicWork work) throws IOException {
+        ServiceTask task;
+        synchronized (this) {
+            task = tasks.copy(name).orElseThrow(() -> new IOException("Task nicht gefunden"));
+            if (task.staticServices) throw new IOException("Task ist nicht dynamisch");
+            if (task.enabled) throw new IOException("Dynamischen Task vor dem Backup deaktivieren");
+            if (!byTask(task.name).isEmpty()) throw new IOException("Alle Services des Tasks müssen gestoppt sein");
+            if (!backingUpTasks.add(key(task.name))) throw new IOException("Task wird bereits gesichert");
+        }
+        try {
+            work.run(task);
+        } finally {
+            backingUpTasks.remove(key(task.name));
         }
     }
 
@@ -468,6 +491,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
 
     private synchronized ServiceInfo startNamed(ServiceTask task, String forcedName, String preferredNode, Overrides overrides)
             throws IOException {
+        if (backingUpTasks.contains(key(task.name))) throw new IOException("Task wird gerade gesichert");
         if (!task.environment.proxy() && !settings.eulaAccepted()) {
             throw new IOException("Die Minecraft-EULA wurde noch nicht akzeptiert (Einstellungen → Netzwerk)");
         }

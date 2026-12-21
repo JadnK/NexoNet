@@ -6,6 +6,7 @@ import de.jadenk.nexonet.node.backup.BackupStore;
 import de.jadenk.nexonet.node.backup.BackupSchedule;
 import de.jadenk.nexonet.node.backup.BackupScheduler;
 import de.jadenk.nexonet.node.backup.DatabaseBackup;
+import de.jadenk.nexonet.node.backup.DynamicBackup;
 import de.jadenk.nexonet.node.backup.StaticBackupRestore;
 import de.jadenk.nexonet.node.cluster.LocalNodeHandle;
 import de.jadenk.nexonet.node.cluster.RemoteNodeHandle;
@@ -18,13 +19,15 @@ final class BackupRoutes {
     private final HeadServices s;
     private final BackupStore store;
     private final DatabaseBackup databaseBackup;
+    private final DynamicBackup dynamicBackup;
     private final BackupScheduler scheduler;
 
     BackupRoutes(HeadServices s) {
         this.s = s;
         this.store = new BackupStore(s.dataDir().resolve("backup"));
         this.databaseBackup = new DatabaseBackup(s.dataDir().resolve("backup"), s.db());
-        this.scheduler = new BackupScheduler(s, store);
+        this.dynamicBackup = new DynamicBackup(s);
+        this.scheduler = new BackupScheduler(s, store, dynamicBackup);
     }
 
     void start() { scheduler.start(); }
@@ -32,6 +35,42 @@ final class BackupRoutes {
     void stop() { scheduler.stop(); }
 
     void register(Javalin app) {
+        app.get("/api/dynamic-backups", ctx -> {
+            Api.access(ctx).require(Permission.BACKUP_MANAGE);
+            ctx.json(dynamicBackup.list());
+        });
+
+        app.get("/api/dynamic-backups/tasks", ctx -> {
+            Api.access(ctx).require(Permission.BACKUP_MANAGE);
+            ctx.json(s.tasks().list().stream().filter(task -> !task.staticServices)
+                    .map(task -> java.util.Map.of("name", task.name, "enabled", task.enabled,
+                            "running", s.services().byTask(task.name).size())).toList());
+        });
+
+        app.post("/api/dynamic-backups", ctx -> {
+            var access = Api.access(ctx);
+            access.require(Permission.BACKUP_MANAGE);
+            String name = Api.required(Api.body(ctx), "task");
+            var job = s.jobs().submit("Backup dynamischer Task " + name, access.username(), reporter -> {
+                reporter.progress(-1, "Templates und dauerhafte Task-Dateien werden gesichert");
+                var archive = dynamicBackup.create(name);
+                s.audit().log(access, "backup.dynamic.create", name, archive.getFileName().toString());
+                reporter.progress(1, "Dynamisches Task-Backup erstellt");
+            });
+            ctx.status(202).json(job);
+        });
+
+        app.get("/api/dynamic-backups/{task}/{file}", ctx -> {
+            Api.access(ctx).require(Permission.BACKUP_MANAGE);
+            String task = ctx.pathParam("task");
+            String file = ctx.pathParam("file");
+            var input = dynamicBackup.open(task, file);
+            ctx.header("Cache-Control", "no-store");
+            ctx.header("Content-Disposition", "attachment; filename=\"dynamic-" + task + "-" + file + "\"");
+            ctx.contentType("application/zip");
+            ctx.result(input);
+        });
+
         app.get("/api/database-backups", ctx -> {
             Api.access(ctx).require(Permission.BACKUP_MANAGE);
             ctx.json(databaseBackup.list());
@@ -61,11 +100,12 @@ final class BackupRoutes {
 
         app.get("/api/backups/schedules", ctx -> {
             Api.access(ctx).require(Permission.BACKUP_MANAGE);
-            ctx.json(s.tasks().list().stream().filter(task -> task.staticServices).map(task ->
+            ctx.json(s.tasks().list().stream().map(task ->
                     java.util.Map.of("task", task.name, "config", scheduler.schedule(task.name),
-                            "status", s.services().staticData(task.name).keySet().stream().collect(
+                            "status", task.staticServices ? s.services().staticData(task.name).keySet().stream().collect(
                                     java.util.stream.Collectors.toMap(name -> name,
-                                            name -> s.settings().get(BackupScheduler.statusKey(name)))))).toList());
+                                            name -> s.settings().get(BackupScheduler.statusKey(name))))
+                                    : java.util.Map.of(task.name, s.settings().get(BackupScheduler.statusKey("dynamic:" + task.name))))).toList());
         });
 
         app.put("/api/backups/schedules/{task}", ctx -> {
@@ -73,7 +113,6 @@ final class BackupRoutes {
             access.require(Permission.BACKUP_MANAGE);
             var task = s.tasks().find(ctx.pathParam("task"))
                     .orElseThrow(() -> new io.javalin.http.NotFoundResponse("Task nicht gefunden"));
-            if (!task.staticServices) throw new io.javalin.http.BadRequestResponse("Nur statische Tasks werden unterstützt");
             BackupSchedule schedule = Api.body(ctx, BackupSchedule.class);
             schedule.validate();
             s.settings().set(BackupScheduler.configKey(task.name), de.jadenk.nexonet.node.util.Json.write(schedule));

@@ -16,6 +16,12 @@ interface BackupCandidate {
   local: boolean;
 }
 
+interface DynamicTask {
+  name: string;
+  enabled: boolean;
+  running: number;
+}
+
 interface Schedule {
   task: string;
   config: { enabled: boolean; time: string; zone: string };
@@ -25,6 +31,9 @@ interface Schedule {
 export default function Backups() {
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [databaseBackups, setDatabaseBackups] = useState<BackupEntry[]>([]);
+  const [dynamicBackups, setDynamicBackups] = useState<BackupEntry[]>([]);
+  const [dynamicTasks, setDynamicTasks] = useState<DynamicTask[]>([]);
+  const [dynamicSelected, setDynamicSelected] = useState("");
   const [candidates, setCandidates] = useState<BackupCandidate[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [selected, setSelected] = useState("");
@@ -33,14 +42,19 @@ export default function Backups() {
 
   const load = useCallback(async () => {
     try {
-      const [entries, services, plans, databases] = await Promise.all([
+      const [entries, services, plans, databases, dynamic, tasks] = await Promise.all([
         api.get<BackupEntry[]>("/api/backups"),
         api.get<BackupCandidate[]>("/api/backups/candidates"),
         api.get<Schedule[]>("/api/backups/schedules"),
         api.get<BackupEntry[]>("/api/database-backups"),
+        api.get<BackupEntry[]>("/api/dynamic-backups"),
+        api.get<DynamicTask[]>("/api/dynamic-backups/tasks"),
       ]);
       setBackups(entries);
       setDatabaseBackups(databases);
+      setDynamicBackups(dynamic);
+      setDynamicTasks(tasks);
+      setDynamicSelected((value) => tasks.some((task) => task.name === value) ? value : tasks[0]?.name ?? "");
       setCandidates(services);
       setSchedules(plans);
       setSelected((value) => services.some((service) => service.name === value) ? value : services[0]?.name ?? "");
@@ -92,6 +106,15 @@ export default function Backups() {
     }
   };
 
+  const createDynamicBackup = async () => {
+    try {
+      await api.post("/api/dynamic-backups", { task: dynamicSelected });
+      toast("Dynamisches Backup gestartet. Den Fortschritt findest du bei den Jobs oben.");
+    } catch (error) {
+      fail(error);
+    }
+  };
+
   const saveSchedule = async (schedule: Schedule) => {
     try {
       await api.put(`/api/backups/schedules/${enc(schedule.task)}`, schedule.config);
@@ -108,13 +131,13 @@ export default function Backups() {
 
   return (
     <>
-      <PageHeader title="Backups" sub="Manuelle Sicherungen angehaltener statischer Services auf Head- und Worker-Nodes." />
+      <PageHeader title="Backups" sub="Sicherungen von statischen Services und dynamischen Tasks." />
       <Notice>
-        Nur manuell gestoppte statische Services können derzeit gesichert werden. Worker benötigen
+        Statische Services müssen manuell gestoppt sein. Worker benötigen
         dieselbe NexoNet-Version wie die Head-Node.
-        Während der Sicherung keine Dateien außerhalb des Panels bearbeiten. Zeitpläne sichern aktuell
-        ausschließlich bereits manuell gestoppte Services und stoppen oder starten keine Server.
-        Dynamische Services und vollständige NexoNet-Backups sind noch nicht verfügbar. Wiederherstellung ist für
+        Während der Sicherung keine Dateien außerhalb des Panels bearbeiten. Zeitpläne stoppen oder
+        starten keine Server.
+        Vollständige NexoNet-Backups sind noch nicht verfügbar. Wiederherstellung ist für
         manuell gestoppte statische Services auf Head und Worker möglich.
       </Notice>
       <div className="row" style={{ margin: "16px 0" }}>
@@ -126,6 +149,30 @@ export default function Backups() {
         <button className="btn" onClick={() => void load()}>Aktualisieren</button>
       </div>
       <p className="muted small">Pro Service bleiben die letzten fünf erfolgreich erstellten Backups erhalten.</p>
+      <h2>Dynamische Tasks</h2>
+      <p className="muted small">
+        Sichert die Task-Konfiguration, verwendete Templates und dauerhafte Task-Dateien aller registrierten
+        Nodes, nicht die temporären Laufzeitordner. Task deaktivieren, alle seine Services stoppen und alle
+        Nodes verbinden. Templates und dauerhafte Dateien während der Sicherung nicht bearbeiten.
+        Ein Import über das Panel ist noch nicht verfügbar.
+      </p>
+      <div className="row">
+        <select value={dynamicSelected} onChange={(event) => setDynamicSelected(event.target.value)} aria-label="Dynamischer Task">
+          {dynamicTasks.length === 0 && <option value="">Kein dynamischer Task</option>}
+          {dynamicTasks.map((task) => <option key={task.name} value={task.name}>
+            {task.name}{task.enabled ? " (aktiv)" : ""}{task.running ? ` (${task.running} laufend)` : ""}
+          </option>)}
+        </select>
+        <button className="btn" disabled={!dynamicSelected || dynamicTasks.some((task) =>
+          task.name === dynamicSelected && (task.enabled || task.running > 0))}
+          onClick={() => void createDynamicBackup()}>Dynamisches Backup erstellen</button>
+      </div>
+      {dynamicBackups.map((backup) => (
+        <div className="row" key={`${backup.service}/${backup.file}`} style={{ marginTop: 8 }}>
+          <span>{backup.service} · {dateTime(backup.createdAt)} · {bytes(backup.size)}</span>
+          <a className="btn small" href={`/api/dynamic-backups/${enc(backup.service)}/${enc(backup.file)}`}>Herunterladen</a>
+        </div>
+      ))}
       <h2>NexoNet-Datenbank</h2>
       <p className="muted small">
         Nur die SQLite-Datenbank der Head-Node, einschließlich Benutzerkonten und Einstellungen.
@@ -139,9 +186,10 @@ export default function Backups() {
           <a className="btn small" href={`/api/database-backups/${enc(backup.file)}`}>Herunterladen</a>
         </div>
       ))}
-      <h2>Geplante Backups für gestoppte Services</h2>
+      <h2>Geplante Backups</h2>
       <p className="muted small">
-        Täglich nach der eingestellten Uhrzeit. Laufende oder nicht erreichbare Services werden nicht gesichert;
+        Täglich nach der eingestellten Uhrzeit. Dynamische Tasks müssen deaktiviert und ihre Services gestoppt sein.
+        Laufende oder nicht erreichbare Services werden nicht gesichert;
         fehlgeschlagene Versuche werden nach fünf Minuten erneut versucht.
       </p>
       {schedules.map((schedule) => (

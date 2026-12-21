@@ -46,8 +46,8 @@ class WorkerBackupRestoreTest {
             workerConfig.cluster.secret = secret;
             Path workerDir = Files.createDirectory(temp.resolve("worker"));
             var client = new ClusterClient(workerConfig, workerDir);
-            var java = new JavaRuntimes(workerDir.resolve("java"), workerConfig, workerDir.resolve("config.json"));
-            var host = new LocalServiceHost("worker", workerConfig, workerDir, client, java, client);
+            var runtimes = new JavaRuntimes(workerDir.resolve("java"), workerConfig, workerDir.resolve("config.json"));
+            var host = new LocalServiceHost("worker", workerConfig, workerDir, client, runtimes, client);
             client.bind(host, null);
             Path service = Files.createDirectory(workerDir.resolve("services").resolve("static").resolve("World-1"));
             Files.writeString(service.resolve("level.dat"), "backup");
@@ -60,6 +60,20 @@ class WorkerBackupRestoreTest {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
                 while (nodes.handle("worker").isEmpty() && System.nanoTime() < deadline) Thread.sleep(25);
                 var remote = (RemoteNodeHandle) nodes.handle("worker").orElseThrow();
+                Path persistent = Files.createDirectories(workerDir.resolve("services").resolve("persistent").resolve("lobby"));
+                Files.writeString(persistent.resolve("data.txt"), "worker data");
+                var persistentEntry = remote.listPersistentBackup("Lobby", "").get(0);
+                assertEquals("worker data", new String(remote.readPersistentBackup("Lobby", "data.txt", 0,
+                        persistentEntry.size(), persistentEntry.modified()), StandardCharsets.UTF_8));
+                assertThrows(IOException.class, () -> remote.listPersistentBackup("../escape", ""));
+                var dynamicStore = new BackupStore(temp.resolve("dynamic-backups"));
+                Path dynamicArchive = dynamicStore.createDynamic("Lobby", "{}", temp, java.util.List.of(),
+                        java.util.List.of(remote), () -> {});
+                try (var zip = new java.util.zip.ZipFile(dynamicArchive.toFile())) {
+                    var entry = zip.getEntry("nodes/worker/persistent/data.txt");
+                    assertNotNull(entry);
+                    assertEquals("worker data", new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8));
+                }
                 server.withBackupDownload("worker", store.open("World-1", archive.getFileName().toString()), token -> {
                     Path previous = Path.of(remote.restoreBackup("World-1", token));
                     assertEquals("current", Files.readString(previous.resolve("level.dat")));

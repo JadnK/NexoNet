@@ -65,6 +65,91 @@ public final class BackupStore {
     }
 
     @FunctionalInterface
+    public interface BackupCheck {
+        void verify() throws IOException;
+    }
+
+    public synchronized Path createDynamic(String task, String taskJson, Path templatesRoot,
+                                           List<String> templates, List<NodeHandle> nodes, BackupCheck check)
+            throws IOException {
+        if (task == null || !task.matches("[A-Za-z0-9_-]{1,24}")) throw new IOException("Ungültiger Task");
+        return createArchive(task, 5, zip -> {
+            List<BackupCheck> checks = new java.util.ArrayList<>();
+            zip.putNextEntry(new ZipEntry("task.json"));
+            zip.write(taskJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+            for (String template : templates) {
+                if (template == null || !template.matches("[A-Za-z0-9_-]{1,32}"))
+                    throw new IOException("Ungültiges Template");
+                Path root = templatesRoot.resolve(template);
+                if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Template fehlt: " + template);
+                SafeFs fs = new SafeFs(root);
+                String prefix = "templates/" + template + "/";
+                zip.putNextEntry(new ZipEntry(prefix));
+                zip.closeEntry();
+                writeStableTree(zip, prefix, "", 0, fs::list,
+                        (path, offset, size, modified) -> BackupChunkReader.read(fs, path, offset, size, modified), checks);
+            }
+            for (NodeHandle node : nodes) {
+                if (!node.name().matches("[A-Za-z0-9_-]{1,32}")) throw new IOException("Ungültiger Node-Name");
+                String prefix = "nodes/" + node.name() + "/persistent/";
+                zip.putNextEntry(new ZipEntry(prefix));
+                zip.closeEntry();
+                writeStableTree(zip, prefix, "", 0, path -> node.listPersistentBackup(task, path),
+                        (path, offset, size, modified) -> node.readPersistentBackup(task, path, offset, size, modified), checks);
+            }
+            for (BackupCheck verify : checks) verify.verify();
+            check.verify();
+        });
+    }
+
+    @FunctionalInterface
+    private interface DirectoryReader {
+        List<SafeFs.FileEntry> list(String path) throws IOException;
+    }
+
+    @FunctionalInterface
+    private interface ChunkReader {
+        byte[] read(String path, long offset, long size, long modified) throws IOException;
+    }
+
+    private static void writeStableTree(ZipOutputStream zip, String prefix, String directory, int depth,
+                                        DirectoryReader directories, ChunkReader chunks, List<BackupCheck> checks) throws IOException {
+        if (depth > 128) throw new IOException("Verzeichnisstruktur für Backup zu tief");
+        List<SafeFs.FileEntry> before = directories.list(directory);
+        for (SafeFs.FileEntry entry : before) {
+            String name = entry.name();
+            if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")
+                    || name.contains("/") || name.contains("\\") || name.contains("\0")) {
+                throw new IOException("Ungültiger Dateiname im Backup");
+            }
+            String path = directory.isEmpty() ? name : directory + "/" + name;
+            if (!path.equals(entry.path())) throw new IOException("Ungültiger Dateipfad im Backup");
+            if (entry.directory()) {
+                zip.putNextEntry(new ZipEntry(prefix + path + "/"));
+                zip.closeEntry();
+                writeStableTree(zip, prefix, path, depth + 1, directories, chunks, checks);
+            } else {
+                if (entry.size() < 0) throw new IOException("Ungültige Dateigröße");
+                zip.putNextEntry(new ZipEntry(prefix + path));
+                long offset = 0;
+                do {
+                    byte[] data = chunks.read(path, offset, entry.size(), entry.modified());
+                    int expected = (int) Math.min(BackupChunkReader.CHUNK_SIZE, entry.size() - offset);
+                    if (data.length != expected) throw new IOException("Unvollständige Backup-Daten: " + path);
+                    zip.write(data);
+                    offset += data.length;
+                } while (offset < entry.size());
+                zip.closeEntry();
+            }
+        }
+        if (!before.equals(directories.list(directory))) throw new IOException("Dateien während des Backups geändert: " + directory);
+        checks.add(() -> {
+            if (!before.equals(directories.list(directory))) throw new IOException("Dateien während des Backups geändert: " + directory);
+        });
+    }
+
+    @FunctionalInterface
     private interface ZipWriter {
         void write(ZipOutputStream zip) throws IOException;
     }

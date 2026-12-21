@@ -49,6 +49,14 @@ public interface NodeHandle {
 
     byte[] readBackupChunk(String service, String path, long offset, long size, long modified) throws IOException;
 
+    default List<SafeFs.FileEntry> listPersistentBackup(String task, String path) throws IOException {
+        throw new IOException("Node unterstützt dynamische Backups nicht");
+    }
+
+    default byte[] readPersistentBackup(String task, String path, long offset, long size, long modified) throws IOException {
+        throw new IOException("Node unterstützt dynamische Backups nicht");
+    }
+
     void writeFile(String service, String path, byte[] data) throws IOException;
 
     void deleteFile(String service, String path) throws IOException;

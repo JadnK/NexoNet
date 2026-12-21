@@ -18,6 +18,7 @@ public final class BackupScheduler {
     private static final Logger LOG = LoggerFactory.getLogger(BackupScheduler.class);
     private final HeadServices s;
     private final BackupStore store;
+    private final DynamicBackup dynamic;
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
     private final java.util.Map<String, Long> nextAttempt = new ConcurrentHashMap<>();
     private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -27,8 +28,13 @@ public final class BackupScheduler {
     });
 
     public BackupScheduler(HeadServices s, BackupStore store) {
+        this(s, store, new DynamicBackup(s));
+    }
+
+    public BackupScheduler(HeadServices s, BackupStore store, DynamicBackup dynamic) {
         this.s = s;
         this.store = store;
+        this.dynamic = dynamic;
     }
 
     public void start() {
@@ -55,11 +61,14 @@ public final class BackupScheduler {
     void tick() {
         try {
             for (var task : s.tasks().list()) {
-                if (!task.staticServices) continue;
                 try {
                     var config = schedule(task.name);
                     var due = config.dueDate(Instant.now());
                     if (due == null) continue;
+                    if (!task.staticServices) {
+                        scheduleDynamic(task.name, config, due);
+                        continue;
+                    }
                     for (String service : s.services().staticData(task.name).keySet()) {
                         String marker = "backup.last." + service.toLowerCase(Locale.ROOT);
                         if (due.toString().equals(s.settings().get(marker))
@@ -92,13 +101,45 @@ public final class BackupScheduler {
                             inFlight.remove(service);
                             throw e;
                         }
+
                     }
                 } catch (RuntimeException e) {
                     LOG.warn("Backup-Zeitplan für {} fehlgeschlagen: {}", task.name, e.getMessage(), e);
                 }
+
             }
         } catch (RuntimeException e) {
             LOG.warn("Backup-Zeitplan fehlgeschlagen: {}", e.getMessage(), e);
+        }
+    }
+
+    private void scheduleDynamic(String task, BackupSchedule config, java.time.LocalDate due) {
+        String identity = "dynamic:" + task.toLowerCase(Locale.ROOT);
+        String marker = "backup.dynamic.last." + task.toLowerCase(Locale.ROOT);
+        if (due.toString().equals(s.settings().get(marker))
+                || nextAttempt.getOrDefault(identity, 0L) > System.currentTimeMillis()
+                || !inFlight.add(identity)) return;
+        nextAttempt.put(identity, System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(5));
+        try {
+            s.jobs().submit("Geplantes Backup dynamischer Task " + task, "system", reporter -> {
+                try {
+                    if (!schedule(task).equals(config) || !due.equals(schedule(task).dueDate(Instant.now()))) return;
+                    reporter.progress(-1, "Dynamisches Task-Backup wird erstellt");
+                    var archive = dynamic.create(task);
+                    s.settings().set(marker, due.toString());
+                    s.settings().set(statusKey(identity), "Erfolgreich: " + due);
+                    s.audit().system("backup.dynamic.scheduled", task, archive.getFileName().toString());
+                } catch (Exception e) {
+                    String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                    s.settings().set(statusKey(identity), "Fehlgeschlagen: " + message);
+                    throw e;
+                } finally {
+                    inFlight.remove(identity);
+                }
+            });
+        } catch (RuntimeException e) {
+            inFlight.remove(identity);
+            throw e;
         }
     }
 }
