@@ -257,8 +257,8 @@ gesichert und die letzten fünf Archive heruntergeladen werden. Während der Sic
 Dateien nicht außerhalb des Panels verändert werden. Worker müssen dieselbe Version wie der Head
 verwenden. Zeitpläne sichern ausschließlich bereits manuell gestoppte statische Services;
 laufende Services werden nicht gestoppt und fehlgeschlagene Versuche nach fünf Minuten wiederholt.
-Der letzte Status erscheint im Backup-Bereich. Ein vollständiger NexoNet-Import wird noch
-nicht unterstützt.
+Der letzte Status erscheint im Backup-Bereich. Für ein komplettes Backup siehe
+[Vollständiger Export und Import](#vollständiger-export-und-import).
 Die Wiederherstellung ist bei manuell gestoppten statischen Services auf Head und Worker möglich.
 Die bisherigen Dateien bleiben als `.nexonet-previous-...` im statischen Service-Verzeichnis der
 jeweiligen Node erhalten; der Pfad erscheint im Auftrag. Bei einem Verbindungsabbruch kann das
@@ -272,7 +272,10 @@ Worker laden das Archiv in eine temporäre Datei im Node-Datenverzeichnis; nach 
 kann eine `.nexonet-backup-restore-*.zip` zurückbleiben, die sensible Daten enthält und nach Prüfung
 entfernt werden sollte. Die Übertragung ist auf 55 Minuten und 1 TiB Archivgröße begrenzt; das
 entpackte Archiv darf ebenfalls höchstens 1 TiB groß sein.
-Der Zugriff erfordert das globale Recht `backup.manage`; Backups können sensible Daten enthalten.
+Der Zugriff erfordert das Recht `backup.manage`; Backups können sensible Daten enthalten.
+Benutzer mit eingeschränktem Zugriff sehen und bedienen nur Backups ihrer freigegebenen Tasks;
+die Datenbanksicherung und der vollständige Export bleiben Konten ohne Einschränkung vorbehalten.
+Downloads werden im Protokoll vermerkt.
 
 Für dynamische Tasks können manuelle und tägliche Backups erstellt werden. Dafür den Task
 deaktivieren und seine Services vollständig stoppen; alle registrierten Worker müssen verbunden
@@ -283,17 +286,65 @@ Services sind nicht enthalten. Während eines Backups weder Templates noch dauer
 ändern, auch nicht im Panel; Änderungen werden bestmöglich erkannt, aber kein Dateisystem-Snapshot
 erstellt. Der Task bleibt deaktiviert. Zeitpläne stoppen Services nicht und wiederholen fehlgeschlagene
 Versuche nach fünf Minuten. Die letzten fünf Archive pro Task liegen unter `backup/.dynamic/`.
-Eine dynamische Wiederherstellung im Panel ist noch nicht verfügbar; Templates können von mehreren
-Tasks gemeinsam genutzt werden und dürfen nicht unbedacht überschrieben werden.
+
+**Wiederherstellen** zeigt vorher, was das Archiv enthält: die Templates mit den Tasks, die sie
+ebenfalls nutzen, und die Nodes mit ihrem Verbindungsstatus. Templates, die nur dieser Task nutzt,
+sind vorausgewählt; gemeinsam genutzte Templates werden nur ersetzt, wenn du sie auswählst und alle
+Tasks, die sie verwenden, gestoppt sind. Diese Tasks bleiben während der Wiederherstellung gesperrt.
+Jede registrierte Node muss verbunden sein oder ausdrücklich ausgelassen werden; eine Node aus dem
+Backup, die nicht mehr registriert ist, wird nur ausdrücklich ausgelassen. Eine Node ohne Daten im
+Backup bekommt einen leeren dauerhaften Ordner.
+
+Der Ablauf ist zweistufig: Zuerst werden alle Teile auf allen Nodes vorbereitet und entpackt, dann
+nacheinander getauscht (dauerhafte Dateien, Templates, Task-Konfiguration). Schlägt ein Schritt fehl,
+werden die bereits getauschten Teile zurückgerollt. Die bisherigen Dateien bleiben als
+`.nexonet-previous-<Name>-<ID>` neben dem Original erhalten; die Pfade stehen im Job. Bleibt nach
+einem Absturz eine `.nexonet-restore-pending-<Name>`-Markierung zurück, startet der Task bzw. wird
+das Template nicht verwendet, bis die Dateien geprüft und die Markierung entfernt ist. Der Task ist
+nach der Wiederherstellung deaktiviert.
 
 Unter **NexoNet-Datenbank** lässt sich zusätzlich ein konsistenter SQLite-Snapshot der laufenden
 Head-Node erstellen und herunterladen. Er berücksichtigt bereits bestätigte WAL-Daten, wird auf
 Integrität geprüft und separat unter `backup/.system/database/` gespeichert; die letzten fünf
 Archive bleiben erhalten. Er enthält Benutzerkonten, Sitzungen und vertrauliche Einstellungen.
 Er enthält **keine** Node-Konfiguration, Templates, Serverdateien oder Netzwerkdatenbank und ist
-deshalb kein vollständiges NexoNet-Backup. Ein Import über das Panel ist nicht verfügbar. Nach einem
+deshalb kein vollständiges NexoNet-Backup. Nach einem
 Prozessabbruch können temporäre `.database-snapshot-*`-Ordner unter `backup/` zurückbleiben, die
 ebenfalls vertrauliche Daten enthalten.
+
+### Vollständiger Export und Import
+
+Unter **Backups → Vollständiger Export** entsteht ein Archiv mit dem ganzen NexoNet: Datenbank
+(Benutzer, Rollen, Tasks, Einstellungen, Node-Zugänge), `config.json`, Templates, eigene Software
+unter `software/custom/`, die Dateien aller statischen Services und die dauerhaften Task-Dateien
+aller Nodes. Eine verwaltete Netzwerk-Datenbank wird als SQL-Dump mitgesichert. Voraussetzungen:
+
+- Alle Services sind gestoppt – oder du lässt sie vom Export stoppen. Dann werden zuerst Starts
+  gesperrt, Spieler benachrichtigt und alle Services gestoppt; danach starten die Tasks wie nach jedem
+  Stopp wieder. Während des Exports nimmt das Panel keine Änderungen an (HTTP 423).
+- Jede registrierte Node ist verbunden – oder wird ausdrücklich ausgelassen. Ausgelassene Nodes
+  stehen im Manifest. Liegt ein statischer Service auf einer nicht registrierten Node, bricht der
+  Export ab.
+- Eine externe Netzwerk-Datenbank kann NexoNet nicht sichern. Der Export läuft dann nur, wenn du
+  bestätigst, dass sie fehlt; das wird im Manifest vermerkt.
+
+Das Recht `settings.manage` und ein Konto ohne Zugriffseinschränkung sind nötig. Die Archive liegen
+unter `backup/.export/` und enthalten Passwort-Hashes und Zugangsdaten.
+
+**Import:** nur in einer neuen Installation. Im Einrichtungsschritt **Aus einem Export
+wiederherstellen** wählen, Setup-Code und Archiv angeben. NexoNet prüft das Archiv vollständig
+(Format, Version nicht neuer als die installierte, Datenbank-Integrität, alle im Manifest genannten
+Teile vorhanden) und startet dann neu. Beim Start werden die Daten übernommen, bevor Konfiguration
+und Datenbank geladen werden; gibt es zu diesem Zeitpunkt schon ein Konto, wird nichts verändert.
+Schlägt die Übernahme fehl, wird der vorherige Stand zurückgelegt und der Grund im
+Einrichtungsschritt angezeigt. Die neue Head-Node übernimmt den Node-Namen der alten; Ports und
+Adressen der neuen Maschine bleiben.
+
+Daten für Worker-Nodes werden beim Import zurückgehalten und zugestellt, sobald sich die jeweilige
+Node verbindet (auch manuell unter **Backups → Import**). Bis dahin starten auf dieser Node keine
+Services, für die noch Daten ausstehen. Die Worker müssen dafür auf die neue Head-Node zeigen
+(`cluster.headAddress` in ihrer `config.json`); ihre Zugangsdaten sind im Export enthalten. Die
+Datenbank-Dumps spielst du unter **Backups → Import** in den verwalteten Container ein.
 
 Wichtig sind:
 

@@ -4,12 +4,18 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.2.0] – 2026-12-21
 
-### In Vorbereitung
-- Neuer Backup-Bereich für manuelle und zeitgesteuerte Sicherungen bereits gestoppter statischer Services auf Head- und Worker-Nodes, mit Download und fünf Sicherungen pro Service. Wiederherstellung ist auf Head und Worker möglich; die bisherigen Dateien bleiben erhalten. Ein Zeitplan stoppt oder startet Services noch nicht. Vollständige NexoNet-Backups sind noch nicht verfügbar.
-- Manuelle und geplante Sicherung deaktivierter dynamischer Tasks mit Task-Konfiguration, Templates und dauerhaften Dateien aller verbundenen Nodes. Die Wiederherstellung dynamischer Backups im Panel ist noch nicht verfügbar.
-- Separate manuelle SQLite-Datenbanksicherung der Head-Node im Backup-Bereich; sie ist kein vollständiger NexoNet-Export und kann noch nicht im Panel importiert werden.
+### Neu
+- Backup-Bereich für manuelle und zeitgesteuerte Sicherungen gestoppter statischer Services auf Head- und Worker-Nodes, mit Download, fünf Sicherungen pro Service und Wiederherstellung; die bisherigen Dateien bleiben erhalten.
+- Sicherung deaktivierter dynamischer Tasks mit Task-Konfiguration, Templates und dauerhaften Dateien aller Nodes.
+- Wiederherstellung dynamischer Backups im Panel, einschließlich Worker-Daten. Vorschau mit Templates, mitnutzenden Tasks und Nodes; gemeinsam genutzte Templates werden nur ausgewählt und nur bei gestoppten Tasks ersetzt. Erst vorbereiten, dann tauschen, bei Fehlern zurückrollen.
+- Vollständiger NexoNet-Export (Datenbank, Konfiguration, Templates, eigene Software, statische und dauerhafte Dateien aller Nodes, verwaltete Netzwerk-Datenbank) und Import in eine neue Installation im Einrichtungsschritt mit Setup-Code. Fehlende Nodes oder eine externe Datenbank müssen ausdrücklich ausgelassen werden; Worker-Daten werden beim Verbinden zugestellt.
+- Separate SQLite-Datenbanksicherung der Head-Node.
+
+### Geändert
+- `backup.manage` beachtet die Zugriffseinschränkung von Benutzern; Datenbanksicherung und Export nur für Konten ohne Einschränkung. Downloads werden protokolliert.
+- Template-Liste blendet interne Arbeitsordner aus.
 
 ### Behoben
 - Backup-Wiederherstellungen prüfen und entpacken dieselben ZIP-Verzeichniseinträge; mehrdeutige Pfade und doppelte Einträge werden abgelehnt.
