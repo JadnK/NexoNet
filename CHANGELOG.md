@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.6.0] – 2026-12-22
+
+### Neu
+- Dateien und Ordner kopieren: Im Dateimanager eines Servers oder Templates Einträge auswählen und „Kopieren nach …“ wählen. Ziel ist ein Template oder ein anderer Server (statische zuerst), samt Zielordner, den man im Dialog durchklicken kann. Vorhandene Dateien bleiben, außer „Vorhandene Dateien überschreiben“ ist an. Große Mengen (mehr als 300 Dateien oder 64 MB) laufen als Hintergrund-Aufgabe mit Fortschritt.
+  - Rechte: Lesen an der Quelle, Schreiben am Ziel; sind Plugin-Jars dabei, zusätzlich das Plugin-Recht am Ziel.
+  - Das NexoNet-Bridge-Plugin wird nie mitkopiert.
+  - Jede Kopie steht im Protokoll (`files.copy`).
+- Auswählen geht jetzt auch ohne Schreibrecht (zum Kopieren).
+
+### Geändert
+- Das Panel ist auf dem Handy bedienbar:
+  - Navigation als ausklappbares Menü statt einer Liste über der ganzen ersten Seite,
+  - Dialoge erscheinen als Blatt von unten mit erreichbaren Knöpfen,
+  - Listen (Services, Tasks, Templates, Benutzer, Spieler, Protokoll) blenden Nebenspalten aus,
+  - im Dateimanager stehen Größe und Datum unter dem Namen, Aktionen hinter „⋯“,
+  - größere Tipp-Flächen, Eingabefelder ohne automatisches Zoomen,
+  - nichts ragt mehr seitlich über den Bildschirm (Ränge, Rollen, Datenbank, Einstellungen, Discord).
+
 ## [2.5.1] – 2026-12-22
 
 ### Behoben
