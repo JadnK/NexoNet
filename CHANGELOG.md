@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.5.1] – 2026-12-22
+
+### Behoben
+- Ein Server konnte weiterlaufen, während das Panel ihn als gestoppt zeigte. Mit `services.runAsUser` beendete NexoNet nach einem Stop-Timeout nur den `sudo`-Prozess, der eigentliche Server lief weiter; dasselbe nach einem Absturz von NexoNet. Jetzt:
+  - wird beim Beenden der Server selbst als Service-Benutzer beendet,
+  - prüft NexoNet nach jedem Prozessende, dass vom Service nichts mehr läuft, bevor er als gestoppt gilt,
+  - beendet NexoNet beim Start alle Server, die noch ohne NexoNet laufen (sie speichern dabei ihre Welten), bevor es etwas startet,
+  - prüft NexoNet jede Minute und vor jedem Start, ob ein Server ohne NexoNet läuft, und beendet ihn.
+  Server anderer NexoNet-Installationen auf derselben Maschine bleiben unberührt (neue Kennung `-Dnexonet.home`).
+
 ## [2.5.0] – 2026-12-22
 
 ### Neu
