@@ -67,6 +67,7 @@ public final class LocalServiceHost {
     private volatile long[] lastCpuTicks;
     private volatile double cpuLoad;
     private volatile Path bridgeJar;
+    private final ServiceProcesses processes;
 
     public LocalServiceHost(String nodeName, NodeConfig config, Path dataDir, ServiceResources resources,
                             JavaRuntimes java, NodeEvents events) throws IOException {
@@ -78,6 +79,15 @@ public final class LocalServiceHost {
         this.events = events;
         Files.createDirectories(runningDir());
         Files.createDirectories(staticDir());
+        this.processes = new ServiceProcesses(dataDir, runAsUser());
+        // Servers of a previous run that kept running without NexoNet (crash of the node, killed wrapper):
+        // they are stopped – they save their worlds – before anything is started or cleaned up.
+        List<ServiceProcesses.Found> orphans = processes.all();
+        if (!orphans.isEmpty()) {
+            LOG.warn("{} Server liefen noch ohne NexoNet und werden beendet: {}", orphans.size(),
+                    orphans.stream().map(f -> f.service() + " (PID " + f.pid() + ")").toList());
+            orphans.parallelStream().forEach(f -> processes.end(f, Math.max(10, config.services.stopTimeoutSeconds)));
+        }
         // Leftovers of dynamic services from a previous run (e.g. after a hard crash of the node).
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(runningDir())) {
             for (Path leftover : stream) {
@@ -100,6 +110,62 @@ public final class LocalServiceHost {
         }
         scheduler.scheduleAtFixedRate(this::flushLogs, 200, 200, TimeUnit.MILLISECONDS);
         scheduler.scheduleAtFixedRate(this::sampleStats, 3, 5, TimeUnit.SECONDS);
+        scheduler.scheduleWithFixedDelay(this::checkStrays, 60, 60, TimeUnit.SECONDS);
+    }
+
+    ServiceProcesses processes() {
+        return processes;
+    }
+
+    /** Whether a found process is the one NexoNet runs for that service (or a child of it). */
+    private boolean tracked(ServiceProcesses.Found found) {
+        LocalService service = services.get(key(found.service()));
+        if (service == null) return false;
+        long pid = service.pid();
+        if (pid == found.pid()) return true;
+        return ProcessHandle.of(pid).map(p -> p.descendants().anyMatch(d -> d.pid() == found.pid())).orElse(false);
+    }
+
+    /**
+     * Ends processes of {@code service} that NexoNet does not run (any more). Returns how many there were.
+     * Waits until they are gone.
+     */
+    int endStrays(String service, int graceSeconds) {
+        List<ServiceProcesses.Found> strays = processes.all().stream()
+                .filter(f -> f.service().equalsIgnoreCase(service) && !tracked(f))
+                .toList();
+        for (ServiceProcesses.Found stray : strays) {
+            LOG.warn("Service {} lief noch ohne NexoNet (PID {}) – wird beendet", stray.service(), stray.pid());
+            processes.end(stray, graceSeconds);
+        }
+        return strays.size();
+    }
+
+    private final java.util.Set<Long> ending = ConcurrentHashMap.newKeySet();
+
+    /** Every minute: a server that runs although NexoNet shows it stopped is ended. */
+    private void checkStrays() {
+        try {
+            for (ServiceProcesses.Found found : processes.all()) {
+                if (tracked(found) || !ending.add(found.pid())) continue;
+                // a service may just be starting: look again a moment later before acting
+                executor.submit(() -> {
+                    try {
+                        Thread.sleep(5_000);
+                        if (ProcessHandle.of(found.pid()).map(ProcessHandle::isAlive).orElse(false) && !tracked(found)) {
+                            LOG.warn("Service {} lief ohne NexoNet (PID {}) – wird beendet", found.service(), found.pid());
+                            processes.end(found, Math.max(10, config.services.stopTimeoutSeconds));
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        ending.remove(found.pid());
+                    }
+                });
+            }
+        } catch (RuntimeException e) {
+            LOG.debug("Prozess-Prüfung fehlgeschlagen: {}", e.getMessage());
+        }
     }
 
     /* ---------------------------------------------------------------- accessors */

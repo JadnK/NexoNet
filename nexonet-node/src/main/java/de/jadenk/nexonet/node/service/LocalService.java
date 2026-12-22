@@ -205,6 +205,9 @@ public final class LocalService {
             Files.writeString(dir.resolve(".nexonet").resolve("README.txt"),
                     "Dieser Ordner wird von NexoNet verwaltet. Service: " + spec.name + ", Task: " + spec.task + "\n");
 
+            if (host.endStrays(spec.name, Math.max(5, host.config().services.stopTimeoutSeconds)) > 0) {
+                system("Ein alter Prozess dieses Services lief noch ohne NexoNet und wurde beendet");
+            }
             List<String> command = buildCommand(java, software.jar());
             ProcessBuilder builder = new ProcessBuilder(command)
                     .directory(dir.toFile())
@@ -277,6 +280,7 @@ public final class LocalService {
         command.addAll(spec.jvmFlags);
         command.add("-Dfile.encoding=UTF-8");
         command.add("-Dnexonet.service=" + spec.name);
+        command.add(host.processes().homeMarker());
         if (spec.environment == Environment.VELOCITY || spec.environment == Environment.BUNGEECORD) {
             command.add("-Dterminal.jline=false");
             command.add("-Dterminal.ansi=true");
@@ -419,7 +423,10 @@ public final class LocalService {
             if (p == null) {
                 return;
             }
-            p.descendants().forEach(ProcessHandle::destroyForcibly);
+            // under runAsUser the server is a child of sudo and belongs to the service user: killing only sudo
+            // would leave it running while the panel shows it stopped
+            p.descendants().forEach(d -> host.processes().kill(
+                    new ServiceProcesses.Found(d.pid(), spec.name, d.info().user().orElse(""))));
             p.destroyForcibly();
         }
     }
@@ -453,6 +460,8 @@ public final class LocalService {
     }
 
     private void onExit(int exitCode) {
+        // the process NexoNet started is gone – make sure the server itself is too, before the panel says so
+        host.endStrays(spec.name, killed ? 5 : Math.max(5, host.config().services.stopTimeoutSeconds));
         boolean expected = stopRequested;
         system("Prozess beendet (Exit-Code " + exitCode + ")" + (killed ? " – erzwungen" : ""));
         finish(expected ? ServiceState.STOPPED : ServiceState.CRASHED, exitCode,
