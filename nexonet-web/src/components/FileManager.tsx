@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import UploadProgress, { type Progress } from "./UploadProgress";
+import CopyDialog, { type CopySource } from "./CopyDialog";
 import { api, enc, type FileEntry } from "../api";
 import { bytes, dateTime } from "../format";
 import { Empty, Modal, Field, useFeedback } from "../ui";
@@ -13,6 +14,8 @@ interface Props {
   canPlugins: boolean;
   archive?: boolean;
   label: string;
+  /** Enables copying the selection into templates or other servers. */
+  source?: CopySource;
 }
 
 function parent(path: string) {
@@ -70,7 +73,7 @@ function batches(items: UploadItem[]): UploadItem[][] {
 }
 
 /** Browse, edit, upload, rename and delete files of a template or service. */
-export default function FileManager({ base, canWrite, canPlugins, archive, label }: Props) {
+export default function FileManager({ base, canWrite, canPlugins, archive, label, source }: Props) {
   const [path, setPath] = useState("");
   const [entries, setEntries] = useState<FileEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,8 +88,13 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState<Progress | null>(null);
   const [anchor, setAnchor] = useState<string | null>(null);
+  const [copying, setCopying] = useState<string[] | null>(null);
+  const [menu, setMenu] = useState<FileEntry | null>(null);
 
   const deletable = (entry: FileEntry) => canWrite && (!isJar(entry.name) || canPlugins);
+  // Selecting is for deleting and copying; copying only needs read access.
+  const selectable = (entry: FileEntry) => !!source || deletable(entry);
+  const selecting = !!source || canWrite;
 
   useEffect(() => {
     setSelected(new Set());
@@ -95,7 +103,7 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
 
   /** Click toggles one entry; shift-click selects the range from the last clicked entry. */
   const toggle = (entry: FileEntry, shift: boolean) => {
-    const list = (entries ?? []).filter(deletable);
+    const list = (entries ?? []).filter(selectable);
     const next = new Set(selected);
     const from = anchor ? list.findIndex((e) => e.path === anchor) : -1;
     const to = list.findIndex((e) => e.path === entry.path);
@@ -112,7 +120,7 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
   };
 
   const removeSelected = async () => {
-    const targets = (entries ?? []).filter((e) => selected.has(e.path));
+    const targets = (entries ?? []).filter((e) => selected.has(e.path) && deletable(e));
     if (!targets.length) return;
     const folders = targets.filter((e) => e.directory).length;
     const ok = await confirm({
@@ -411,19 +419,29 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
               Auswahl aufheben
             </button>
             <span className="spacer" />
-            <button className="btn danger small" onClick={removeSelected}>
-              {selected.size} löschen
-            </button>
+            {source && (
+              <button className="btn small" onClick={() => setCopying([...selected])}>
+                Kopieren nach …
+              </button>
+            )}
+            {(() => {
+              const count = (entries ?? []).filter((e) => selected.has(e.path) && deletable(e)).length;
+              return count > 0 ? (
+                <button className="btn danger small" onClick={removeSelected}>
+                  {count} löschen
+                </button>
+              ) : null;
+            })()}
           </div>
         )}
         <div className="table-wrap">
-          <table className="table">
+          <table className="table file-table">
             <thead>
               <tr>
-                {canWrite && (
+                {selecting && (
                   <th className="select-col">
                     {(() => {
-                      const all = (entries ?? []).filter(deletable);
+                      const all = (entries ?? []).filter(selectable);
                       const count = all.filter((e) => selected.has(e.path)).length;
                       return (
                         <input
@@ -441,15 +459,15 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
                   </th>
                 )}
                 <th>Name</th>
-                <th className="right">Größe</th>
-                <th>Geändert</th>
+                <th className="right hide-mobile">Größe</th>
+                <th className="hide-mobile">Geändert</th>
                 <th />
               </tr>
             </thead>
             <tbody>
               {path && (
                 <tr className="clickable" onClick={() => setPath(parent(path))}>
-                  <td colSpan={canWrite ? 5 : 4}>
+                  <td colSpan={selecting ? 5 : 4}>
                     <span className="file-row">
                       <span className="ico">↰</span> Eine Ebene höher
                     </span>
@@ -463,18 +481,18 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
                   onClick={() => (entry.directory ? setPath(entry.path) : openFile(entry))}
                   style={open?.path === entry.path || selected.has(entry.path) ? { background: "var(--raise)" } : undefined}
                 >
-                  {canWrite && (
+                  {selecting && (
                     <td
                       className="select-col"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (deletable(entry)) toggle(entry, e.shiftKey);
+                        if (selectable(entry)) toggle(entry, e.shiftKey);
                       }}
                     >
                       <input
                         type="checkbox"
                         aria-label={`${entry.name} auswählen`}
-                        disabled={!deletable(entry)}
+                        disabled={!selectable(entry)}
                         checked={selected.has(entry.path)}
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => toggle(entry, (e.nativeEvent as MouseEvent).shiftKey)}
@@ -484,12 +502,22 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
                   <td>
                     <span className="file-row">
                       <span className="ico">{entry.directory ? "▸" : isJar(entry.name) ? "◆" : "·"}</span>
-                      <span style={{ fontWeight: entry.directory ? 600 : 400 }}>{entry.name}</span>
+                      <span className="file-name">
+                        <span style={{ fontWeight: entry.directory ? 600 : 400 }}>{entry.name}</span>
+                        <span className="file-meta">
+                          {entry.directory ? "" : `${bytes(entry.size)} · `}
+                          {dateTime(entry.modified)}
+                        </span>
+                      </span>
                     </span>
                   </td>
-                  <td className="right muted nowrap">{entry.directory ? "" : bytes(entry.size)}</td>
-                  <td className="muted nowrap">{dateTime(entry.modified)}</td>
+                  <td className="right muted nowrap hide-mobile">{entry.directory ? "" : bytes(entry.size)}</td>
+                  <td className="muted nowrap hide-mobile">{dateTime(entry.modified)}</td>
                   <td className="actions" onClick={(e) => e.stopPropagation()}>
+                    <button className="btn ghost small only-mobile row-menu" aria-label={`Aktionen für ${entry.name}`} onClick={() => setMenu(entry)}>
+                      ⋯
+                    </button>
+                    <span className="hide-mobile">
                     {!entry.directory && (
                       <a className="btn ghost small" href={`${base}/files/download?path=${enc(entry.path)}`}>
                         Laden
@@ -505,6 +533,7 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
                         </button>
                       </>
                     )}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -548,6 +577,45 @@ export default function FileManager({ base, canWrite, canPlugins, archive, label
             </Suspense>
           )}
         </div>
+      )}
+
+      {copying && source && (
+        <CopyDialog
+          source={source}
+          paths={copying}
+          folder={path}
+          onClose={() => setCopying(null)}
+          onDone={() => setSelected(new Set())}
+        />
+      )}
+
+      {menu && (
+        <Modal title={menu.name} onClose={() => setMenu(null)}>
+          <div className="action-sheet">
+            {menu.directory ? (
+              <button className="btn" onClick={() => { setPath(menu.path); setMenu(null); }}>Öffnen</button>
+            ) : (
+              <>
+                <button className="btn" onClick={() => { openFile(menu); setMenu(null); }}>Öffnen</button>
+                <a className="btn" href={`${base}/files/download?path=${enc(menu.path)}`} onClick={() => setMenu(null)}>Herunterladen</a>
+              </>
+            )}
+            {source && (
+              <button className="btn" onClick={() => { setCopying([menu.path]); setMenu(null); }}>Kopieren nach …</button>
+            )}
+            {selectable(menu) && (
+              <button className="btn" onClick={() => { toggle(menu, false); setMenu(null); }}>
+                {selected.has(menu.path) ? "Auswahl entfernen" : "Auswählen"}
+              </button>
+            )}
+            {deletable(menu) && (
+              <>
+                <button className="btn" onClick={() => { setPrompt({ kind: "rename", entry: menu }); setPromptValue(menu.name); setMenu(null); }}>Umbenennen</button>
+                <button className="btn danger" onClick={() => { const e = menu; setMenu(null); remove(e); }}>Löschen</button>
+              </>
+            )}
+          </div>
+        </Modal>
       )}
 
       {prompt && (

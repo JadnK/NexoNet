@@ -41,7 +41,7 @@ export default function Templates() {
         }
       />
       <div className="table-wrap">
-        <table className="table">
+        <table className="table" data-mh="2 3 6">
           <thead>
             <tr>
               <th>Template</th>
@@ -150,6 +150,7 @@ export function TemplateDetail() {
         <FileManager
           base={`/api/templates/${enc(name)}`}
           label={name}
+          source={{ kind: "template", name }}
           archive
           canWrite={can("templates.edit", name)}
           canPlugins={can("templates.plugins", name)}

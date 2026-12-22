@@ -220,6 +220,7 @@ export default function ServiceDetail() {
           <FileManager
             base={`/api/services/${enc(service.name)}`}
             label={service.name}
+            source={{ kind: "service", name: service.name, task: service.task }}
             canWrite={can("services.files", service.task)}
             canPlugins={can("services.plugins", service.task)}
           />
