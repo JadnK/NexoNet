@@ -126,11 +126,14 @@ public final class WebServer {
         });
 
         new AuthRoutes(s, this).register(app);
-        new ServiceRoutes(s).register(app);
+        ServiceRoutes serviceRoutes = new ServiceRoutes(s);
+        serviceRoutes.register(app);
         backupRoutes = new BackupRoutes(s);
         backupRoutes.register(app);
         new TaskRoutes(s).register(app);
-        new TemplateRoutes(s).register(app);
+        TemplateRoutes templateRoutes = new TemplateRoutes(s);
+        templateRoutes.register(app);
+        new FileCopyRoutes(s, java.util.Map.of("template", templateRoutes.files(), "service", serviceRoutes.files())).register(app);
         new SoftwareRoutes(s).register(app);
         new MarketplaceRoutes(s).register(app);
         new NodeRoutes(s).register(app);

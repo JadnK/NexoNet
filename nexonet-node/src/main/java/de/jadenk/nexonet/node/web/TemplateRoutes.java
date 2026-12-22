@@ -6,7 +6,6 @@ import de.jadenk.nexonet.node.auth.Permission;
 import de.jadenk.nexonet.node.template.TemplateService;
 import io.javalin.Javalin;
 import io.javalin.http.BadRequestResponse;
-import io.javalin.http.Context;
 import io.javalin.http.NotFoundResponse;
 
 import java.util.List;
@@ -67,26 +66,22 @@ final class TemplateRoutes {
             ctx.json(Api.ok());
         });
 
-        FileRoutes.register(app, "/api/templates/{name}", new FileRoutes.Resolver() {
-            @Override
-            public FileRoutes.Target resolve(Context ctx, AccessContext access, FileRoutes.Mode mode) {
-                String name = ctx.pathParam("name");
-                if (!s.templates().exists(name) || !access.can(Permission.TEMPLATES_VIEW, name)) {
-                    throw new NotFoundResponse("Template nicht gefunden");
-                }
-                switch (mode) {
-                    case READ -> {
-                    }
-                    case WRITE -> access.require(Permission.TEMPLATES_EDIT, name);
-                    case PLUGINS -> access.require(Permission.TEMPLATES_PLUGINS, name);
-                }
-                return FileRoutes.local(s.templates().fs(name));
-            }
+        FileRoutes.register(app, "/api/templates/{name}", files(), s.audit(), "template");
+    }
 
-            @Override
-            public String label(Context ctx) {
-                return ctx.pathParam("name");
+    /** Template folders for the file manager and for copying between servers and templates. */
+    FileRoutes.Resolver files() {
+        return (name, access, mode) -> {
+            if (!s.templates().exists(name) || !access.can(Permission.TEMPLATES_VIEW, name)) {
+                throw new NotFoundResponse("Template nicht gefunden");
             }
-        }, s.audit(), "template");
+            switch (mode) {
+                case READ -> {
+                }
+                case WRITE -> access.require(Permission.TEMPLATES_EDIT, name);
+                case PLUGINS -> access.require(Permission.TEMPLATES_PLUGINS, name);
+            }
+            return FileRoutes.local(s.templates().fs(name));
+        };
     }
 }

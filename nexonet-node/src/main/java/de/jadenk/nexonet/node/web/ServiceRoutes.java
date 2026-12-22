@@ -33,7 +33,11 @@ final class ServiceRoutes {
     }
 
     private ServiceInfo service(Context ctx, AccessContext access, Permission permission) {
-        ServiceInfo info = s.services().findAny(ctx.pathParam("name"))
+        return service(ctx.pathParam("name"), access, permission);
+    }
+
+    private ServiceInfo service(String name, AccessContext access, Permission permission) {
+        ServiceInfo info = s.services().findAny(name)
                 .orElseThrow(() -> new NotFoundResponse("Service nicht gefunden"));
         if (!access.can(Permission.SERVICES_VIEW, info.task)) {
             throw new NotFoundResponse("Service nicht gefunden");
@@ -115,27 +119,7 @@ final class ServiceRoutes {
             ctx.json(s.services().console(info.name, Api.intQuery(ctx, "lines", 500)));
         });
 
-        FileRoutes.register(app, "/api/services/{name}", new FileRoutes.Resolver() {
-            @Override
-            public FileRoutes.Target resolve(Context ctx, AccessContext access, FileRoutes.Mode mode) throws IOException {
-                ServiceInfo info = service(ctx, access, Permission.SERVICES_VIEW);
-                switch (mode) {
-                    case READ -> {
-                        if (!access.can(Permission.SERVICES_FILES, info.task) && !access.can(Permission.SERVICES_PLUGINS, info.task)) {
-                            access.require(Permission.SERVICES_FILES, info.task);
-                        }
-                    }
-                    case WRITE -> access.require(Permission.SERVICES_FILES, info.task);
-                    case PLUGINS -> access.require(Permission.SERVICES_PLUGINS, info.task);
-                }
-                return remote(s.services().filesNode(info.name), info.name, s.services().fileLock(info.name));
-            }
-
-            @Override
-            public String label(Context ctx) {
-                return ctx.pathParam("name");
-            }
-        }, s.audit(), "service");
+        FileRoutes.register(app, "/api/services/{name}", files(), s.audit(), "service");
 
         app.get("/api/players", ctx -> {
             AccessContext access = Api.access(ctx);
@@ -276,6 +260,23 @@ final class ServiceRoutes {
             throw new BadRequestResponse("Ungültige UUID");
         }
         return uuid;
+    }
+
+    /** Service folders for the file manager and for copying between servers and templates. */
+    FileRoutes.Resolver files() {
+        return (name, access, mode) -> {
+            ServiceInfo info = service(name, access, Permission.SERVICES_VIEW);
+            switch (mode) {
+                case READ -> {
+                    if (!access.can(Permission.SERVICES_FILES, info.task) && !access.can(Permission.SERVICES_PLUGINS, info.task)) {
+                        access.require(Permission.SERVICES_FILES, info.task);
+                    }
+                }
+                case WRITE -> access.require(Permission.SERVICES_FILES, info.task);
+                case PLUGINS -> access.require(Permission.SERVICES_PLUGINS, info.task);
+            }
+            return remote(s.services().filesNode(info.name), info.name, s.services().fileLock(info.name));
+        };
     }
 
     static FileRoutes.Target remote(NodeHandle node, String service, Object fileLock) {
