@@ -237,7 +237,7 @@ export default function DiscordPage() {
         <div className="fields">
           {!s.connected && <p className="muted small">Rollen lassen sich auswählen, sobald der Bot verbunden ist.</p>}
           {mappings.map((m, i) => (
-            <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: 8, alignItems: "center", marginBottom: 8 }}>
+            <div key={i} className="mapping-row">
               <select aria-label="Rang" value={m.group} onChange={(e) => change(i, { group: e.target.value })}>
                 {!groups.includes(m.group) && <option value={m.group}>{m.group || "Rang wählen"}</option>}
                 {groups.map((g) => <option key={g} value={g}>{g}</option>)}

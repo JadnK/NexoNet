@@ -31,7 +31,7 @@ export default function Audit() {
         <input placeholder="Aktion, z. B. service.command" value={action} onChange={(e) => setAction(e.target.value)} style={{ maxWidth: 260 }} />
       </div>
       <div className="table-wrap">
-        <table className="table">
+        <table className="table" data-mh="2 6">
           <thead>
             <tr>
               <th>Zeit</th>

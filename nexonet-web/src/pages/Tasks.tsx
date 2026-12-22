@@ -48,7 +48,7 @@ export default function Tasks() {
       <p className="muted">Automatische Neustarts werden pro Task eingerichtet: Task öffnen und „Automatischer Neustart“ wählen.</p>
       <CategoryTabs category={category} />
       <div className="table-wrap">
-        <table className="table">
+        <table className="table" data-mh="2 5 6 7">
           <thead>
             <tr>
               <th>Task</th>

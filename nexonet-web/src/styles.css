@@ -183,13 +183,52 @@ p code, .hint code, .muted code { white-space: nowrap; }
 .page-head .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .crumb { color: var(--muted); font-size: var(--s-13); margin-bottom: 6px; display: block; }
 
+.mobilebar, .drawer-backdrop { display: none; }
+
 @media (max-width: 900px) {
-  .shell { grid-template-columns: 1fr; background: none; }
-  .sidebar { position: static; height: auto; }
-  .nav { display: flex; flex-wrap: wrap; gap: 0 4px; }
-  .nav-group { margin-top: 6px; }
-  .content { padding: 18px 16px 48px; }
-  .topbar { padding: 0 16px; }
+  .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; background: none; }
+  .mobilebar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 52px;
+    padding: 0 12px 0 4px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .mobilebar .brand-net { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu-button {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-content: center;
+    gap: 4px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .menu-button span { display: block; width: 18px; height: 2px; background: var(--text); border-radius: 1px; }
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 50;
+    width: min(300px, 84vw);
+    height: 100dvh;
+    transform: translateX(-102%);
+    transition: transform 0.2s ease;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+  }
+  .menu-open .sidebar { transform: none; }
+  .drawer-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.5); }
+  .menu-open .drawer-backdrop { display: block; }
+  .nav a { padding: 10px 18px 10px 16px; }
+  .nav-group { margin-top: 10px; }
+  .content { padding: 18px 14px 48px; }
+  .topbar { padding: 0 14px; gap: 16px; justify-content: flex-start; height: 40px; white-space: nowrap; overflow-x: auto; }
+  .topbar .stat:last-child { margin-left: auto; }
 }
 
 /* ------------------------------------------------------------------ lamps */
@@ -957,3 +996,78 @@ pre.snippet {
 /* a field the user may look at but not change */
 .field input:disabled, .field select:disabled, .field textarea:disabled { opacity: 0.6; cursor: not-allowed; }
 .locked-area:disabled .field input:disabled, .locked-area:disabled .field select:disabled, .locked-area:disabled .field textarea:disabled { opacity: 1; }
+
+/* ------------------------------------------------------------------ phones */
+
+.only-mobile { display: none; }
+.file-meta { display: none; }
+.file-name { display: flex; flex-direction: column; min-width: 0; }
+.folder-pick { border: 1px solid var(--line); border-radius: var(--radius); background: var(--raise); max-height: 220px; overflow: auto; }
+.folder-pick .path { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); position: sticky; top: 0; background: var(--raise); }
+.folder-pick ul { list-style: none; margin: 0; padding: 4px 0; }
+.folder-pick li { padding: 0; }
+.folder-pick li.muted { padding: 6px 12px; font-size: var(--s-13); }
+.folder-pick li button { width: 100%; text-align: left; background: none; border: 0; color: var(--text); padding: 7px 12px; cursor: pointer; font: inherit; font-family: var(--mono); font-size: var(--s-13); }
+.folder-pick li button:hover { background: var(--panel); }
+.copy-dialog { display: flex; flex-direction: column; gap: 14px; }
+.copy-dialog .tabs { margin-bottom: 0; }
+.action-sheet { display: flex; flex-direction: column; gap: 8px; }
+.action-sheet .btn { width: 100%; height: 44px; justify-content: center; }
+fieldset { min-width: 0; }
+.grid-2 > *, .grid-3 > *, .split > *, .form-block > * { min-width: 0; }
+pre { max-width: 100%; overflow-x: auto; }
+.mapping-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+
+@media (max-width: 900px) {
+  .split, .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
+@media (max-width: 700px) {
+  .hide-mobile { display: none !important; }
+  .only-mobile { display: inline; }
+  button.only-mobile, .btn.only-mobile { display: inline-flex; }
+
+  /* bigger touch targets */
+  .btn { min-height: 40px; }
+  .btn.small { height: auto; min-height: 36px; padding: 0 12px; }
+  input, select, textarea { font-size: 16px; } /* keeps iOS from zooming into fields */
+  .tabs button { padding-left: 12px; padding-right: 12px; white-space: nowrap; }
+
+  .page-head { align-items: stretch; margin-bottom: 16px; }
+  .page-head .titles { min-width: 0; flex-basis: 100%; }
+  .page-head .actions { width: 100%; }
+  .page-head .actions .btn { flex: 1 1 auto; justify-content: center; }
+
+  .modal-backdrop { align-items: flex-end; padding: 0; }
+  .modal, .modal.wide { max-width: none; width: 100%; max-height: 92dvh; border-radius: 12px 12px 0 0; display: flex; flex-direction: column; border-bottom: 0; }
+  .modal-body { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+  .modal-foot { flex-wrap: wrap; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .modal-foot .btn { flex: 1; justify-content: center; }
+
+  .table { font-size: var(--s-13); }
+  .table th, .table td { padding-left: 8px; padding-right: 8px; }
+
+  .file-meta { display: block; color: var(--faint); font-size: 12px; }
+  .file-table td.actions { width: 1%; }
+  .row-menu { width: 40px; padding: 0; justify-content: center; font-size: 18px; }
+  .files > div > .row { gap: 6px; }
+  .files > div > .row .path { flex-basis: 100%; }
+  .selection-bar { position: sticky; bottom: 8px; z-index: 5; flex-wrap: wrap; }
+  .editor-body .cm-editor { max-height: 60vh; }
+
+  /* columns a list can do without on a phone: <table data-mh="3 4"> */
+  .table[data-mh~="1"] > * > tr > :nth-child(1),
+  .table[data-mh~="2"] > * > tr > :nth-child(2),
+  .table[data-mh~="3"] > * > tr > :nth-child(3),
+  .table[data-mh~="4"] > * > tr > :nth-child(4),
+  .table[data-mh~="5"] > * > tr > :nth-child(5),
+  .table[data-mh~="6"] > * > tr > :nth-child(6),
+  .table[data-mh~="7"] > * > tr > :nth-child(7),
+  .table[data-mh~="8"] > * > tr > :nth-child(8),
+  .table[data-mh~="9"] > * > tr > :nth-child(9),
+  .table[data-mh~="10"] > * > tr > :nth-child(10) { display: none; }
+
+  .console-screen { height: 55vh; }
+  .figure { flex-basis: 45%; }
+  .mapping-row { grid-template-columns: 1fr 1fr; }
+}

@@ -86,7 +86,7 @@ export default function Services() {
         </select>
       </div>
       <div className="table-wrap">
-        <table className="table">
+        <table className="table" data-mh="3 4 6 7 8 9">
           <thead>
             <tr>
               <th>Service</th>

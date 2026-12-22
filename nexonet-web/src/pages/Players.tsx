@@ -125,7 +125,7 @@ export default function Players() {
             <input placeholder="Spieler suchen" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 280 }} />
           </div>
           <div className="table-wrap">
-            <table className="table">
+            <table className="table" data-mh="2 4">
               <thead>
                 <tr>
                   <th>Spieler</th>
@@ -252,7 +252,7 @@ function AllPlayers({
         </label>
       </div>
       <div className="table-wrap">
-        <table className="table">
+        <table className="table" data-mh="2">
           <thead>
             <tr>
               <th>Spieler</th>
@@ -335,7 +335,7 @@ function ActivePunishments({
   }
   return (
     <div className="table-wrap">
-      <table className="table">
+      <table className="table" data-mh="5">
         <thead>
           <tr>
             <th>Spieler</th>

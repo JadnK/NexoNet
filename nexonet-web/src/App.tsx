@@ -1,5 +1,5 @@
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useAuth, useCan } from "./auth";
 import { useLive, useLiveStatus } from "./live";
 import type { Service } from "./api";
@@ -34,6 +34,16 @@ function Shell({ children }: { children: ReactNode }) {
   const { canAny } = useCan();
   const services = useLive<Service[]>("services", []);
   const liveInfo = useLiveStatus();
+  const location = useLocation();
+  // On phones the navigation is a drawer; every page change closes it.
+  const [menu, setMenu] = useState(false);
+  useEffect(() => setMenu(false), [location.pathname]);
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
   const connected = liveInfo.connected;
   const running = services.filter((s) => s.state === "RUNNING").length;
   const players = services.filter((s) => s.environment === "VELOCITY" || s.environment === "BUNGEECORD")
@@ -48,8 +58,18 @@ function Shell({ children }: { children: ReactNode }) {
     );
 
   return (
-    <div className="shell">
-      <aside className="sidebar">
+    <div className={`shell${menu ? " menu-open" : ""}`}>
+      <div className="mobilebar">
+        <button className="menu-button" aria-label="Menü öffnen" aria-expanded={menu} onClick={() => setMenu(true)}>
+          <span />
+          <span />
+          <span />
+        </button>
+        <div className="brand-name">NexoNet</div>
+        <span className="brand-net">{status?.networkName}</span>
+      </div>
+      <div className="drawer-backdrop" onClick={() => setMenu(false)} />
+      <aside className="sidebar" aria-label="Navigation">
         <div className="brand">
           <SignalMark />
           <div>
@@ -99,10 +119,12 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="main">
         <header className="topbar">
           <span className="stat">
-            <b>{players}</b> Spieler online
+            <b>{players}</b> Spieler<span className="hide-mobile"> online</span>
           </span>
           <span className="stat">
-            <b>{running}</b> von {services.length} Services laufen
+            <b>{running}</b>
+            <span className="hide-mobile"> von {services.length} Services laufen</span>
+            <span className="only-mobile">/{services.length} Services</span>
           </span>
           <Jobs />
           <span className="stat" title={connected ? "Live-Verbindung steht" : liveInfo.hint}>

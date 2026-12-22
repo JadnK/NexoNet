@@ -34,7 +34,7 @@ export default function Users() {
         }
       />
       <div className="table-wrap">
-        <table className="table">
+        <table className="table" data-mh="2 4 5 6">
           <thead>
             <tr>
               <th>Benutzer</th>
