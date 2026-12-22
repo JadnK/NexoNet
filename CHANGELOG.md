@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.6.1] – 2026-12-22
+
+### Behoben
+- Der Templates-Tab lud langsam, weil NexoNet bei jedem Aufruf alle Templates samt Welten Datei für Datei durchzählte. Jetzt:
+  - werden Größe und Dateizahl einmal gezählt und gemerkt; ältere Zahlen zeigt die Liste sofort und zählt im Hintergrund neu,
+  - wird nach Änderungen im Dateimanager eines Templates neu gezählt,
+  - liest das Zählen jede Datei nur noch einmal statt dreimal.
+- Jeder Seitenaufruf im Panel (Anmeldestatus) hat dieselbe Zählung ausgelöst, obwohl nur die Template-Namen gebraucht wurden; das fällt weg. Mit 40 000 Dateien in den Templates: Templates-Liste 190 ms → 12 ms, Anmeldestatus 160 ms → 5 ms.
+
 ## [2.6.0] – 2026-12-22
 
 ### Neu
