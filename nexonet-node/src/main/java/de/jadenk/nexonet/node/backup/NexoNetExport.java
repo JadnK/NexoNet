@@ -155,9 +155,9 @@ public final class NexoNetExport {
                 }
 
                 progress.step("Templates werden gesichert");
-                for (var template : s.templates().list()) {
-                    SafeFs fs = s.templates().fs(template.name());
-                    local(zip, "templates/" + template.name() + "/", fs, checks);
+                for (String template : s.templates().names()) {
+                    SafeFs fs = s.templates().fs(template);
+                    local(zip, "templates/" + template + "/", fs, checks);
                 }
                 Path custom = s.dataDir().resolve("software").resolve("custom");
                 if (Files.isDirectory(custom, LinkOption.NOFOLLOW_LINKS)) {

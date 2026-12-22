@@ -81,6 +81,10 @@ final class TemplateRoutes {
                 case WRITE -> access.require(Permission.TEMPLATES_EDIT, name);
                 case PLUGINS -> access.require(Permission.TEMPLATES_PLUGINS, name);
             }
+            if (mode != FileRoutes.Mode.READ) {
+                // sizes in the template list are counted again on the next visit
+                s.templates().changed(name);
+            }
             return FileRoutes.local(s.templates().fs(name));
         };
     }

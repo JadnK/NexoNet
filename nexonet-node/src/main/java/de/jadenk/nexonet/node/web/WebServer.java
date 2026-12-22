@@ -254,10 +254,10 @@ public final class WebServer {
         }
         Map<String, List<String>> templates = new java.util.LinkedHashMap<>();
         try {
-            for (de.jadenk.nexonet.node.template.TemplateService.TemplateInfo template : s.templates().list()) {
-                List<String> keys = scoped(access, Permission.Scope.TEMPLATE, template.name());
+            for (String template : s.templates().names()) {
+                List<String> keys = scoped(access, Permission.Scope.TEMPLATE, template);
             if (!keys.isEmpty()) { // names outside the user's reach are not even listed
-                templates.put(template.name(), keys);
+                templates.put(template, keys);
             }
             }
         } catch (java.io.IOException ignored) {
