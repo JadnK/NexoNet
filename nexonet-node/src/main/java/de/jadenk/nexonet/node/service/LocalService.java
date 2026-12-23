@@ -64,6 +64,10 @@ public final class LocalService {
     private volatile int port;
     private volatile boolean stopRequested;
     private volatile boolean killed;
+    /** The console printed the software's shutdown line (/stop in the game or console). */
+    private volatile boolean shutdownSeen;
+    /** The console printed a crash (watchdog, out of memory …); beats {@link #shutdownSeen}. */
+    private volatile boolean crashSeen;
     private volatile long startedAt;
 
     LocalService(LocalServiceHost host, ServiceSpec spec, Path dir) {
@@ -372,6 +376,12 @@ public final class LocalService {
                 if (state == ServiceState.STARTING && isReadyLine(line)) {
                     markRunning("Konsole");
                 }
+                switch (ShutdownWatch.line(spec.environment, line)) {
+                    case STOPPING -> shutdownSeen = true;
+                    case CRASH -> crashSeen = true;
+                    default -> {
+                    }
+                }
             }
         } catch (IOException ignored) {
             // process ended
@@ -440,6 +450,12 @@ public final class LocalService {
             return false;
         }
         String clean = line.replace("\r", "").replace("\n", " ");
+        if (ShutdownWatch.isStopCommand(spec.environment, clean)) {
+            // a stop from the panel console is a stop, not a crash: same path as the stop button
+            console("> " + clean);
+            stop();
+            return true;
+        }
         console("> " + clean);
         return writeCommand(clean);
     }
@@ -462,10 +478,14 @@ public final class LocalService {
     private void onExit(int exitCode) {
         // the process NexoNet started is gone – make sure the server itself is too, before the panel says so
         host.endStrays(spec.name, killed ? 5 : Math.max(5, host.config().services.stopTimeoutSeconds));
-        boolean expected = stopRequested;
-        system("Prozess beendet (Exit-Code " + exitCode + ")" + (killed ? " – erzwungen" : ""));
+        // stopped from the panel, or shut down cleanly from inside (/stop in the game, a plugin calling shutdown)
+        boolean fromInside = !stopRequested && shutdownSeen && !crashSeen && exitCode == 0;
+        boolean expected = stopRequested || fromInside;
+        system("Prozess beendet (Exit-Code " + exitCode + ")" + (killed ? " – erzwungen" : "")
+                + (fromInside ? " – vom Server selbst gestoppt" : ""));
         finish(expected ? ServiceState.STOPPED : ServiceState.CRASHED, exitCode,
-                expected ? null : "Unerwartet beendet (Exit-Code " + exitCode + ")");
+                expected ? (fromInside ? "Auf dem Server gestoppt (/stop)" : null)
+                        : "Unerwartet beendet (Exit-Code " + exitCode + ")");
     }
 
     private void finish(ServiceState finalState, Integer exitCode, String message) {
