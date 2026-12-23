@@ -130,7 +130,9 @@ with os.fdopen(fd, "w") as f:
 EOF
   fi
 fi
-chown -R nexonet:nexonet "$DIR"
+# Everything belongs to nexonet – except the data of the database container: it belongs to the database's own
+# user inside the container, and taking it away breaks MariaDB/PostgreSQL ("Permission denied").
+find "$DIR" -path "$DIR/database/*" -prune -o -exec chown -h nexonet:nexonet {} +
 chmod 750 "$DIR"
 
 if [ "$RUNAS" -eq 1 ]; then

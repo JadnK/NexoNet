@@ -325,7 +325,10 @@ public final class NetworkDatabase {
             if (state == null) {
                 lastError = "Container " + container + " fehlt";
                 LOG.warn("Datenbank-Container {} fehlt – im Panel unter Datenbank neu erstellen", container);
-            } else if (!state.equals("running")) {
+                return;
+            }
+            repairOwnership();
+            if (!"running".equals(Docker.state(container))) {
                 Docker.Result r = Docker.run(Duration.ofMinutes(1), "start", container);
                 if (!r.ok()) {
                     lastError = r.output();
@@ -335,6 +338,59 @@ public final class NetworkDatabase {
         }, "nexonet-netdb-start");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** User the database runs as inside its container; its data folder must belong to it. */
+    private static String containerUser(Kind kind) {
+        return kind == Kind.MARIADB ? "mysql" : "postgres";
+    }
+
+    /**
+     * The data folder of the managed container must belong to the database's user inside the container. A
+     * {@code chown -R nexonet /opt/nexonet} (older install.sh) takes it away, and MariaDB/Postgres then fail with
+     * "Permission denied" – at the latest on their next start. Gives it back, through Docker, which may do that.
+     *
+     * @return true if something had to be repaired
+     */
+    public synchronized boolean repairOwnership() {
+        if (mode() != Mode.MANAGED) {
+            return false;
+        }
+        Kind kind = kind();
+        String user = containerUser(kind);
+        String check = "if [ -n \"$(find " + kind.dataPath + " ! -user " + user + " -print -quit)\" ]; then chown -R "
+                + user + ":" + user + " " + kind.dataPath + " && echo REPAIRED; fi";
+        boolean running = "running".equals(Docker.state(kind.container));
+        Docker.Result r = running
+                ? Docker.run(Duration.ofMinutes(5), "exec", "-u", "0", kind.container, "sh", "-c", check)
+                // not running (maybe because of exactly this): a throwaway container of the same image does it
+                : Docker.run(Duration.ofMinutes(5), "run", "--rm", "-u", "0", "-v", dataFolder() + ":" + kind.dataPath,
+                        "--entrypoint", "sh", kind.image, "-c", check);
+        if (!r.ok()) {
+            LOG.warn("Besitzrechte des Datenbank-Ordners nicht prüfbar: {}", last(r.output()));
+            return false;
+        }
+        if (!r.output().contains("REPAIRED")) {
+            return false;
+        }
+        LOG.warn("Der Datenbank-Ordner {} gehörte nicht mehr dem Datenbank-Benutzer {} im Container – repariert", dataFolder(), user);
+        if (running) {
+            Docker.run(Duration.ofMinutes(2), "restart", kind.container);
+            waitUntilReady();
+        }
+        return true;
+    }
+
+    private void waitUntilReady() {
+        long until = System.currentTimeMillis() + 60_000;
+        while (System.currentTimeMillis() < until) {
+            try {
+                test();
+                return;
+            } catch (IllegalStateException e) {
+                sleep(2000);
+            }
+        }
     }
 
     public void stopManaged() {
@@ -612,6 +668,19 @@ public final class NetworkDatabase {
 
     /** Creates another database the network user may use, e.g. one just for LuckPerms. */
     public void createDatabase(String name) {
+        try {
+            createDatabaseOnce(name);
+        } catch (IllegalStateException e) {
+            // "Can't get stat of './x' (Errcode: 13 …)": the data folder lost its owner – repair and try once more
+            if (e.getMessage() != null && e.getMessage().contains("Errcode: 13") && repairOwnership()) {
+                createDatabaseOnce(name);
+            } else {
+                throw e;
+            }
+        }
+    }
+
+    private void createDatabaseOnce(String name) {
         if (name == null || !name.matches(NAME_PATTERN)) {
             throw new IllegalArgumentException("Name: Kleinbuchstaben, Zahlen und _, beginnt mit einem Buchstaben");
         }
@@ -653,6 +722,13 @@ public final class NetworkDatabase {
         } catch (SQLException e) {
             String reason = readable(e);
             String raw = e.getMessage() == null ? "" : e.getMessage();
+            if (raw.contains("Errcode: 13")) {
+                throw new IllegalStateException("Der Datenbank-Server darf in seinem Datenordner nicht schreiben ("
+                        + raw.lines().findFirst().orElse(raw) + "). " + (mode() == Mode.MANAGED
+                        ? "Der Ordner " + dataFolder() + " muss dem Benutzer " + containerUser(access.kind())
+                                + " im Container gehören."
+                        : "Prüfe die Besitzrechte des Datenordners auf dem Datenbank-Server."));
+            }
             if (reason.contains("Rechte") || raw.contains("denied") || raw.contains("permission")) {
                 String who = admin.user();
                 throw new IllegalStateException("Der Benutzer " + who + " darf keine Datenbanken anlegen. "
