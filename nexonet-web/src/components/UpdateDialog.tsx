@@ -46,6 +46,13 @@ export function ReleaseNotes({ text }: { text: string }) {
  * Asks admins to install a new NexoNet release as soon as one is available, then follows the
  * download and restart and reloads the panel on the new version.
  */
+/** An update that already runs (the panel was reloaded or re-rendered meanwhile) is followed, not offered again. */
+function phaseOf(info: UpdateInfo): Phase | null {
+  if (info.state === "DOWNLOADING") return "installing";
+  if (info.state === "RESTARTING") return "restarting";
+  return null;
+}
+
 export default function UpdateDialog() {
   const { can } = useCan();
   const allowed = can("settings.manage");
@@ -63,8 +70,12 @@ export default function UpdateDialog() {
           current = await api.post<UpdateInfo>("/api/system/update/check");
         }
         setInfo(current);
-        if (current.available && current.latest && !dismissedFor(current.latest)) {
-          setPhase("ask");
+        const running = phaseOf(current);
+        if (running) {
+          setPhase(running);
+          setOpen(true);
+        } else if (current.available && current.latest && !dismissedFor(current.latest)) {
+          setPhase((phase) => (phase === "installing" || phase === "restarting" || phase === "done" ? phase : "ask"));
           setOpen(true);
         }
       } catch {
@@ -76,7 +87,7 @@ export default function UpdateDialog() {
         .get<UpdateInfo>("/api/system/update")
         .then((current) => {
           setInfo(current);
-          setPhase("ask");
+          setPhase(phaseOf(current) ?? "ask");
           setOpen(true);
         })
         .catch(fail);
