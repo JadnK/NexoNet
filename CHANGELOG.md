@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.7.2] – 2026-12-23
+
+### Behoben
+- Die von NexoNet betriebene Datenbank (Docker) konnte keine Datenbanken mehr anlegen („Can't get stat of './…' (Errcode: 13 Permission denied)“) und wäre beim nächsten Neustart des Containers nicht mehr hochgekommen. Ursache: `install.sh` setzte bei jedem Lauf `chown -R nexonet` auf den ganzen NexoNet-Ordner, auch auf die Datenbank-Daten, die dem Datenbank-Benutzer im Container gehören müssen.
+  - `install.sh` lässt `database/` jetzt in Ruhe.
+  - NexoNet prüft die Besitzrechte beim Start und repariert sie über Docker (auch wenn der Container deswegen nicht mehr startet); beim Anlegen einer Datenbank ebenso, falls der Fehler auftritt.
+- Update im Panel: Wurde das Panel während des Downloads oder Neustarts neu aufgebaut oder neu geladen, bot es das Update wieder zum Installieren an, statt auf den Neustart zu warten und dann neu zu laden. Ein laufendes Update wird jetzt weiter verfolgt.
+
 ## [2.7.1] – 2026-12-23
 
 ### Behoben
