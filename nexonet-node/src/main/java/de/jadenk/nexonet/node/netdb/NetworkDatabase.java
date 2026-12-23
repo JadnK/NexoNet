@@ -432,7 +432,17 @@ public final class NetworkDatabase {
         Connection c;
         if (a.kind() == Kind.MARIADB) {
             props.setProperty("connectTimeout", "5000");
-            c = new org.mariadb.jdbc.Driver().connect("jdbc:mariadb://" + a.host() + ":" + a.port() + "/" + database, props);
+            String url = "jdbc:mariadb://" + a.host() + ":" + a.port() + "/" + database;
+            try {
+                c = new org.mariadb.jdbc.Driver().connect(url, props);
+            } catch (SQLException e) {
+                // newer drivers insist on TLS; a server without it (local, own network) is used like the mysql client does
+                if (e.getMessage() == null || !e.getMessage().contains("ssl not enabled in the server")) {
+                    throw e;
+                }
+                props.setProperty("sslMode", "disable");
+                c = new org.mariadb.jdbc.Driver().connect(url, props);
+            }
         } else {
             props.setProperty("connectTimeout", "5");
             props.setProperty("loginTimeout", "5");
@@ -445,7 +455,7 @@ public final class NetworkDatabase {
         return c;
     }
 
-    private static String readable(SQLException e) {
+    static String readable(SQLException e) {
         String m = e.getMessage() == null ? e.toString() : e.getMessage();
         if (m.contains("Access denied") || m.contains("password authentication failed")) {
             return "Benutzer oder Passwort falsch";
@@ -458,6 +468,36 @@ public final class NetworkDatabase {
             return "Die Datenbank gibt es auf dem Server nicht";
         }
         return m.lines().findFirst().orElse(m);
+    }
+
+    /**
+     * A connection as the admin user to {@code database}, one of {@link #databases()}. For browsing and editing data in
+     * the panel; the caller closes it.
+     */
+    public Connection connect(String database) throws SQLException {
+        Access access = access().orElseThrow(() -> new IllegalStateException("Keine Datenbank eingerichtet"));
+        if (!databases().contains(database)) {
+            throw new IllegalArgumentException("Datenbank " + database + " gibt es nicht");
+        }
+        return open(admin(access), database);
+    }
+
+    /** Drops a database (not the main database NexoNet hands out). */
+    public void dropDatabase(String name) {
+        Access access = access().orElseThrow(() -> new IllegalStateException("Keine Datenbank eingerichtet"));
+        if (!databases().contains(name)) {
+            throw new IllegalArgumentException("Datenbank " + name + " gibt es nicht");
+        }
+        if (name.equals(access.database())) {
+            throw new IllegalArgumentException("Die Netzwerk-Datenbank " + name + " kann nicht gelöscht werden – Plugins nutzen sie");
+        }
+        try (Connection c = open(admin(access), access.kind() == Kind.MARIADB ? "" : access.database());
+             Statement st = c.createStatement()) {
+            st.execute(access.kind() == Kind.MARIADB ? "DROP DATABASE `" + name.replace("`", "``") + "`"
+                    : "DROP DATABASE \"" + name.replace("\"", "\"\"") + "\" WITH (FORCE)");
+        } catch (SQLException e) {
+            throw new IllegalStateException(readable(e));
+        }
     }
 
     /** Databases on the server (without system databases). */
