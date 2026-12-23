@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.7.0] – 2026-12-23
+
+### Neu
+- Datenbank-Bereich zeigt den Inhalt: Klick auf eine Datenbank listet ihre Tabellen (mit geschätzter Zeilenzahl und Größe), Klick auf eine Tabelle zeigt die Zeilen.
+  - Blättern (50 pro Seite), nach jeder Spalte sortieren, in allen Spalten suchen.
+  - Zeilen bearbeiten, anlegen und löschen; NULL setzen; Standard- und Auto-Werte bleibt der Datenbank überlassen. Geändert wird immer genau eine Zeile über ihren Primärschlüssel – ohne Schlüssel nur ansehen.
+  - Struktur-Ansicht (Spalten, Typen, Schlüssel, Standardwerte), CSV-Download, Tabelle leeren oder löschen (mit Namens-Bestätigung).
+  - SQL-Konsole pro Datenbank (eine Anweisung, bis 1000 Ergebniszeilen, 60 s Zeitlimit).
+  - Datenbanken löschen (außer der Netzwerk-Datenbank, die Plugins nutzen).
+  - Änderungen, SQL-Anweisungen (außer reinen Abfragen) und Exporte stehen im Protokoll. Recht: `database.manage`.
+  - Geht mit MariaDB/MySQL und PostgreSQL (auch Tabellen in anderen Schemas).
+
+### Behoben
+- Externe MariaDB/MySQL ohne TLS ließ sich nicht verbinden („ssl not enabled in the server“); NexoNet fällt dann auf eine unverschlüsselte Verbindung zurück, wie der mysql-Client.
+- Release- und Build-Workflow scheiterten an „429 Too Many Requests“ von Maven Central: Auf GitHub Actions lädt Gradle zuerst vom Google-Spiegel von Maven Central und wiederholt fehlgeschlagene Downloads.
+
 ## [2.6.2] – 2026-12-23
 
 ### Behoben
