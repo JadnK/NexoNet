@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.6.2] – 2026-12-23
+
+### Behoben
+- `/stop` im Spiel oder in der Server-Konsole galt als Absturz (rote Meldung, Discord-Warnung, Absturz-Zähler). NexoNet erkennt jetzt am Konsolen-Log, dass der Server sauber heruntergefahren ist („Stopping server“, bei Velocity „Shutting down the proxy“, bei BungeeCord „Closing listener“), und meldet „Auf dem Server gestoppt (/stop)“. Watchdog-Abstürze und „OutOfMemoryError“ zählen weiter als Absturz.
+- `stop`, `restart` (Velocity: `shutdown`/`end`, BungeeCord: `end`) in der Panel-Konsole laufen jetzt wie der Stopp-Knopf, inklusive Stop-Timeout.
+
 ## [2.6.1] – 2026-12-22
 
 ### Behoben
