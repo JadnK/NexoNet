@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.7.1] – 2026-12-23
+
+### Behoben
+- „Dem Datenbank-Benutzer fehlt das Recht, Datenbanken anzulegen“ sagte nicht, welcher Benutzer und was zu tun ist. Jetzt steht der Benutzer, die Meldung der Datenbank und der passende Befehl da (MariaDB: `GRANT ALL PRIVILEGES ON *.* …`, PostgreSQL: `ALTER USER … CREATEDB`).
+- Bei MariaDB bekam der Plugin-Benutzer Rechte auf neue Datenbanken nur als `'user'@'%'` – gab es ihn nur für `localhost` o. Ä., schlug das Anlegen fehl. Jetzt bekommt jeder Host-Eintrag des Benutzers die Rechte.
+
+### Neu
+- Eigene Datenbank: optionaler Admin-Zugang (z. B. root) unter „Datenbanken“. Damit legt NexoNet Datenbanken an und löscht sie; Plugins bekommen weiter den normalen Benutzer. Der Zugang wird vor dem Speichern getestet.
+
 ## [2.7.0] – 2026-12-23
 
 ### Neu
