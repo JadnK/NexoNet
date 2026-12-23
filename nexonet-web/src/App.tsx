@@ -24,6 +24,8 @@ import Roles from "./pages/Roles";
 import Audit from "./pages/Audit";
 import Settings from "./pages/Settings";
 import DatabasePage from "./pages/Database";
+import DatabaseBrowse from "./pages/DatabaseBrowse";
+import DatabaseTable from "./pages/DatabaseTable";
 import Account from "./pages/Account";
 import Backups from "./pages/Backups";
 import DiscordPage from "./pages/Discord";
@@ -185,6 +187,8 @@ export default function App() {
         <Route path="/audit" element={<Audit />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/database" element={<DatabasePage />} />
+        <Route path="/database/:db" element={<DatabaseBrowse />} />
+        <Route path="/database/:db/:table" element={<DatabaseTable />} />
         <Route path="/backups" element={<Backups />} />
         <Route path="/discord" element={<DiscordPage />} />
         <Route path="/account" element={<Account />} />

@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Check, CopyField, Field, Lamp, Loading, Notice, PageHeader, useFeedback, useLoad } from "../ui";
@@ -356,17 +357,20 @@ export default function DatabasePage() {
             <div className="explain">
               <h2>Datenbanken</h2>
               <p>
-                Plugins können sich <code>{data.database}</code> teilen – die meisten nutzen eigene Tabellennamen. Wer eine eigene
+                Klick auf eine Datenbank zeigt ihre Tabellen und Daten – dort lassen sich Zeilen bearbeiten, SQL ausführen und
+                Tabellen als CSV laden. Plugins können sich <code>{data.database}</code> teilen – die meisten nutzen eigene Tabellennamen. Wer eine eigene
                 möchte, legt sie hier an; der Benutzer {data.user} darf sie nutzen.
               </p>
             </div>
             <div className="fields">
               {data.databases && data.databases.length > 0 && (
-                <div className="row">
+                <div className="db-list">
                   {data.databases.map((name) => (
-                    <span key={name} className="tag mono">
-                      {name}
-                    </span>
+                    <Link key={name} to={`/database/${encodeURIComponent(name)}`} className="db-link">
+                      <span className="mono">{name}</span>
+                      {name === data.database && <span className="muted small">Netzwerk-Datenbank</span>}
+                      <span className="open">Öffnen</span>
+                    </Link>
                   ))}
                 </div>
               )}

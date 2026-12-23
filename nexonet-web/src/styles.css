@@ -997,6 +997,34 @@ pre.snippet {
 .field input:disabled, .field select:disabled, .field textarea:disabled { opacity: 0.6; cursor: not-allowed; }
 .locked-area:disabled .field input:disabled, .locked-area:disabled .field select:disabled, .locked-area:disabled .field textarea:disabled { opacity: 1; }
 
+/* ------------------------------------------------------------------ database browser */
+
+.db-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 12px; }
+.db-link { display: flex; align-items: baseline; gap: 12px; padding: 11px 14px; color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line-soft); }
+.db-link:last-child { border-bottom: 0; }
+.db-link:hover { background: var(--raise); }
+.db-link .open { margin-left: auto; color: var(--faint); font-size: var(--s-13); white-space: nowrap; }
+.db-link:hover .open { color: var(--text); }
+.data-grid td { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--s-13); }
+.data-grid td.null { color: var(--faint); font-style: italic; }
+.data-grid td.cut { color: var(--muted); }
+.data-grid th { white-space: nowrap; vertical-align: bottom; }
+.data-grid th .sort { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.data-grid th .pk { color: var(--yellow); margin-right: 4px; }
+.data-grid th .col-type { display: block; font-weight: 400; color: var(--faint); font-family: var(--mono); font-size: 11px; }
+.data-grid tr.clickable { cursor: pointer; }
+.data-grid tr.clickable:hover td { background: var(--raise); }
+.grid-tools { margin-bottom: 12px; align-items: center; }
+.grid-tools input[type=search] { min-width: 220px; flex: 0 1 320px; }
+.sql-console { display: flex; flex-direction: column; gap: 12px; }
+.sql-console textarea { width: 100%; min-height: 130px; resize: vertical; }
+.row-editor { display: flex; flex-direction: column; gap: 14px; }
+.cell-field { display: flex; flex-direction: column; gap: 5px; }
+.cell-field input, .cell-field textarea { width: 100%; }
+.cell-field .readonly { padding: 8px 10px; background: var(--raise); border: 1px solid var(--line-soft); border-radius: var(--radius); word-break: break-all; max-height: 160px; overflow: auto; font-size: var(--s-13); }
+.link-btn { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font: inherit; }
+.link-btn:hover { color: var(--text); }
+
 /* ------------------------------------------------------------------ phones */
 
 .only-mobile { display: none; }
@@ -1070,4 +1098,7 @@ pre { max-width: 100%; overflow-x: auto; }
   .console-screen { height: 55vh; }
   .figure { flex-basis: 45%; }
   .mapping-row { grid-template-columns: 1fr 1fr; }
+  .grid-tools input[type=search] { flex-basis: 100%; min-width: 0; }
+  .db-link .open { display: none; }
+  .data-grid td { max-width: 180px; }
 }
