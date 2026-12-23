@@ -103,6 +103,19 @@ final class DatabaseRoutes {
             ctx.json(status(false));
         });
 
+        // separate admin login for an external database (create/drop databases), blank user removes it
+        app.put("/api/database/admin", ctx -> {
+            AccessContext access = Api.access(ctx);
+            access.require(Permission.DATABASE_MANAGE);
+            JsonNode b = Api.body(ctx);
+            valid(() -> {
+                s.netdb().setAdmin(b.path("user").asText(""), b.path("password").asText(""));
+                return null;
+            });
+            s.audit().log(access, "database.admin", b.path("user").asText(""));
+            ctx.json(status(false));
+        });
+
         // ---------------------------------------------------------------- contents: tables, rows, SQL
 
         app.post("/api/database/databases/{db}/drop", ctx -> {
@@ -297,6 +310,7 @@ final class DatabaseRoutes {
         out.put("container", db.container());
         out.put("containerState", db.containerState());
         out.put("dataFolder", db.dataFolder());
+        out.put("adminUser", db.adminUser());
         db.access().ifPresent(a -> {
             out.put("kind", a.kind().id);
             out.put("host", a.host());

@@ -24,6 +24,7 @@ interface DatabaseStatus {
   version?: string;
   testError?: string;
   databases?: string[];
+  adminUser?: string;
   tasks: { name: string; proxy: boolean; access: boolean }[];
 }
 
@@ -62,6 +63,7 @@ export default function DatabasePage() {
   const [password, setPassword] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [working, setWorking] = useState(false);
+  const [admin, setAdmin] = useState({ user: "", password: "" });
 
   const data = status.data;
   const busy = data?.busy;
@@ -388,6 +390,50 @@ export default function DatabasePage() {
                   Anlegen
                 </button>
               </div>
+              {data.mode === "EXTERNAL" && (
+                <div className="admin-login">
+                  <p className="muted small">
+                    {data.adminUser
+                      ? `Datenbanken anlegen und löschen läuft über den Admin-Zugang ${data.adminUser}; Plugins bekommen weiter ${data.user}.`
+                      : `Darf ${data.user} keine Datenbanken anlegen, hier einen Admin-Zugang (z. B. root) eintragen. Plugins bekommen weiter ${data.user}.`}
+                  </p>
+                  <div className="row" style={{ flexWrap: "wrap" }}>
+                    <input
+                      placeholder={data.adminUser || "Admin-Benutzer"}
+                      value={admin.user}
+                      autoComplete="off"
+                      onChange={(e) => setAdmin({ ...admin, user: e.target.value })}
+                    />
+                    <input
+                      type="password"
+                      placeholder="Passwort"
+                      value={admin.password}
+                      autoComplete="new-password"
+                      onChange={(e) => setAdmin({ ...admin, password: e.target.value })}
+                    />
+                    <button
+                      className="btn"
+                      disabled={working || !admin.user || !admin.password}
+                      onClick={async () => {
+                        if (await run(() => api.put<DatabaseStatus>("/api/database/admin", admin), "Admin-Zugang gespeichert")) {
+                          setAdmin({ user: "", password: "" });
+                        }
+                      }}
+                    >
+                      Speichern
+                    </button>
+                    {data.adminUser && (
+                      <button
+                        className="btn ghost"
+                        disabled={working}
+                        onClick={() => run(() => api.put<DatabaseStatus>("/api/database/admin", { user: "" }), "Admin-Zugang entfernt")}
+                      >
+                        Entfernen
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </>

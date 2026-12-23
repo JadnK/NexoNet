@@ -457,6 +457,9 @@ public final class NetworkDatabase {
 
     static String readable(SQLException e) {
         String m = e.getMessage() == null ? e.toString() : e.getMessage();
+        if (m.contains("Access denied") && m.contains("to database")) {
+            return "Dem Benutzer fehlen Rechte: " + m.lines().findFirst().orElse(m);
+        }
         if (m.contains("Access denied") || m.contains("password authentication failed")) {
             return "Benutzer oder Passwort falsch";
         }
@@ -498,6 +501,31 @@ public final class NetworkDatabase {
         } catch (SQLException e) {
             throw new IllegalStateException(readable(e));
         }
+    }
+
+    /** Admin user for creating and dropping databases, when the plugins' user may not; only for an own server. */
+    public String adminUser() {
+        return mode() == Mode.EXTERNAL ? settings.get("netdb.adminUser") : "";
+    }
+
+    /** Sets (or with a blank user removes) a separate admin login for an external database; it is tested first. */
+    public synchronized void setAdmin(String user, String password) {
+        Access access = access().orElseThrow(() -> new IllegalStateException("Keine Datenbank eingerichtet"));
+        if (mode() != Mode.EXTERNAL) {
+            throw new IllegalArgumentException("Nur bei einer eigenen Datenbank – die von NexoNet hat schon einen Admin");
+        }
+        if (user == null || user.isBlank()) {
+            settings.remove("netdb.adminUser");
+            settings.remove("netdb.adminPassword");
+            return;
+        }
+        if (user.length() > 64 || password == null || password.length() > 256) {
+            throw new IllegalArgumentException("Benutzer und Passwort angeben");
+        }
+        test(new Access(access.kind(), settings.get("netdb.host"), access.port(), access.database(), user.trim(), password),
+                null, null);
+        settings.set("netdb.adminUser", user.trim());
+        settings.set("netdb.adminPassword", password);
     }
 
     /** Databases on the server (without system databases). */
@@ -594,7 +622,25 @@ public final class NetworkDatabase {
             if (access.kind() == Kind.MARIADB) {
                 st.execute("CREATE DATABASE IF NOT EXISTS `" + name + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
                 if (!admin.user().equals(access.user())) {
-                    st.execute("GRANT ALL PRIVILEGES ON `" + name + "`.* TO '" + access.user().replace("'", "") + "'@'%'");
+                    // the plugins' user may exist for several hosts ('%', 'localhost', …): grant every one of them
+                    List<String> hosts = new ArrayList<>();
+                    try (java.sql.PreparedStatement ps = c.prepareStatement("SELECT Host FROM mysql.user WHERE User = ?")) {
+                        ps.setString(1, access.user());
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                hosts.add(rs.getString(1));
+                            }
+                        }
+                    } catch (SQLException e) {
+                        hosts.add("%");
+                    }
+                    if (hosts.isEmpty()) {
+                        hosts.add("%");
+                    }
+                    for (String host : hosts) {
+                        st.execute("GRANT ALL PRIVILEGES ON `" + name + "`.* TO '" + access.user().replace("'", "")
+                                + "'@'" + host.replace("'", "") + "'");
+                    }
                 }
             } else {
                 try (ResultSet rs = st.executeQuery("SELECT 1 FROM pg_database WHERE datname = '" + name + "'")) {
@@ -606,8 +652,16 @@ public final class NetworkDatabase {
             }
         } catch (SQLException e) {
             String reason = readable(e);
-            throw new IllegalStateException(reason.contains("denied") || reason.contains("permission")
-                    ? "Dem Datenbank-Benutzer fehlt das Recht, Datenbanken anzulegen" : reason);
+            String raw = e.getMessage() == null ? "" : e.getMessage();
+            if (reason.contains("Rechte") || raw.contains("denied") || raw.contains("permission")) {
+                String who = admin.user();
+                throw new IllegalStateException("Der Benutzer " + who + " darf keine Datenbanken anlegen. "
+                        + (access.kind() == Kind.MARIADB
+                                ? "Auf dem Datenbank-Server: GRANT ALL PRIVILEGES ON *.* TO '" + who + "'@'%'; – oder unten einen Admin-Zugang eintragen."
+                                : "Auf dem Datenbank-Server: ALTER USER \"" + who + "\" CREATEDB; – oder unten einen Admin-Zugang eintragen.")
+                        + " (" + raw.lines().findFirst().orElse(raw) + ")");
+            }
+            throw new IllegalStateException(reason);
         }
     }
 

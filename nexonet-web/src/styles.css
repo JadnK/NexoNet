@@ -999,6 +999,8 @@ pre.snippet {
 
 /* ------------------------------------------------------------------ database browser */
 
+.admin-login { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.admin-login input { flex: 1 1 160px; min-width: 0; }
 .db-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 12px; }
 .db-link { display: flex; align-items: baseline; gap: 12px; padding: 11px 14px; color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line-soft); }
 .db-link:last-child { border-bottom: 0; }
