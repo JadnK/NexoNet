@@ -200,6 +200,7 @@ public final class LocalService {
                 throw new AbortedException();
             }
             PlatformConfigurer.configure(spec, dir, bindHost, port, this::system, keepExisting);
+            LuckPermsStorage.apply(spec, dir, this::system);
             if (spec.environment.bridge()) {
                 Path plugins = dir.resolve("plugins");
                 Files.createDirectories(plugins);

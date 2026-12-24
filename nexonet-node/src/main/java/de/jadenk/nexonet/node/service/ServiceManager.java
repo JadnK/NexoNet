@@ -747,6 +747,10 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         spec.persistentPaths = new ArrayList<>(task.persistentPaths);
         spec.env = new java.util.LinkedHashMap<>(task.environmentVariables);
         de.jadenk.nexonet.node.netdb.NetworkDatabase netdb = networkDatabase;
+        if (netdb != null && "true".equals(settings.get(LuckPermsStorage.SETTING))) {
+            netdb.access().ifPresent(a -> spec.luckpermsStorage = new java.util.LinkedHashMap<>(
+                    LuckPermsStorage.values(a.kind().id, a.address(), a.database(), a.user(), a.password())));
+        }
         if (task.databaseAccess && netdb != null) {
             netdb.access().ifPresent(access -> {
                 spec.env.putAll(de.jadenk.nexonet.node.netdb.NetworkDatabase.environment(access));

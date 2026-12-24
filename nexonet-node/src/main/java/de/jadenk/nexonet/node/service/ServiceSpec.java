@@ -42,4 +42,6 @@ public final class ServiceSpec {
     public Map<String, String> env = new LinkedHashMap<>();
     /** %nexonet_db_…% values for config files; empty if the task has no database access. */
     public Map<String, String> placeholders = new LinkedHashMap<>();
+    /** Network database for LuckPerms' storage (Ränge → LuckPerms auf Netzwerk-DB); empty = leave LuckPerms alone. */
+    public Map<String, String> luckpermsStorage = new LinkedHashMap<>();
 }

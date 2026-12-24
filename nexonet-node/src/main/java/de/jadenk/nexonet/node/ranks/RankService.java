@@ -165,6 +165,131 @@ public final class RankService {
         return new Group(name, clean, now);
     }
 
+    /** What an import did (or would do): one entry per rank. */
+    public record ImportEntry(String name, String source, String action, int nodes, int added, int removed,
+                              List<String> warnings, String error) {
+    }
+
+    /**
+     * Takes over ranks read from YAML. merge keeps a rank's existing entries and adds the file's (the file wins
+     * where both set the same permission); replace makes the rank exactly what the file says. With dryRun nothing
+     * is written. One broadcast at the end, so all servers get the whole import at once.
+     */
+    public List<ImportEntry> importGroups(List<RankYaml.Parsed> parsed, boolean replace, boolean dryRun) {
+        Map<String, RankYaml.Parsed> byName = new LinkedHashMap<>();
+        List<ImportEntry> result = new ArrayList<>();
+        for (RankYaml.Parsed p : parsed) {
+            String name;
+            try {
+                name = groupName(p.name());
+            } catch (IllegalArgumentException e) {
+                result.add(new ImportEntry(p.name(), p.source(), "error", 0, 0, 0, p.warnings(), e.getMessage()));
+                continue;
+            }
+            RankYaml.Parsed previous = byName.put(name, p);
+            if (previous != null) {
+                List<RankNode> both = new ArrayList<>(previous.nodes());
+                both.addAll(p.nodes());
+                List<String> warnings = new ArrayList<>(previous.warnings());
+                warnings.addAll(p.warnings());
+                warnings.add("kommt in " + previous.source() + " und " + p.source() + " vor – zusammengeführt");
+                byName.put(name, new RankYaml.Parsed(name, both, previous.source(), warnings));
+            }
+        }
+        Map<String, List<RankNode>> toWrite = new LinkedHashMap<>();
+        for (Map.Entry<String, RankYaml.Parsed> e : byName.entrySet()) {
+            String name = e.getKey();
+            RankYaml.Parsed p = e.getValue();
+            List<String> warnings = new ArrayList<>(p.warnings());
+            List<RankNode> incoming = new ArrayList<>();
+            for (RankNode node : p.nodes()) {
+                Map<String, String> contexts = new TreeMap<>(node.contexts() == null ? Map.of() : node.contexts());
+                // LuckPerms writes server=global for "everywhere"
+                contexts.entrySet().removeIf(c -> c.getKey().equals("server") && c.getValue().equalsIgnoreCase("global")
+                        || c.getKey().equals("world") && c.getValue().equalsIgnoreCase("global"));
+                RankNode clean = new RankNode(node.key(), node.value(), contexts, node.expiry());
+                if (clean.key() != null && clean.key().equalsIgnoreCase("group." + name)) {
+                    warnings.add("erbt von sich selbst – übersprungen");
+                    continue;
+                }
+                try {
+                    incoming.addAll(validate(List.of(clean)));
+                } catch (IllegalArgumentException ex) {
+                    warnings.add(ex.getMessage() + " – übersprungen");
+                }
+            }
+            Optional<Group> existing = group(name);
+            List<RankNode> current = existing.map(Group::nodes).orElse(List.of());
+            List<RankNode> target;
+            if (replace || existing.isEmpty()) {
+                target = incoming;
+            } else {
+                // Single-value settings from the file win: weight, a prefix/suffix of the same priority, a meta key.
+                java.util.Set<String> replaced = new java.util.HashSet<>();
+                for (RankNode n : incoming) {
+                    String slot = slot(n);
+                    if (slot != null) {
+                        replaced.add(slot);
+                    }
+                }
+                Map<String, RankNode> merged = new LinkedHashMap<>();
+                for (RankNode n : current) {
+                    String slot = slot(n);
+                    if (slot != null && replaced.contains(slot)) {
+                        continue;
+                    }
+                    merged.put(n.key().toLowerCase(Locale.ROOT) + "|" + n.contexts(), n);
+                }
+                for (RankNode n : incoming) {
+                    merged.put(n.key().toLowerCase(Locale.ROOT) + "|" + n.contexts(), n);
+                }
+                target = new ArrayList<>(merged.values());
+            }
+            String error = null;
+            try {
+                target = validate(target);
+            } catch (IllegalArgumentException ex) {
+                error = ex.getMessage();
+            }
+            java.util.Set<RankNode> before = new java.util.HashSet<>(current);
+            java.util.Set<RankNode> after = new java.util.HashSet<>(target);
+            int added = (int) target.stream().filter(n -> !before.contains(n)).count();
+            int removed = (int) current.stream().filter(n -> !after.contains(n)).count();
+            String action = error != null ? "error" : existing.isEmpty() ? "create"
+                    : added == 0 && removed == 0 ? "unchanged" : "update";
+            result.add(new ImportEntry(name, p.source(), action, target.size(), added, removed, warnings, error));
+            if (error == null && !action.equals("unchanged")) {
+                toWrite.put(name, target);
+            }
+        }
+        if (!dryRun && !toWrite.isEmpty()) {
+            long now = System.currentTimeMillis();
+            for (Map.Entry<String, List<RankNode>> e : toWrite.entrySet()) {
+                db.update("INSERT INTO rank_groups (name, nodes, updated_at) VALUES (?, ?, ?) "
+                        + "ON CONFLICT(name) DO UPDATE SET nodes = excluded.nodes, updated_at = excluded.updated_at",
+                        e.getKey(), Json.write(e.getValue()), now);
+            }
+            broadcast();
+        }
+        return result;
+    }
+
+    /** weight / prefix.P / suffix.P / meta.key (with contexts) – entries where a rank has one value; else null. */
+    static String slot(RankNode n) {
+        String key = n.key();
+        String base = null;
+        if (key.startsWith("weight.")) {
+            base = "weight";
+        } else if (key.startsWith("prefix.") || key.startsWith("suffix.")) {
+            int dot = key.indexOf('.', 7);
+            base = dot > 0 ? key.substring(0, dot) : null;
+        } else if (key.startsWith("meta.")) {
+            int dot = key.indexOf('.', 5);
+            base = dot > 5 ? key.substring(0, dot) : null;
+        }
+        return base == null ? null : base.toLowerCase(Locale.ROOT) + "|" + n.contexts();
+    }
+
     public void deleteGroup(String rawName) {
         String name = groupName(rawName);
         if (name.equals("default")) {

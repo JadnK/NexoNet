@@ -8,6 +8,7 @@ import de.jadenk.nexonet.node.auth.AccessContext;
 import de.jadenk.nexonet.node.auth.Permission;
 import de.jadenk.nexonet.node.jobs.JobManager;
 import de.jadenk.nexonet.node.ranks.RankService;
+import de.jadenk.nexonet.node.service.LuckPermsStorage;
 import de.jadenk.nexonet.node.service.ServiceInfo;
 import de.jadenk.nexonet.node.task.ServiceTask;
 import de.jadenk.nexonet.node.template.TemplateService;
@@ -45,6 +46,8 @@ final class RankRoutes {
             out.set("users", Json.toTree(ranks.members()));
             out.set("pending", Json.toTree(ranks.pending()));
             out.put("autoAccept", ranks.autoAccept());
+            out.put("luckpermsNetworkDb", "true".equals(s.settings().get(LuckPermsStorage.SETTING)));
+            out.put("networkDb", s.netdb() != null && s.netdb().access().isPresent());
             Map<String, String> luckperms = ranks.luckPermsStatus();
             ArrayNode servers = out.putArray("servers");
             for (ServiceInfo info : s.services().list()) {
@@ -163,10 +166,67 @@ final class RankRoutes {
         app.post("/api/ranks/settings", ctx -> {
             AccessContext access = Api.access(ctx);
             access.require(Permission.RANKS_MANAGE);
-            boolean auto = Api.body(ctx).path("autoAccept").asBoolean(false);
-            s.settings().set("ranks.acceptGameChanges", String.valueOf(auto));
-            s.audit().log(access, "ranks.settings", null, "Änderungen aus dem Spiel " + (auto ? "automatisch" : "mit Freigabe"));
-            ctx.json(Map.of("autoAccept", auto));
+            JsonNode body = Api.body(ctx);
+            if (body.has("autoAccept")) {
+                boolean auto = body.path("autoAccept").asBoolean(false);
+                s.settings().set("ranks.acceptGameChanges", String.valueOf(auto));
+                s.audit().log(access, "ranks.settings", null, "Änderungen aus dem Spiel " + (auto ? "automatisch" : "mit Freigabe"));
+            }
+            if (body.has("luckpermsNetworkDb")) {
+                boolean on = body.path("luckpermsNetworkDb").asBoolean(false);
+                s.settings().set(LuckPermsStorage.SETTING, String.valueOf(on));
+                s.audit().log(access, "ranks.settings", null, "LuckPerms-Speicher: " + (on ? "Netzwerk-Datenbank" : "unverändert lassen"));
+            }
+            ctx.json(Map.of("autoAccept", s.ranks().autoAccept(),
+                    "luckpermsNetworkDb", "true".equals(s.settings().get(LuckPermsStorage.SETTING))));
+        });
+
+        app.post("/api/ranks/import", ctx -> {
+            AccessContext access = Api.access(ctx);
+            access.require(Permission.RANKS_MANAGE);
+            boolean dryRun = !"false".equals(ctx.queryParam("dryRun"));
+            boolean replace = "replace".equals(ctx.queryParam("mode"));
+            List<io.javalin.http.UploadedFile> files = ctx.uploadedFiles("files");
+            if (files.isEmpty()) {
+                throw new BadRequestResponse("Keine Datei hochgeladen");
+            }
+            if (files.size() > 200) {
+                throw new BadRequestResponse("Höchstens 200 Dateien auf einmal");
+            }
+            List<de.jadenk.nexonet.node.ranks.RankYaml.Parsed> parsed = new ArrayList<>();
+            List<ObjectNode> fileErrors = new ArrayList<>();
+            for (io.javalin.http.UploadedFile file : files) {
+                if (file.size() > 2L * 1024 * 1024) {
+                    fileErrors.add(Json.object().put("file", file.filename()).put("error", "größer als 2 MB"));
+                    continue;
+                }
+                try (var in = file.content()) {
+                    String text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                    parsed.addAll(de.jadenk.nexonet.node.ranks.RankYaml.parse(file.filename(), text));
+                } catch (IllegalArgumentException e) {
+                    fileErrors.add(Json.object().put("file", file.filename()).put("error", e.getMessage()));
+                }
+            }
+            List<RankService.ImportEntry> entries = s.ranks().importGroups(parsed, replace, dryRun);
+            if (!dryRun) {
+                long changed = entries.stream().filter(e -> e.action().equals("create") || e.action().equals("update")).count();
+                s.audit().log(access, "ranks.import", null, changed + " Ränge aus " + files.size() + " Datei(en), "
+                        + (replace ? "ersetzt" : "zusammengeführt"));
+            }
+            ObjectNode out = Json.object();
+            out.put("dryRun", dryRun);
+            out.put("mode", replace ? "replace" : "merge");
+            out.set("ranks", Json.toTree(entries));
+            out.set("fileErrors", Json.toTree(fileErrors));
+            ctx.json(out);
+        });
+
+        app.get("/api/ranks/export.yml", ctx -> {
+            AccessContext access = Api.access(ctx);
+            access.require(Permission.RANKS_VIEW);
+            ctx.header("Content-Disposition", "attachment; filename=\"nexonet-raenge.yml\"");
+            ctx.contentType("application/yaml; charset=utf-8");
+            ctx.result(de.jadenk.nexonet.node.ranks.RankYaml.export(s.ranks().groups()));
         });
 
         app.post("/api/ranks/luckperms/install", ctx -> {
