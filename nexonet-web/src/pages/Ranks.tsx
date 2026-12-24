@@ -1,6 +1,15 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import PlayerDialog, { OwnPermissionsTag, type PlayerRef } from "../components/PlayerDialog";
-import { api, enc, type RankGroup, type RankMember, type RankNode, type RankPending, type RanksOverview } from "../api";
+import {
+  api,
+  enc,
+  type RankGroup,
+  type RankImportResult,
+  type RankMember,
+  type RankNode,
+  type RankPending,
+  type RanksOverview,
+} from "../api";
 import { useCan } from "../auth";
 import { dateTime, relTime } from "../format";
 import { Check, Empty, Field, Loading, Modal, Notice, PageHeader, Tabs, useFeedback, useLoad } from "../ui";
@@ -139,6 +148,8 @@ export default function Ranks() {
   const canManage = can("ranks.manage");
   const { toast, fail } = useFeedback();
   const [tab, setTab] = useState<Tab>("ranks");
+  const [importFiles, setImportFiles] = useState<File[] | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => overview.reload(), 10_000);
@@ -165,20 +176,61 @@ export default function Ranks() {
     }
   };
 
+  const setNetworkDb = async (on: boolean) => {
+    try {
+      await api.post("/api/ranks/settings", { luckpermsNetworkDb: on });
+      toast(on ? "LuckPerms nutzt ab dem nächsten Neustart die Netzwerk-Datenbank" : "NexoNet lässt die LuckPerms-Speicher wieder in Ruhe");
+      overview.reload();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   return (
     <>
       <PageHeader
         title="Ränge"
         sub="Ränge und Rechte im Spiel. NexoNet verteilt sie über LuckPerms auf alle Server und Proxies."
         actions={
-          canManage &&
-          (missing.length > 0 || data.servers.length === 0) && (
-            <button className="btn" onClick={installLuckPerms}>
-              LuckPerms installieren
-            </button>
-          )
+          <>
+            <a className="btn ghost" href="/api/ranks/export.yml" download>
+              Als YAML exportieren
+            </a>
+            {canManage && (
+              <button className="btn ghost" onClick={() => fileInput.current?.click()}>
+                YAML hochladen
+              </button>
+            )}
+            {canManage && (missing.length > 0 || data.servers.length === 0) && (
+              <button className="btn" onClick={installLuckPerms}>
+                LuckPerms installieren
+              </button>
+            )}
+          </>
         }
       />
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".yml,.yaml"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (files.length) setImportFiles(files);
+        }}
+      />
+      {importFiles && (
+        <ImportDialog
+          files={importFiles}
+          onClose={() => setImportFiles(null)}
+          onDone={() => {
+            setImportFiles(null);
+            overview.reload();
+          }}
+        />
+      )}
 
       {data.servers.length === 0 ? (
         <p className="muted small" style={{ marginBottom: 12 }}>
@@ -196,6 +248,22 @@ export default function Ranks() {
         </p>
       )}
 
+      {canManage && (
+        <div style={{ marginBottom: 14 }}>
+          <Check
+            checked={data.luckpermsNetworkDb}
+            disabled={!data.networkDb && !data.luckpermsNetworkDb}
+            onChange={setNetworkDb}
+            label="LuckPerms auf allen Servern in der Netzwerk-Datenbank speichern"
+            hint={
+              data.networkDb
+                ? "Vor jedem Start setzt NexoNet storage-method und data: in der LuckPerms-config.yml auf die Netzwerk-Datenbank. Greift beim nächsten Neustart."
+                : "Erst unter Datenbank eine Netzwerk-Datenbank einrichten."
+            }
+          />
+        </div>
+      )}
+
       <Tabs<Tab>
         value={tab}
         onChange={setTab}
@@ -210,6 +278,138 @@ export default function Ranks() {
       {tab === "players" && <PlayerTab data={data} canManage={canManage} reload={overview.reload} />}
       {tab === "game" && <GameTab data={data} canManage={canManage} reload={overview.reload} />}
     </>
+  );
+}
+
+/* ------------------------------------------------------------------ import */
+
+const ACTION_LABEL: Record<string, string> = { create: "Neu", update: "Ändert sich", unchanged: "Gleich", error: "Fehler" };
+
+function ImportDialog({ files, onClose, onDone }: { files: File[]; onClose: () => void; onDone: () => void }) {
+  const { toast, fail } = useFeedback();
+  const [mode, setMode] = useState<"merge" | "replace">("merge");
+  const [preview, setPreview] = useState<RankImportResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    setPreview(null);
+    setError(null);
+    api
+      .upload<RankImportResult>(`/api/ranks/import?dryRun=true&mode=${mode}`, files)
+      .then((r) => current && setPreview(r))
+      .catch((e) => current && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      current = false;
+    };
+  }, [files, mode]);
+
+  const changes = preview?.ranks.filter((r) => r.action === "create" || r.action === "update") ?? [];
+
+  const apply = async () => {
+    setBusy(true);
+    try {
+      const result = await api.upload<RankImportResult>(`/api/ranks/import?dryRun=false&mode=${mode}`, files);
+      const done = result.ranks.filter((r) => r.action === "create" || r.action === "update").length;
+      toast(`${done} ${done === 1 ? "Rang" : "Ränge"} übernommen – wird auf alle Server verteilt`);
+      onDone();
+    } catch (e) {
+      fail(e);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      wide
+      title={files.length === 1 ? `${files[0].name} hochladen` : `${files.length} Dateien hochladen`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn ghost" onClick={onClose}>
+            Abbrechen
+          </button>
+          <button className="btn" disabled={busy || !changes.length} onClick={apply}>
+            {changes.length ? `${changes.length} ${changes.length === 1 ? "Rang" : "Ränge"} übernehmen` : "Nichts zu übernehmen"}
+          </button>
+        </>
+      }
+    >
+      <p className="muted small" style={{ marginTop: 0 }}>
+        LuckPerms-Gruppen (groups/*.yml, mehrere auf einmal) oder eine NexoNet-Rangliste. Nach dem Übernehmen gehen die Ränge an
+        alle laufenden Server und Proxies.
+      </p>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <label className="check">
+          <input type="radio" checked={mode === "merge"} onChange={() => setMode("merge")} />
+          <span>
+            Zusammenführen
+            <span className="hint">Vorhandene Rechte bleiben, die Datei ergänzt sie.</span>
+          </span>
+        </label>
+        <label className="check">
+          <input type="radio" checked={mode === "replace"} onChange={() => setMode("replace")} />
+          <span>
+            Ersetzen
+            <span className="hint">Jeder Rang aus der Datei bekommt genau ihren Stand.</span>
+          </span>
+        </label>
+      </div>
+
+      {error && <Notice kind="error">{error}</Notice>}
+      {!preview && !error && <Loading />}
+      {preview && (
+        <>
+          {preview.fileErrors.map((f) => (
+            <Notice kind="error" key={f.file}>
+              {f.error}
+            </Notice>
+          ))}
+          {preview.ranks.length > 0 && (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Rang</th>
+                    <th>Was passiert</th>
+                    <th>Einträge</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.ranks.map((r) => (
+                    <tr key={r.name + r.source}>
+                      <td>
+                        <strong>{r.name}</strong>
+                        {files.length > 1 && <div className="muted small">{r.source}</div>}
+                      </td>
+                      <td>
+                        <span className={`tag ${r.action === "create" ? "green" : r.action === "update" ? "yellow" : r.action === "error" ? "red" : ""}`}>
+                          {ACTION_LABEL[r.action]}
+                        </span>
+                        {r.action === "update" && (
+                          <span className="muted small" style={{ marginLeft: 8 }}>
+                            +{r.added}
+                            {r.removed > 0 && ` / −${r.removed}`}
+                          </span>
+                        )}
+                        {r.error && <div className="small" style={{ color: "#f0a597" }}>{r.error}</div>}
+                        {r.warnings.map((w, i) => (
+                          <div className="muted small" key={i}>
+                            {w}
+                          </div>
+                        ))}
+                      </td>
+                      <td>{r.action === "error" ? "–" : r.nodes}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </Modal>
   );
 }
 

@@ -152,8 +152,30 @@ export interface RanksOverview {
   users: RankMember[];
   pending: RankPending[];
   autoAccept: boolean;
+  /** NexoNet points every LuckPerms at the network database before a server starts. */
+  luckpermsNetworkDb: boolean;
+  /** A network database is set up. */
+  networkDb: boolean;
   servers: { name: string; task: string; proxy: boolean; luckperms: string | null }[];
   tasks: { name: string; proxy: boolean }[];
+}
+
+export interface RankImportEntry {
+  name: string;
+  source: string;
+  action: "create" | "update" | "unchanged" | "error";
+  nodes: number;
+  added: number;
+  removed: number;
+  warnings: string[];
+  error: string | null;
+}
+
+export interface RankImportResult {
+  dryRun: boolean;
+  mode: "merge" | "replace";
+  ranks: RankImportEntry[];
+  fileErrors: { file: string; error: string }[];
 }
 
 export interface UpdateInfo {
