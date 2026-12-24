@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.8.0] – 2026-12-24
+
+### Neu
+- Ränge als YAML hochladen: LuckPerms-Gruppendateien (`groups/*.yml`, mehrere auf einmal) oder eine eigene Rangliste in einer Datei:
+  ```yaml
+  ranks:
+    vip:
+      weight: 10
+      prefix: "&6[VIP] "
+      parents: [default]
+      permissions:
+        - essentials.hat
+        - "-essentials.fly"            # verboten
+        - worldedit.wand: {server: build}
+  ```
+  Vor dem Übernehmen zeigt das Panel, was neu ist, was sich ändert und was übersprungen wird. „Zusammenführen“ ergänzt vorhandene Ränge, „Ersetzen“ setzt sie genau auf den Stand der Datei. Danach gehen die Ränge in einem Rutsch an alle laufenden Server und Proxies.
+- Ränge als YAML exportieren (im gleichen Format, wieder hochladbar).
+- „LuckPerms auf allen Servern in der Netzwerk-Datenbank speichern“: NexoNet setzt vor jedem Start `storage-method` und `data:` in der LuckPerms-`config.yml` (Paper, Spigot, Purpur, Folia, Velocity, BungeeCord) auf die Netzwerk-Datenbank. Kommentare und alle anderen Einstellungen bleiben, fehlt die Datei, legt NexoNet eine kurze an. Greift ab dem nächsten Neustart, auch für Tasks ohne Datenbank-Zugang.
+
 ## [2.7.2] – 2026-12-23
 
 ### Behoben
