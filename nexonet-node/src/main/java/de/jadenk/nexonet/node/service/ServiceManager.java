@@ -497,7 +497,6 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 info.maxPlayers = task.maxPlayers;
                 info.staticService = true;
                 info.standalone = task.standalone;
-                info.noBridge = !task.networkFeatures && !task.environment.proxy();
                 info.version = task.version;
                 info.build = task.build;
                 info.state = ServiceState.STOPPED;
@@ -788,7 +787,6 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         info.maxPlayers = spec.maxPlayers;
         info.staticService = task.staticServices;
         info.standalone = task.standalone;
-        info.noBridge = spec.apartFromNetwork();
         info.version = task.version;
         info.build = task.build;
         info.bridgeToken = spec.bridgeToken;
@@ -1292,7 +1290,6 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 info.maxPlayers = spec.maxPlayers;
                 info.staticService = spec.staticService;
                 info.standalone = spec.standalone;
-                info.noBridge = spec.apartFromNetwork();
                 info.version = spec.version;
                 info.build = spec.build;
                 info.bridgeToken = spec.bridgeToken;

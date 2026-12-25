@@ -15,7 +15,7 @@ class NetworkPluginsTest {
     @TempDir Path dir;
 
     @Test
-    void stripsBridgeAndLuckPermsButKeepsDataAndOtherPlugins() throws Exception {
+    void stripsLuckPermsButKeepsBridgeDataAndOtherPlugins() throws Exception {
         Path plugins = Files.createDirectories(dir.resolve("plugins"));
         Files.writeString(plugins.resolve("nexonet-bridge.jar"), "");
         Files.writeString(plugins.resolve("LuckPerms-Bukkit-5.4.150.jar"), "");
@@ -24,8 +24,8 @@ class NetworkPluginsTest {
         Files.writeString(plugins.resolve("LuckPerms/config.yml"), "x");
 
         List<String> removed = NetworkPlugins.strip(dir);
-        assertEquals(2, removed.size(), removed.toString());
-        assertFalse(Files.exists(plugins.resolve("nexonet-bridge.jar")));
+        assertEquals(List.of("LuckPerms-Bukkit-5.4.150.jar"), removed);
+        assertTrue(Files.exists(plugins.resolve("nexonet-bridge.jar")));
         assertFalse(Files.exists(plugins.resolve("LuckPerms-Bukkit-5.4.150.jar")));
         assertTrue(Files.exists(plugins.resolve("EssentialsX-2.20.jar")));
         assertTrue(Files.exists(plugins.resolve("LuckPerms/config.yml")));

@@ -26,11 +26,11 @@ public final class ServiceSpec {
     public boolean standalone;
     /**
      * Part of the network: global templates, ranks, bans. Off (servers in their own tab, e.g. for friends):
-     * neither the NexoNet bridge nor LuckPerms is put on the server.
+     * no LuckPerms on the server; the bridge stays for the panel (players, TPS).
      */
     public boolean networkFeatures = true;
 
-    /** Game server outside the network: gets no bridge and no LuckPerms. Proxies keep the bridge for their server list. */
+    /** Game server outside the network: gets no LuckPerms. Proxies are left alone. */
     public boolean apartFromNetwork() {
         return !networkFeatures && environment != null && !environment.proxy();
     }

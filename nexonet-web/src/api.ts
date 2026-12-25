@@ -201,7 +201,7 @@ export interface PlayerInfo { uuid: string; name: string; server?: string | null
 
 export interface Service {
   name: string; task: string; node: string; environment: string; state: ServiceState;
-  host?: string; port: number; pid: number; memoryMb: number; staticService: boolean; standalone: boolean; noBridge?: boolean;
+  host?: string; port: number; pid: number; memoryMb: number; staticService: boolean; standalone: boolean;
   version: string; build?: string; onlinePlayers: number; maxPlayers: number; players: PlayerInfo[];
   tps?: number | null; mspt?: number | null; heapUsed: number; heapMax: number; cpu: number; rss: number;
   bridgeConnected: boolean; held?: boolean; properties?: Record<string, string>; bridgeOutdated?: boolean; bridgeVersion?: string | null; createdAt: number; startedAt: number; message?: string | null; exitCode?: number | null;

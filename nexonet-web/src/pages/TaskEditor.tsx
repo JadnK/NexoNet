@@ -418,7 +418,7 @@ export default function TaskEditor() {
               hint={
                 proxy
                   ? "Ränge, Bans und Mutes des Netzwerks und das Template global-proxy (z. B. LuckPerms)."
-                  : "Ränge, Bans und Mutes des Netzwerks, das Template global-server und die NexoNet-Bridge. Aus für Server, die nicht zum Netzwerk gehören: Dann kommen weder Bridge noch LuckPerms drauf (vorhandene Jars werden beim Start entfernt), und das Panel zeigt für sie keine Spieler und keine TPS."
+                  : "Ränge, Bans und Mutes des Netzwerks und das Template global-server. Aus für Server, die nicht zum Netzwerk gehören: Dann kommt kein LuckPerms drauf (eine vorhandene Jar wird beim Start entfernt)."
               }
             />
             <Check

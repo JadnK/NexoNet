@@ -140,7 +140,7 @@ export default function ServiceDetail() {
               {service.node} · {service.host}:{service.port}
             </span>
             {service.startedAt > 0 && <span>seit {since(service.startedAt)}</span>}
-            {!service.bridgeConnected && !service.noBridge && service.state === "RUNNING" && <span className="tag">Bridge nicht verbunden</span>}
+            {!service.bridgeConnected && service.state === "RUNNING" && <span className="tag">Bridge nicht verbunden</span>}
           </span>
         }
         actions={
@@ -285,7 +285,7 @@ export default function ServiceDetail() {
                   <tr><td className="muted">Prozess-ID</td><td className="mono">{service.pid || "–"}</td></tr>
                   <tr><td className="muted">Erstellt</td><td>{dateTime(service.createdAt)}</td></tr>
                   <tr><td className="muted">Art</td><td>{service.staticService ? "Statisch (Dateien bleiben erhalten)" : "Dynamisch (frisch aus Templates)"}</td></tr>
-                  <tr><td className="muted">Bridge</td><td>{service.bridgeConnected ? "Verbunden" : service.noBridge ? "Keine – nicht im Netzwerk" : "Nicht verbunden"}</td></tr>
+                  <tr><td className="muted">Bridge</td><td>{service.bridgeConnected ? "Verbunden" : "Nicht verbunden"}</td></tr>
                 </tbody>
               </table>
             </div>

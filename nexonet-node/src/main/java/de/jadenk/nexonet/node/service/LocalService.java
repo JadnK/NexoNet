@@ -207,7 +207,7 @@ public final class LocalService {
                     system("Nicht im Netzwerk: " + removed + " entfernt");
                 }
             }
-            if (spec.environment.bridge() && !spec.apartFromNetwork()) {
+            if (spec.environment.bridge()) {
                 Path plugins = dir.resolve("plugins");
                 Files.createDirectories(plugins);
                 Files.copy(host.bridgeJar(), plugins.resolve("nexonet-bridge.jar"), StandardCopyOption.REPLACE_EXISTING);
@@ -320,7 +320,7 @@ public final class LocalService {
         env.put(Protocol.ENV_SERVICE, spec.name);
         env.put(Protocol.ENV_TASK, spec.task);
         env.put(Protocol.ENV_NODE, host.nodeName());
-        if (spec.environment.bridge() && !spec.apartFromNetwork()) {
+        if (spec.environment.bridge()) {
             env.put(Protocol.ENV_TOKEN, spec.bridgeToken);
             env.put(Protocol.ENV_BRIDGE_URL, "ws://127.0.0.1:" + host.config().network.bridgePort + "/bridge");
         }

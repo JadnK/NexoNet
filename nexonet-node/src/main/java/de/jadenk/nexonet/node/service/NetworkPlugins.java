@@ -9,9 +9,9 @@ import java.util.Locale;
 import java.util.stream.Stream;
 
 /**
- * Plugins that only make sense inside the network: the NexoNet bridge and LuckPerms (whose ranks NexoNet hands out).
- * Servers kept apart from the network (own tab, "Netzwerk-Funktionen" off) get neither – static servers that had
- * them from earlier lose the jars on the next start. Plugin data folders stay.
+ * LuckPerms belongs to the network (NexoNet hands out its ranks). Servers kept apart from the network (own tab,
+ * "Netzwerk-Funktionen" off) do not get it – static servers that had it from earlier lose the jar on the next start.
+ * The data folder stays.
  */
 final class NetworkPlugins {
 
@@ -39,6 +39,6 @@ final class NetworkPlugins {
 
     static boolean isNetworkPlugin(String fileName) {
         String name = fileName.toLowerCase(Locale.ROOT);
-        return name.endsWith(".jar") && (name.equals("nexonet-bridge.jar") || name.startsWith("luckperms"));
+        return name.endsWith(".jar") && name.startsWith("luckperms");
     }
 }
