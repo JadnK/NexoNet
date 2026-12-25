@@ -497,6 +497,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 info.maxPlayers = task.maxPlayers;
                 info.staticService = true;
                 info.standalone = task.standalone;
+                info.noBridge = !task.networkFeatures && !task.environment.proxy();
                 info.version = task.version;
                 info.build = task.build;
                 info.state = ServiceState.STOPPED;
@@ -742,12 +743,13 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         spec.maxPlayers = task.maxPlayers;
         spec.staticService = task.staticServices;
         spec.standalone = task.standalone;
+        spec.networkFeatures = task.networkFeatures;
         spec.whitelist = task.whitelist;
         spec.templates = new ArrayList<>(task.effectiveTemplates());
         spec.persistentPaths = new ArrayList<>(task.persistentPaths);
         spec.env = new java.util.LinkedHashMap<>(task.environmentVariables);
         de.jadenk.nexonet.node.netdb.NetworkDatabase netdb = networkDatabase;
-        if (netdb != null && "true".equals(settings.get(LuckPermsStorage.SETTING))) {
+        if (netdb != null && task.networkFeatures && "true".equals(settings.get(LuckPermsStorage.SETTING))) {
             netdb.access().ifPresent(a -> spec.luckpermsStorage = new java.util.LinkedHashMap<>(
                     LuckPermsStorage.values(a.kind().id, a.address(), a.database(), a.user(), a.password())));
         }
@@ -786,6 +788,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
         info.maxPlayers = spec.maxPlayers;
         info.staticService = task.staticServices;
         info.standalone = task.standalone;
+        info.noBridge = spec.apartFromNetwork();
         info.version = task.version;
         info.build = task.build;
         info.bridgeToken = spec.bridgeToken;
@@ -1289,6 +1292,7 @@ public final class ServiceManager implements NodeEvents, ClusterServer.SyncHandl
                 info.maxPlayers = spec.maxPlayers;
                 info.staticService = spec.staticService;
                 info.standalone = spec.standalone;
+                info.noBridge = spec.apartFromNetwork();
                 info.version = spec.version;
                 info.build = spec.build;
                 info.bridgeToken = spec.bridgeToken;

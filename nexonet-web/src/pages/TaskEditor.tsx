@@ -415,7 +415,11 @@ export default function TaskEditor() {
               onChange={(v) => set("networkFeatures", v)}
               disabled={!mayAdvanced}
               label="Netzwerk-Funktionen"
-              hint={`Ränge, Bans und Mutes des Netzwerks und das Template ${proxy ? "global-proxy" : "global-server"} (z. B. LuckPerms). Aus für Server, die nicht zum Netzwerk gehören – etwa für Freunde mit eigenen Plugins und Rechten.`}
+              hint={
+                proxy
+                  ? "Ränge, Bans und Mutes des Netzwerks und das Template global-proxy (z. B. LuckPerms)."
+                  : "Ränge, Bans und Mutes des Netzwerks, das Template global-server und die NexoNet-Bridge. Aus für Server, die nicht zum Netzwerk gehören: Dann kommen weder Bridge noch LuckPerms drauf (vorhandene Jars werden beim Start entfernt), und das Panel zeigt für sie keine Spieler und keine TPS."
+              }
             />
             <Check
               checked={task.staticServices}

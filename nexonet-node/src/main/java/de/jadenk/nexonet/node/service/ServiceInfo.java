@@ -23,6 +23,8 @@ public final class ServiceInfo {
     public int memoryMb;
     public boolean staticService;
     public boolean standalone;
+    /** Game server outside the network: runs without bridge, so no players, TPS or plugin API in the panel. */
+    public boolean noBridge;
     public String version;
     public volatile String build;
 

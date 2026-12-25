@@ -200,8 +200,14 @@ public final class LocalService {
                 throw new AbortedException();
             }
             PlatformConfigurer.configure(spec, dir, bindHost, port, this::system, keepExisting);
-            LuckPermsStorage.apply(spec, dir, this::system);
-            if (spec.environment.bridge()) {
+            if (!spec.apartFromNetwork()) {
+                LuckPermsStorage.apply(spec, dir, this::system);
+            } else {
+                for (String removed : NetworkPlugins.strip(dir)) {
+                    system("Nicht im Netzwerk: " + removed + " entfernt");
+                }
+            }
+            if (spec.environment.bridge() && !spec.apartFromNetwork()) {
                 Path plugins = dir.resolve("plugins");
                 Files.createDirectories(plugins);
                 Files.copy(host.bridgeJar(), plugins.resolve("nexonet-bridge.jar"), StandardCopyOption.REPLACE_EXISTING);
@@ -314,7 +320,7 @@ public final class LocalService {
         env.put(Protocol.ENV_SERVICE, spec.name);
         env.put(Protocol.ENV_TASK, spec.task);
         env.put(Protocol.ENV_NODE, host.nodeName());
-        if (spec.environment.bridge()) {
+        if (spec.environment.bridge() && !spec.apartFromNetwork()) {
             env.put(Protocol.ENV_TOKEN, spec.bridgeToken);
             env.put(Protocol.ENV_BRIDGE_URL, "ws://127.0.0.1:" + host.config().network.bridgePort + "/bridge");
         }
