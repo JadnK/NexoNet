@@ -219,6 +219,12 @@ public final class WebServer {
         ctx.res().addHeader("Set-Cookie", cookie);
     }
 
+    /** Only sent to the login – nothing else needs it. */
+    void setTrustCookie(Context ctx, String token) {
+        ctx.res().addHeader("Set-Cookie", SessionService.TRUST_COOKIE + "=" + token + "; Path=/api/auth/login; HttpOnly; "
+                + "SameSite=Strict; Max-Age=" + SessionService.TRUST_TTL.toSeconds() + (s.config().web.secureCookies ? "; Secure" : ""));
+    }
+
     void clearSessionCookie(Context ctx) {
         ctx.res().addHeader("Set-Cookie", SessionService.COOKIE + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
                 + (s.config().web.secureCookies ? "; Secure" : ""));

@@ -220,6 +220,20 @@ public final class Database implements AutoCloseable {
                 PRIMARY KEY (uuid, kind, value)
             );
             """,
+            // 13: browsers that may skip the 2FA code for a while ("Für 30 Tage merken"); bound to the 2FA secret
+            """
+            CREATE TABLE trusted_devices (
+                id_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                secret_hash TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                last_used_at INTEGER NOT NULL,
+                ip TEXT,
+                user_agent TEXT
+            );
+            CREATE INDEX trusted_devices_user ON trusted_devices(user_id);
+            """,
     };
 
     private final Connection connection;

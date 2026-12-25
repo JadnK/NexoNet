@@ -64,6 +64,15 @@ final class AuthRoutes {
             ctx.json(Map.of("secret", secret, "uri", Totp.uri("NexoNet " + s.settings().get("network.name"),
                     access.username(), secret)));
         });
+        app.get("/api/account/trusted-devices", ctx ->
+                ctx.json(Map.of("count", s.sessions().trustedDeviceCount(Api.access(ctx).userId()))));
+        app.delete("/api/account/trusted-devices", ctx -> {
+            AccessContext access = Api.access(ctx);
+            s.sessions().forgetDevices(access.userId());
+            s.audit().log(access, "account.trusted.forget", null);
+            ctx.res().addHeader("Set-Cookie", SessionService.TRUST_COOKIE + "=; Path=/api/auth/login; HttpOnly; SameSite=Strict; Max-Age=0");
+            ctx.json(Api.ok());
+        });
         app.post("/api/account/totp/enable", this::enableTotp);
         app.post("/api/account/totp/disable", this::disableTotp);
         app.get("/api/account/tokens", ctx -> ctx.json(s.sessions().tokensOf(Api.access(ctx).userId())));
@@ -120,7 +129,15 @@ final class AuthRoutes {
             return;
         }
         String verifiedSecret = null;
+        boolean trustedDevice = false;
         if (user.get().totpEnabled()) {
+            String secret = s.users().totpSecret(user.get().id()).orElse(null);
+            if (code.isEmpty() && s.sessions().isTrusted(ctx.cookie(SessionService.TRUST_COOKIE), user.get().id(), secret)) {
+                trustedDevice = true;
+                verifiedSecret = secret;
+            }
+        }
+        if (user.get().totpEnabled() && !trustedDevice) {
             if (code.isEmpty()) {
                 ctx.status(401).json(Map.of("error", "Bitte den Code aus deiner Authenticator-App eingeben", "totpRequired", true));
                 return;
@@ -141,9 +158,12 @@ final class AuthRoutes {
                 user.get().totpEnabled(), verifiedSecret, credential.orElseThrow()).orElseThrow(
                 () -> new ForbiddenResponse("Kontoeinstellungen wurden geändert. Bitte erneut anmelden."));
         web.setSessionCookie(ctx, token);
+        if (user.get().totpEnabled() && !trustedDevice && body.path("remember").asBoolean(false)) {
+            web.setTrustCookie(ctx, s.sessions().trustDevice(user.get().id(), verifiedSecret, ip, ctx.userAgent()));
+        }
         s.users().touchLogin(user.get().id());
         AccessContext access = new AccessContext(user.get(), s.users().permissions(user.get()), ip, false, token);
-        s.audit().log(access, "auth.login", null);
+        s.audit().log(access, "auth.login", null, trustedDevice ? "gemerktes Gerät, ohne 2FA-Code" : null);
         ctx.json(WebServer.me(s, access, s.settings().bool("security.require2fa")));
     }
 
@@ -324,6 +344,7 @@ final class AuthRoutes {
             throw new ForbiddenResponse("Zwei-Faktor-Anmeldung ist in diesem Netzwerk Pflicht");
         }
         s.users().setTotp(access.userId(), null, false);
+        s.sessions().forgetDevices(access.userId());
         s.audit().log(access, "account.2fa.disable", access.username());
         ctx.json(Api.ok());
     }

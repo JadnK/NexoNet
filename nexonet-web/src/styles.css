@@ -1104,3 +1104,19 @@ pre { max-width: 100%; overflow-x: auto; }
   .db-link .open { display: none; }
   .data-grid td { max-width: 180px; }
 }
+
+/* 2FA code: one box per digit */
+.code-input { display: flex; gap: 8px; }
+.code-input input {
+  width: 0;
+  flex: 1 1 0;
+  max-width: 52px;
+  min-height: 52px;
+  padding: 0;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 1.45rem;
+  font-variant-numeric: tabular-nums;
+}
+.code-input input:nth-child(3) { margin-right: 10px; }
+@media (max-width: 380px) { .code-input { gap: 5px; } .code-input input { min-height: 46px; font-size: 1.25rem; } }

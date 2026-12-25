@@ -311,6 +311,7 @@ public final class UserService {
             Database.update(c, "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
                     hashed, System.currentTimeMillis(), id);
             Database.update(c, "DELETE FROM sessions WHERE user_id = ?", id);
+            Database.update(c, "DELETE FROM trusted_devices WHERE user_id = ?", id);
             return true;
         });
     }
@@ -322,6 +323,8 @@ public final class UserService {
             Database.update(c, "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
                     hashed, System.currentTimeMillis(), userId);
             Database.update(c, "DELETE FROM password_resets WHERE user_id = ?", userId);
+            // remembered browsers skip the 2FA code – after a new password they ask again
+            Database.update(c, "DELETE FROM trusted_devices WHERE user_id = ?", userId);
             return null;
         });
     }

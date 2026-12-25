@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError, type Me } from "../api";
 import { useAuth } from "../auth";
-import { Field, Notice, SignalMark } from "../ui";
+import CodeInput, { codeDigits } from "../components/CodeInput";
+import { Check, Field, Notice, SignalMark } from "../ui";
 
 export default function Login() {
   const { status, setMe, refresh } = useAuth();
@@ -11,6 +12,7 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [needCode, setNeedCode] = useState(false);
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resetToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("reset") ?? "");
@@ -23,8 +25,9 @@ export default function Login() {
     if (resetToken) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, [resetToken]);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async (e?: FormEvent, typedCode?: string) => {
+    e?.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -44,11 +47,19 @@ export default function Login() {
         setRepeat("");
         return;
       }
-      const me = await api.post<Me>("/api/auth/login", { username, password, code: needCode ? code : undefined });
+      const me = await api.post<Me>("/api/auth/login", {
+        username,
+        password,
+        code: needCode ? codeDigits(typedCode ?? code) : undefined,
+        remember: needCode && remember,
+      });
       setMe(me);
     } catch (err) {
       if (err instanceof ApiError && err.data.totpRequired) {
-        if (needCode) setError(err.message);
+        if (needCode) {
+          setError(err.message);
+          setCode("");
+        }
         setNeedCode(true);
       } else {
         setError(err instanceof Error ? err.message : String(err));
@@ -96,17 +107,17 @@ export default function Login() {
                   </Field>
                 </>
               ) : (
-                <Field label="Code aus der Authenticator-App" hint="Sechs Ziffern, ändert sich alle 30 Sekunden.">
-                  <input
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={7}
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    autoFocus
-                    style={{ fontFamily: "var(--mono)", letterSpacing: "0.2em", fontSize: "1.2rem" }}
+                <>
+                  <Field label="Code aus der Authenticator-App" hint="Sechs Ziffern, ändert sich alle 30 Sekunden.">
+                    <CodeInput value={code} onChange={setCode} onComplete={(full) => submit(undefined, full)} autoFocus disabled={busy} />
+                  </Field>
+                  <Check
+                    checked={remember}
+                    onChange={setRemember}
+                    label="Diesen Browser 30 Tage merken"
+                    hint="Dann fragt NexoNet hier nur noch nach dem Passwort. Nicht auf fremden Geräten."
                   />
-                </Field>
+                </>
               )}
               <button className="btn primary" disabled={busy} type="submit">
                 {mode === "forgot" ? "Link anfordern" : mode === "reset" ? "Passwort festlegen" : needCode ? "Bestätigen" : "Anmelden"}

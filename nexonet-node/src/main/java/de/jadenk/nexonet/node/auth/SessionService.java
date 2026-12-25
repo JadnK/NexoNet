@@ -73,6 +73,46 @@ public final class SessionService {
         return inserted == 1 ? Optional.of(token) : Optional.empty();
     }
 
+    /* ---------------------------------------------------------------- remembered devices (2FA) */
+
+    public static final String TRUST_COOKIE = "nexonet_trust";
+    public static final java.time.Duration TRUST_TTL = java.time.Duration.ofDays(30);
+
+    /** Remembers this browser: the 2FA code is skipped for 30 days, as long as the 2FA secret stays the same. */
+    public String trustDevice(long userId, String totpSecret, String ip, String userAgent) {
+        String token = Ids.token(32);
+        long now = System.currentTimeMillis();
+        db.update("INSERT INTO trusted_devices (id_hash, user_id, secret_hash, created_at, expires_at, last_used_at, ip, user_agent) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                Ids.sha256Hex(token), userId, Ids.sha256Hex(totpSecret), now, now + TRUST_TTL.toMillis(), now, ip,
+                userAgent == null ? null : userAgent.substring(0, Math.min(200, userAgent.length())));
+        return token;
+    }
+
+    /** True if the token remembers this browser for this user and their current 2FA secret. */
+    public boolean isTrusted(String token, long userId, String totpSecret) {
+        if (token == null || token.isBlank() || totpSecret == null) {
+            return false;
+        }
+        String hash = Ids.sha256Hex(token);
+        long now = System.currentTimeMillis();
+        boolean ok = db.one("SELECT 1 FROM trusted_devices WHERE id_hash = ? AND user_id = ? AND secret_hash = ? AND expires_at > ?",
+                rs -> true, hash, userId, Ids.sha256Hex(totpSecret), now).isPresent();
+        if (ok) {
+            db.update("UPDATE trusted_devices SET last_used_at = ? WHERE id_hash = ?", now, hash);
+        }
+        return ok;
+    }
+
+    public int trustedDeviceCount(long userId) {
+        return db.one("SELECT COUNT(*) FROM trusted_devices WHERE user_id = ? AND expires_at > ?",
+                rs -> rs.getInt(1), userId, System.currentTimeMillis()).orElse(0);
+    }
+
+    public void forgetDevices(long userId) {
+        db.update("DELETE FROM trusted_devices WHERE user_id = ?", userId);
+    }
+
     public Optional<Session> validate(String token) {
         if (token == null || token.length() < 20 || token.length() > 100) {
             return Optional.empty();
@@ -106,6 +146,7 @@ public final class SessionService {
 
     public void revokeAll(long userId) {
         db.update("DELETE FROM sessions WHERE user_id = ?", userId);
+        forgetDevices(userId);
     }
 
     public void revokeOthers(long userId, String keepToken) {
@@ -119,6 +160,7 @@ public final class SessionService {
 
     public void cleanup() {
         db.update("DELETE FROM sessions WHERE expires_at < ?", System.currentTimeMillis());
+        db.update("DELETE FROM trusted_devices WHERE expires_at < ?", System.currentTimeMillis());
         long now = System.currentTimeMillis();
         attempts.entrySet().removeIf(e -> e.getValue().lockedUntil() < now && now - e.getValue().windowStart() > 3_600_000);
     }

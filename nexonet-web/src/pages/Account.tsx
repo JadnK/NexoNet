@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { relTime } from "../format";
+import CodeInput, { codeDigits } from "../components/CodeInput";
 import { CopyField, Field, Modal, Notice, PageHeader, useFeedback, useLoad } from "../ui";
 
 interface SessionRow {
@@ -28,6 +29,7 @@ export default function Account() {
   const { toast, fail } = useFeedback();
   const sessions = useLoad(() => api.get<SessionRow[]>("/api/account/sessions"));
   const tokens = useLoad(() => api.get<TokenRow[]>("/api/account/tokens"));
+  const trusted = useLoad(() => api.get<{ count: number }>("/api/account/trusted-devices"));
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState<{ secret: string; uri: string; qr: string } | null>(null);
@@ -59,6 +61,29 @@ export default function Account() {
           {me.totpEnabled ? (
             <>
               <p>Aktiv. Beim Login fragt NexoNet nach dem Code aus deiner App.</p>
+              {(trusted.data?.count ?? 0) > 0 && (
+                <div className="row">
+                  <span className="muted">
+                    {trusted.data!.count === 1
+                      ? "1 Browser ist gemerkt und braucht keinen Code."
+                      : `${trusted.data!.count} Browser sind gemerkt und brauchen keinen Code.`}
+                  </span>
+                  <button
+                    className="btn ghost small"
+                    onClick={async () => {
+                      try {
+                        await api.del("/api/account/trusted-devices");
+                        toast("Gemerkte Browser vergessen – dort wird wieder nach dem Code gefragt");
+                        trusted.reload();
+                      } catch (e) {
+                        fail(e);
+                      }
+                    }}
+                  >
+                    Alle vergessen
+                  </button>
+                </div>
+              )}
               <div className="row">
                 <input type="password" placeholder="Passwort zum Ausschalten" value={disablePassword} onChange={(e) => setDisablePassword(e.target.value)} style={{ maxWidth: 260 }} />
                 <button
@@ -257,7 +282,7 @@ export default function Account() {
                 className="btn primary"
                 onClick={async () => {
                   try {
-                    await api.post("/api/account/totp/enable", { secret: totp.secret, code });
+                    await api.post("/api/account/totp/enable", { secret: totp.secret, code: codeDigits(code) });
                     toast("Zwei-Faktor-Anmeldung ist aktiv");
                     setTotp(null);
                     refresh();
@@ -277,7 +302,7 @@ export default function Account() {
             <CopyField value={totp.secret} />
           </Field>
           <Field label="Code aus der App">
-            <input inputMode="numeric" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} style={{ fontFamily: "var(--mono)", letterSpacing: "0.2em" }} />
+            <CodeInput value={code} onChange={setCode} />
           </Field>
         </Modal>
       )}
