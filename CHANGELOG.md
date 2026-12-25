@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.9.1] – 2026-12-25
+
+### Geändert
+- Server ohne „Netzwerk-Funktionen“ behalten die NexoNet-Bridge wieder (2.9.0 hatte sie entfernt), damit das Panel Spieler und TPS zeigt. Nur LuckPerms kommt dort weiterhin nicht drauf.
+
 ## [2.9.0] – 2026-12-25
 
 ### Neu
