@@ -1,7 +1,7 @@
 {
   "name": "nexonet-web",
   "private": true,
-  "version": "2.8.0",
+  "version": "2.9.0",
   "type": "module",
   "description": "Web-Panel von NexoNet",
   "scripts": {

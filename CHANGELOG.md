@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.9.0] – 2026-12-25
+
+### Neu
+- Zwei-Faktor-Anmeldung: „Diesen Browser 30 Tage merken“. Ein gemerkter Browser braucht beim Login nur noch das Passwort. Gilt nicht mehr nach neuem Passwort, Ausschalten oder neu Einrichten der 2FA; unter Konto lassen sich alle gemerkten Browser vergessen.
+- Der 2FA-Code wird in sechs einzelne Felder getippt. Einfügen füllt alle, Rücktaste springt zurück, nach der letzten Ziffer geht der Login direkt los.
+- Einzelne Rang-Dateien hochladen, z. B. `owner.yml` – der Dateiname ist der Rang, er wird angelegt oder aktualisiert:
+  ```yaml
+  weight: 1000
+  prefix: "&4[Owner] "
+  parents: [admin]
+  permissions:
+    - "*"
+    - "-essentials.vanish.see"
+  ```
+  LuckPerms-Schreibweisen (`prefixes:`, `meta:` als Liste, `value:`/`context:`) gehen in derselben Datei.
+
+### Geändert
+- Server ohne „Netzwerk-Funktionen“ (eigener Tab, gehören nicht zum Proxy-Netzwerk) bekommen weder die NexoNet-Bridge noch LuckPerms. Vorhandene Jars werden beim nächsten Start entfernt, die Daten-Ordner bleiben. Das Panel zeigt für diese Server dann keine Spieler und keine TPS. Proxies behalten die Bridge, sie brauchen sie für ihre Server-Liste.
+
 ## [2.8.0] – 2026-12-24
 
 ### Neu
