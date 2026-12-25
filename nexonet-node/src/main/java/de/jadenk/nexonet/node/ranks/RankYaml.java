@@ -64,40 +64,21 @@ public final class RankYaml {
         if (map.containsKey("uuid") || map.containsKey("primary-group")) {
             throw new IllegalArgumentException(fileName + ": ist ein Spieler aus LuckPerms, kein Rang");
         }
-        if (map.containsKey("permissions") || map.containsKey("parents") || map.containsKey("prefixes")
-                || map.containsKey("meta") || map.containsKey("name")) {
+        if (SINGLE_KEYS.stream().anyMatch(map::containsKey)) {
+            // one rank per file: a LuckPerms group file (groups/admin.yml) or owner.yml in NexoNet's short form
             String name = map.get("name") != null ? String.valueOf(map.get("name"))
                     : fileName.replaceAll(".*[/\\\\]", "").replaceAll("(?i)\\.ya?ml$", "");
             List<String> warnings = new ArrayList<>();
-            return List.of(new Parsed(name, luckPerms(map, warnings), fileName, warnings));
+            return List.of(new Parsed(name, own(map, warnings), fileName, warnings));
         }
-        throw new IllegalArgumentException(fileName + ": weder eine LuckPerms-Gruppe noch eine NexoNet-Rangliste (ranks:)");
+        throw new IllegalArgumentException(fileName + ": kein Rang gefunden – erwartet werden z. B. permissions:, "
+                + "parents:, prefix: oder eine Liste unter ranks:");
     }
+
+    private static final List<String> SINGLE_KEYS =
+            List.of("name", "permissions", "parents", "prefixes", "suffixes", "prefix", "suffix", "meta", "weight");
 
     /* ---------------------------------------------------------------- LuckPerms */
-
-    private static List<RankService.RankNode> luckPerms(Map<?, ?> map, List<String> warnings) {
-        List<RankService.RankNode> nodes = new ArrayList<>();
-        for (Object entry : list(map.get("permissions"))) {
-            node(entry, key -> key, nodes, warnings);
-        }
-        for (Object entry : list(map.get("parents"))) {
-            node(entry, key -> "group." + key.toLowerCase(Locale.ROOT), nodes, warnings);
-        }
-        chat(map.get("prefixes"), "prefix", nodes, warnings);
-        chat(map.get("suffixes"), "suffix", nodes, warnings);
-        for (Object entry : list(map.get("meta"))) {
-            if (entry instanceof Map<?, ?> m && m.size() == 1) {
-                Map.Entry<?, ?> e = m.entrySet().iterator().next();
-                Map<?, ?> attrs = e.getValue() instanceof Map<?, ?> a ? a : Map.of();
-                Object value = e.getValue() instanceof Map<?, ?> ? attrs.get("value") : e.getValue();
-                String key = String.valueOf(e.getKey());
-                nodes.add(new RankService.RankNode(key.equals("weight") ? "weight." + value : "meta." + key + "." + value,
-                        true, contexts(attrs.get("context"), warnings), expiry(attrs.get("expiry"))));
-            }
-        }
-        return nodes;
-    }
 
     /** "- key" or "- key: {value: false, context: {...}, expiry: 123}" */
     private static void node(Object entry, UnaryOperator<String> key,
@@ -131,6 +112,7 @@ public final class RankYaml {
 
     /* ---------------------------------------------------------------- own format */
 
+    /** One rank, in NexoNet's short form, LuckPerms' group-file form or a mix of both. */
     private static List<RankService.RankNode> own(Map<?, ?> def, List<String> warnings) {
         List<RankService.RankNode> nodes = new ArrayList<>();
         Integer weight = null;
@@ -145,24 +127,32 @@ public final class RankYaml {
         int defaultPriority = weight == null ? 100 : weight;
         ownChat(def.get("prefix"), "prefix", defaultPriority, nodes);
         ownChat(def.get("suffix"), "suffix", defaultPriority, nodes);
+        chat(def.get("prefixes"), "prefix", nodes, warnings);
+        chat(def.get("suffixes"), "suffix", nodes, warnings);
         for (Object parent : list(def.get("parents"))) {
-            nodes.add(new RankService.RankNode("group." + String.valueOf(parent).toLowerCase(Locale.ROOT), true, Map.of(), null));
+            node(parent, key -> "group." + key.toLowerCase(Locale.ROOT), nodes, warnings);
         }
         for (Object entry : list(def.get("permissions"))) {
-            if (entry instanceof String s) {
-                boolean negated = s.startsWith("-");
-                nodes.add(new RankService.RankNode(negated ? s.substring(1) : s, !negated, Map.of(), null));
+            if (entry instanceof String text) {
+                boolean negated = text.startsWith("-");
+                nodes.add(new RankService.RankNode(negated ? text.substring(1) : text, !negated, Map.of(), null));
             } else if (entry instanceof Map<?, ?> m && m.containsKey("node")) {
+                // {node: x, value: false, context: {...}, expiry: 123}
                 Object value = m.get("value");
                 nodes.add(new RankService.RankNode(String.valueOf(m.get("node")),
                         value == null || Boolean.parseBoolean(String.valueOf(value)),
                         contexts(m.get("context"), warnings), expiry(m.get("expiry"))));
             } else if (entry instanceof Map<?, ?> m && m.size() == 1) {
                 Map.Entry<?, ?> e = m.entrySet().iterator().next();
-                String key = String.valueOf(e.getKey());
-                boolean negated = key.startsWith("-");
-                nodes.add(new RankService.RankNode(negated ? key.substring(1) : key, !negated,
-                        contexts(e.getValue(), warnings), null));
+                Map<?, ?> attrs = e.getValue() instanceof Map<?, ?> a ? a : Map.of();
+                if (attrs.containsKey("value") || attrs.containsKey("context") || attrs.containsKey("expiry")) {
+                    node(entry, key -> key, nodes, warnings); // LuckPerms: x: {value: false, context: {...}}
+                } else {
+                    String key = String.valueOf(e.getKey()); // short form: x: {server: build}
+                    boolean negated = key.startsWith("-");
+                    nodes.add(new RankService.RankNode(negated ? key.substring(1) : key, !negated,
+                            contexts(attrs, warnings), null));
+                }
             } else if (entry != null) {
                 warnings.add("Recht nicht verstanden: " + entry);
             }
@@ -170,6 +160,17 @@ public final class RankYaml {
         if (def.get("meta") instanceof Map<?, ?> meta) {
             for (Map.Entry<?, ?> e : meta.entrySet()) {
                 nodes.add(new RankService.RankNode("meta." + e.getKey() + "." + e.getValue(), true, Map.of(), null));
+            }
+        }
+        for (Object entry : list(def.get("meta"))) {
+            // LuckPerms: - color: {value: red}
+            if (entry instanceof Map<?, ?> m && m.size() == 1) {
+                Map.Entry<?, ?> e = m.entrySet().iterator().next();
+                Map<?, ?> attrs = e.getValue() instanceof Map<?, ?> a ? a : Map.of();
+                Object value = e.getValue() instanceof Map<?, ?> ? attrs.get("value") : e.getValue();
+                String key = String.valueOf(e.getKey());
+                nodes.add(new RankService.RankNode(key.equals("weight") ? "weight." + value : "meta." + key + "." + value,
+                        true, contexts(attrs.get("context"), warnings), expiry(attrs.get("expiry"))));
             }
         }
         return nodes;

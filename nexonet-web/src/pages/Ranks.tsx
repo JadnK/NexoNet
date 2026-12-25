@@ -337,8 +337,8 @@ function ImportDialog({ files, onClose, onDone }: { files: File[]; onClose: () =
       }
     >
       <p className="muted small" style={{ marginTop: 0 }}>
-        LuckPerms-Gruppen (groups/*.yml, mehrere auf einmal) oder eine NexoNet-Rangliste. Nach dem Übernehmen gehen die Ränge an
-        alle laufenden Server und Proxies.
+        Einzelne Ränge wie owner.yml (Name = Dateiname), LuckPerms-Gruppen (groups/*.yml) oder eine Rangliste mit ranks:.
+        Mehrere Dateien gehen auf einmal. Danach gehen die Ränge an alle laufenden Server und Proxies.
       </p>
       <div className="row" style={{ marginBottom: 12 }}>
         <label className="check">

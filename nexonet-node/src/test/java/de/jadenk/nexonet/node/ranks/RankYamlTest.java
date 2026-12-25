@@ -96,6 +96,39 @@ class RankYamlTest {
     }
 
     @Test
+    void readsSingleRankFileInShortForm() {
+        String owner = """
+                weight: 1000
+                prefix: "&4[Owner] "
+                parents: [admin]
+                permissions:
+                  - "*"
+                  - "-essentials.vanish.see"
+                  - worldedit.*: {server: build}
+                  - luckperms.*:
+                      value: true
+                      context: {server: lobby}
+                meta:
+                  color: dark_red
+                """;
+        var parsed = RankYaml.parse("ranks/owner.yml", owner);
+        assertEquals(1, parsed.size());
+        assertEquals("owner", parsed.get(0).name());
+        var nodes = parsed.get(0).nodes();
+        assertTrue(has(nodes, "weight.1000", true));
+        assertTrue(has(nodes, "prefix.1000.&4[Owner] ", true));
+        assertTrue(has(nodes, "group.admin", true));
+        assertTrue(has(nodes, "*", true));
+        assertTrue(has(nodes, "essentials.vanish.see", false));
+        assertTrue(has(nodes, "meta.color.dark_red", true));
+        assertEquals(Map.of("server", "build"),
+                nodes.stream().filter(n -> n.key().equals("worldedit.*")).findFirst().orElseThrow().contexts());
+        assertEquals(Map.of("server", "lobby"),
+                nodes.stream().filter(n -> n.key().equals("luckperms.*")).findFirst().orElseThrow().contexts());
+        assertEquals("Owner", RankYaml.parse("x.yml", "name: Owner\nweight: 5\n").get(0).name());
+    }
+
+    @Test
     void readsOwnFormat() {
         var parsed = RankYaml.parse("ranks.yml", OWN);
         assertEquals(2, parsed.size());
