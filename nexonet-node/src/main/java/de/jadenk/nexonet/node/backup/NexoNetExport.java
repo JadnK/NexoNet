@@ -80,6 +80,10 @@ public final class NexoNetExport {
         return store.open(BUCKET, file);
     }
 
+    public Path path(String file) throws IOException {
+        return store.path(BUCKET, file);
+    }
+
     public Path create(Options options, Progress progress) throws IOException {
         Path[] result = new Path[1];
         s.services().withEverythingStopped(options.stopServices(), progress::step, () -> result[0] = createLocked(options, progress));

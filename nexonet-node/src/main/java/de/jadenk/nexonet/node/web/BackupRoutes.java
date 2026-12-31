@@ -125,12 +125,11 @@ final class BackupRoutes {
             String task = ctx.pathParam("task");
             String file = ctx.pathParam("file");
             requireTask(access, task);
-            var input = dynamicBackup.open(task, file);
-            s.audit().log(access, "backup.dynamic.download", task, file);
-            ctx.header("Cache-Control", "no-store");
-            ctx.header("Content-Disposition", "attachment; filename=\"dynamic-" + task + "-" + file + "\"");
-            ctx.contentType("application/zip");
-            ctx.result(input);
+            var path = dynamicBackup.path(task, file);
+            if (Downloads.isFirstRequest(ctx)) {
+                s.audit().log(access, "backup.dynamic.download", task, file);
+            }
+            Downloads.send(ctx, path, "dynamic-" + task + "-" + file, "application/zip");
         });
 
         app.get("/api/dynamic-backups/{task}/{file}/plan", ctx -> {
@@ -209,12 +208,11 @@ final class BackupRoutes {
             requireUnlimited(access);
             access.require(Permission.SETTINGS_MANAGE);
             String file = ctx.pathParam("file");
-            var input = export.open(file);
-            s.audit().log(access, "export.download", file, null);
-            ctx.header("Cache-Control", "no-store");
-            ctx.header("Content-Disposition", "attachment; filename=\"nexonet-export-" + file + "\"");
-            ctx.contentType("application/zip");
-            ctx.result(input);
+            var path = export.path(file);
+            if (Downloads.isFirstRequest(ctx)) {
+                s.audit().log(access, "export.download", file, null);
+            }
+            Downloads.send(ctx, path, "nexonet-export-" + file, "application/zip");
         });
 
         /* ---------------- import: only into a fresh installation, with the setup code */
@@ -310,12 +308,11 @@ final class BackupRoutes {
             var access = Api.access(ctx);
             requireUnlimited(access);
             String file = ctx.pathParam("file");
-            var input = databaseBackup.open(file);
-            s.audit().log(access, "backup.database.download", "nexonet.db", file);
-            ctx.header("Cache-Control", "no-store");
-            ctx.header("Content-Disposition", "attachment; filename=\"nexonet-database-" + file + "\"");
-            ctx.contentType("application/zip");
-            ctx.result(input);
+            var path = databaseBackup.path(file);
+            if (Downloads.isFirstRequest(ctx)) {
+                s.audit().log(access, "backup.database.download", "nexonet.db", file);
+            }
+            Downloads.send(ctx, path, "nexonet-database-" + file, "application/zip");
         });
 
         app.get("/api/backups/schedules", ctx -> {
@@ -381,12 +378,11 @@ final class BackupRoutes {
             String service = ctx.pathParam("service");
             String file = ctx.pathParam("file");
             requireTask(access, taskOf(service));
-            var input = store.open(service, file);
-            s.audit().log(access, "backup.download", service, file);
-            ctx.header("Cache-Control", "no-store");
-            ctx.header("Content-Disposition", "attachment; filename=\"" + service + "-" + file + "\"");
-            ctx.contentType("application/zip");
-            ctx.result(input);
+            var path = store.path(service, file);
+            if (Downloads.isFirstRequest(ctx)) {
+                s.audit().log(access, "backup.download", service, file);
+            }
+            Downloads.send(ctx, path, service + "-" + file, "application/zip");
         });
 
         app.post("/api/backups/{service}/{file}/restore", ctx -> {

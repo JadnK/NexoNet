@@ -72,4 +72,8 @@ public final class DynamicBackup {
     public InputStream open(String task, String file) throws IOException {
         return store.open(task, file);
     }
+
+    public java.nio.file.Path path(String task, String file) throws IOException {
+        return store.path(task, file);
+    }
 }

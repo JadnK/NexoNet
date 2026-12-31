@@ -81,4 +81,8 @@ public final class DatabaseBackup {
     public InputStream open(String file) throws IOException {
         return store.open(NAME, file);
     }
+
+    public java.nio.file.Path path(String file) throws IOException {
+        return store.path(NAME, file);
+    }
 }
