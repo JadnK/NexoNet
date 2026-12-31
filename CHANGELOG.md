@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.9.2] – 2026-12-31
+
+### Behoben
+- Große Backups und Exporte (z. B. das volle Backup mit mehreren GB) brechen nicht mehr bei rund 1 GB ab. NexoNet schickt die Größe vorab und sagt nginx bzw. Nginx Proxy Manager, die Datei nicht erst zwischenzuspeichern. Reißt die Verbindung trotzdem ab, setzt der Browser den Download mit „Fortsetzen“ an der Stelle fort, statt neu anzufangen. Gilt für volle Backups, Server-Backups, dynamische Backups und Datenbank-Backups.
+
 ## [2.9.1] – 2026-12-25
 
 ### Geändert
