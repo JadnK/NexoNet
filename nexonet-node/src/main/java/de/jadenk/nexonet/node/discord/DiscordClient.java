@@ -32,6 +32,12 @@ public final class DiscordClient {
     private static final Logger LOG = LoggerFactory.getLogger(DiscordClient.class);
     static final int INTENT_GUILDS = 1;
     static final int INTENT_GUILD_MEMBERS = 1 << 1;
+    static final int INTENT_GUILD_MODERATION = 1 << 2;
+    static final int INTENT_GUILD_VOICE_STATES = 1 << 7;
+    static final int INTENT_GUILD_MESSAGES = 1 << 9;
+    static final int INTENT_MESSAGE_CONTENT = 1 << 15;
+    /** Not privileged: always asked for. */
+    static final int INTENTS_BASE = INTENT_GUILDS | INTENT_GUILD_MODERATION | INTENT_GUILD_VOICE_STATES | INTENT_GUILD_MESSAGES;
 
     public interface Listener {
         void ready(String applicationId, String botName);
@@ -73,8 +79,10 @@ public final class DiscordClient {
     private volatile String sessionId;
     private volatile String resumeUrl;
     private volatile String gatewayUrl;
-    private volatile int intents = INTENT_GUILDS | INTENT_GUILD_MEMBERS;
+    private volatile int intents = INTENTS_BASE | INTENT_GUILD_MEMBERS | INTENT_MESSAGE_CONTENT;
     private volatile boolean membersIntent = true;
+    private volatile boolean contentIntent = true;
+    private volatile ObjectNode presence;
     private volatile int attempt;
     /** Bumped for every connection, so callbacks of an old socket do nothing. */
     private volatile int generation;
@@ -88,6 +96,25 @@ public final class DiscordClient {
     /** Whether Discord allowed the member intent (role changes arrive at once; otherwise they are polled). */
     public boolean membersIntent() {
         return membersIntent;
+    }
+
+    /** Whether Discord allowed the message content intent (needed for auto-mod, auto-answers, counting …). */
+    public boolean contentIntent() {
+        return contentIntent;
+    }
+
+    /** The bot's status ("Spielt …"); sent now and after every reconnect. */
+    public void setPresence(String text, int type) {
+        ObjectNode d = Json.object().put("status", "online").put("afk", false);
+        d.putNull("since");
+        d.putArray("activities").addObject().put("name", text).put("type", type);
+        presence = d;
+        int gen = generation;
+        if (socket != null) send(gen, Json.object().put("op", 3).<ObjectNode>set("d", d));
+    }
+
+    public JsonNode put(String path, Object body) throws IOException {
+        return request("PUT", path, body);
     }
 
     public void start() {
@@ -322,6 +349,8 @@ public final class DiscordClient {
                     attempt = 0;
                     String app = d.path("application").path("id").asText(d.path("user").path("id").asText());
                     listener.status("Verbunden", true);
+                    ObjectNode p = presence;
+                    if (p != null) send(generation, Json.object().put("op", 3).<ObjectNode>set("d", p));
                     listener.ready(app, d.path("user").path("username").asText("Bot"));
                 } else if (type.equals("RESUMED")) {
                     attempt = 0;
@@ -382,9 +411,19 @@ public final class DiscordClient {
                 fail(gen, "Der Bot-Token ist ungültig", false);
             }
             case 4014 -> {
-                // "Server Members Intent" is off in the developer portal: go on without it
+                // a privileged intent is off in the developer portal: first go on without message content,
+                // then also without members
+                if (contentIntent) {
+                    contentIntent = false;
+                    intents = intents & ~INTENT_MESSAGE_CONTENT;
+                    sessionId = null;
+                    sequence = null;
+                    resumeUrl = null;
+                    fail(gen, "„Message Content Intent“ ist im Developer Portal aus – Auto-Mod, Auto-Antworten und Zählen gehen nicht", true);
+                    return;
+                }
                 membersIntent = false;
-                intents = INTENT_GUILDS;
+                intents = intents & ~INTENT_GUILD_MEMBERS;
                 sessionId = null;
                 sequence = null;
                 resumeUrl = null;

@@ -119,6 +119,11 @@ final class DiscordRoutes {
             ctx.json(Map.of("ok", true));
         });
 
+        app.get("/api/discord/features", ctx -> {
+            Api.access(ctx).require(Permission.DISCORD_MANAGE);
+            ctx.json(discord.featureCatalog());
+        });
+
         app.get("/api/discord/tickets", ctx -> {
             Api.access(ctx).require(Permission.DISCORD_MANAGE);
             ctx.json(discord.tickets(200));

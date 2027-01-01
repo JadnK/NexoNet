@@ -62,20 +62,63 @@ public final class BotFeatures {
     private volatile String applicationId = "";
     private volatile String botUserId = "";
     private volatile String guildName = "";
+    private volatile String cachedJson;
+    private volatile BotConfig cached;
+    final FeatureRuntime runtime;
 
     BotFeatures(SettingsService settings, Database db, Supplier<DiscordClient> client, Supplier<String> guild,
                 ScheduledExecutorService worker) {
+        this(settings, db, client, guild, worker, null);
+    }
+
+    BotFeatures(SettingsService settings, Database db, Supplier<DiscordClient> client, Supplier<String> guild,
+                ScheduledExecutorService worker, FeatureRuntime.Network network) {
         this.settings = settings;
         this.db = db;
         this.client = client;
         this.guild = guild;
         this.worker = worker;
+        this.runtime = new FeatureRuntime(this, db, client, guild, worker, network != null ? network : new FeatureRuntime.Network() {
+            @Override
+            public int players() {
+                return 0;
+            }
+
+            @Override
+            public int services() {
+                return 0;
+            }
+
+            @Override
+            public Map<String, List<String>> playersByServer() {
+                return Map.of();
+            }
+        });
+    }
+
+    String guildName() {
+        return guildName;
     }
 
     /* ---------------------------------------------------------------- config */
 
-    synchronized BotConfig config() {
+    /** Parsed once per change – every message of the server asks for it. Callers must not change it. */
+    BotConfig config() {
         String json = settings.get(SETTING);
+        BotConfig hit = cached;
+        if (hit != null && json != null && json.equals(cachedJson)) return hit;
+        BotConfig fresh = load(json);
+        cachedJson = json;
+        cached = fresh;
+        return fresh;
+    }
+
+    /** A private copy to change and store – also what leaves this class. */
+    BotConfig copy() {
+        return load(settings.get(SETTING));
+    }
+
+    private static BotConfig load(String json) {
         BotConfig config = json == null || json.isBlank() ? new BotConfig() : Json.read(json, BotConfig.class);
         try {
             config.validate();
@@ -88,7 +131,7 @@ public final class BotFeatures {
     /** Stores the config from the panel; message ids the bot learned stay when the panel sends none. */
     synchronized BotConfig save(BotConfig next) {
         next.validate();
-        BotConfig current = config();
+        BotConfig current = copy();
         if (next.tickets.panelMessageId == null || next.tickets.panelMessageId.isBlank()) {
             next.tickets.panelMessageId = current.tickets.panelChannel.equals(next.tickets.panelChannel) ? current.tickets.panelMessageId : "";
         }
@@ -119,6 +162,8 @@ public final class BotFeatures {
         } catch (IOException e) {
             botUserId = applicationId;
         }
+        runtime.onReady(botUserId);
+        runtime.presence();
         syncCommandsQuietly();
     }
 
@@ -139,9 +184,15 @@ public final class BotFeatures {
         if (stored != null && !stored.isBlank()) known.putAll(Json.read(stored, new TypeReference<Map<String, String>>() { }));
         String base = "/applications/" + applicationId + "/guilds/" + guild.get() + "/commands";
         Map<String, String> now = new LinkedHashMap<>();
-        for (BotConfig.Command command : config().commands) {
+        BotConfig config = config();
+        for (BotConfig.Command command : config.commands) {
             ObjectNode body = Json.object().put("name", command.name).put("description", command.description).put("type", 1);
             now.put(command.name, c.post(base, body).path("id").asText(known.getOrDefault(command.name, "")));
+        }
+        for (ObjectNode body : FeatureCommands.definitions(config)) {
+            String name = body.path("name").asText();
+            if (now.containsKey(name)) continue;
+            now.put(name, c.post(base, body).path("id").asText(known.getOrDefault(name, "")));
         }
         for (Map.Entry<String, String> old : known.entrySet()) {
             if (!now.containsKey(old.getKey()) && !old.getValue().isBlank()) {
@@ -216,7 +267,11 @@ public final class BotFeatures {
 
     /** Sends the ticket panel, a role menu or a message – or updates it where it already is. Returns the message id. */
     synchronized String publish(String kind, String id) throws IOException {
-        BotConfig config = config();
+        if (kind.equals("feature")) {
+            if (!"members.verify".equals(id)) throw new IllegalArgumentException("Diese Funktion hat nichts zum Senden");
+            return runtime.commands.publishVerify();
+        }
+        BotConfig config = copy();
         Map<String, String> values = baseValues();
         switch (kind) {
             case "tickets" -> {
@@ -280,7 +335,7 @@ public final class BotFeatures {
         if (type == 2) {
             String name = d.path("data").path("name").asText();
             Optional<BotConfig.Command> command = config().commands.stream().filter(c -> c.name.equals(name)).findFirst();
-            if (command.isEmpty()) return false;
+            if (command.isEmpty()) return guild.get().equals(d.path("guild_id").asText()) && runtime.commands.onCommand(d, name);
             ObjectNode body = BotMessages.render(command.get().response, interactionValues(d));
             if (command.get().ephemeral) body.put("flags", EPHEMERAL);
             respond(d, 4, body);
@@ -300,7 +355,9 @@ public final class BotFeatures {
             case "tcy" -> closeTicket(d);
             case "tk" -> claimTicket(d);
             case "r" -> toggleRole(d, parts.length > 2 ? parts[2] : "", parts.length > 3 ? parts[3] : "");
-            default -> respond(d, 4, ephemeral("Dieser Button ist veraltet."));
+            default -> {
+                if (!runtime.commands.onComponent(d, parts)) respond(d, 4, ephemeral("Dieser Button ist veraltet."));
+            }
         }
         return true;
     }

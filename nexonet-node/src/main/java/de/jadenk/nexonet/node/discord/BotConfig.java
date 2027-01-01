@@ -22,6 +22,13 @@ public final class BotConfig {
     public List<RoleMenu> roleMenus = new ArrayList<>();
     public List<Command> commands = new ArrayList<>();
     public List<Post> messages = new ArrayList<>();
+    /** Switchable features from {@link FeatureCatalog}, by id. */
+    public java.util.Map<String, FeatureState> features = new java.util.LinkedHashMap<>();
+
+    public static final class FeatureState {
+        public boolean enabled;
+        public com.fasterxml.jackson.databind.node.ObjectNode options = de.jadenk.nexonet.node.util.Json.object();
+    }
 
     /* ---------------------------------------------------------------- building blocks */
 
@@ -197,6 +204,12 @@ public final class BotConfig {
         if (roleMenus == null) roleMenus = new ArrayList<>();
         if (commands == null) commands = new ArrayList<>();
         if (messages == null) messages = new ArrayList<>();
+        features = FeatureCatalog.sanitize(features);
+        for (BotConfig.Command c : commands) {
+            String name = c.name == null ? "" : c.name.trim().toLowerCase(java.util.Locale.ROOT);
+            FeatureCatalog.FEATURES.stream().filter(f -> name.equals(f.command()) && features.containsKey(f.id()) && features.get(f.id()).enabled)
+                    .findFirst().ifPresent(f -> { throw bad("Befehl /" + name + " gibt es schon als Funktion „" + f.name() + "“"); });
+        }
 
         channel(welcome.channel, "Willkommen: Kanal");
         channel(welcome.goodbyeChannel, "Abschied: Kanal");

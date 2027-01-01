@@ -284,7 +284,7 @@ class BotFeaturesTest {
         assertEquals(1, calls("PATCH", "/channels/500000000000000006/messages/" + first).size());
 
         // saving from the panel (without message id) keeps the known one
-        BotConfig again = bot.config();
+        BotConfig again = bot.copy();
         again.messages.get(0).messageId = "";
         bot.save(again);
         assertEquals(first, bot.config().messages.get(0).messageId);

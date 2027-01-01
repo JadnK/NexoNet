@@ -252,6 +252,62 @@ public final class Database implements AutoCloseable {
             CREATE INDEX discord_tickets_channel ON discord_tickets(channel_id);
             CREATE INDEX discord_tickets_open ON discord_tickets(user_id, closed_at);
             """,
+            // 15: state of the bot's features (Discord → Funktionen): warnings, levels, giveaways, polls, reminders
+            """
+            CREATE TABLE discord_warnings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                user_name TEXT NOT NULL,
+                moderator TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX discord_warnings_user ON discord_warnings(user_id);
+            CREATE TABLE discord_levels (
+                user_id TEXT PRIMARY KEY,
+                user_name TEXT NOT NULL,
+                xp INTEGER NOT NULL DEFAULT 0,
+                messages INTEGER NOT NULL DEFAULT 0,
+                voice_minutes INTEGER NOT NULL DEFAULT 0,
+                last_xp_at INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX discord_levels_xp ON discord_levels(xp DESC);
+            CREATE TABLE discord_giveaways (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                channel_id TEXT NOT NULL,
+                message_id TEXT NOT NULL DEFAULT '',
+                prize TEXT NOT NULL,
+                winners INTEGER NOT NULL,
+                host TEXT NOT NULL,
+                role_id TEXT NOT NULL DEFAULT '',
+                entrants TEXT NOT NULL DEFAULT '[]',
+                ends_at INTEGER NOT NULL,
+                ended INTEGER NOT NULL DEFAULT 0,
+                result TEXT NOT NULL DEFAULT '[]'
+            );
+            CREATE TABLE discord_polls (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                channel_id TEXT NOT NULL,
+                message_id TEXT NOT NULL DEFAULT '',
+                question TEXT NOT NULL,
+                options TEXT NOT NULL,
+                votes TEXT NOT NULL DEFAULT '{}',
+                author TEXT NOT NULL,
+                ends_at INTEGER NOT NULL,
+                ended INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE discord_reminders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                channel_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                text TEXT NOT NULL,
+                due_at INTEGER NOT NULL
+            );
+            CREATE TABLE discord_kv (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            """,
     };
 
     private final Connection connection;

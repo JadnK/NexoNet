@@ -55,7 +55,7 @@ public final class DiscordService {
 
     public record Status(boolean enabled, boolean tokenSet, boolean connected, String state, String bot,
                          String guild, String guildName, boolean membersIntent, boolean commandRegistered,
-                         String statusChannel, List<Mapping> mappings, String lastError, int links) {
+                         String statusChannel, List<Mapping> mappings, String lastError, int links, boolean contentIntent) {
     }
 
     public record Settings(String token, String guild, String statusChannel, boolean enabled, List<Mapping> mappings) {
@@ -88,7 +88,30 @@ public final class DiscordService {
     DiscordService(HeadServices s, String apiBase) {
         this.s = s;
         this.apiBase = apiBase;
-        this.features = new BotFeatures(s.settings(), s.db(), () -> client, this::guild, worker);
+        this.features = new BotFeatures(s.settings(), s.db(), () -> client, this::guild, worker, new FeatureRuntime.Network() {
+            @Override
+            public int players() {
+                return s.services() == null ? 0 : s.services().onlinePlayers();
+            }
+
+            @Override
+            public int services() {
+                return s.services() == null ? 0 : (int) s.services().list().stream()
+                        .filter(i -> i.state == de.jadenk.nexonet.node.service.ServiceState.RUNNING).count();
+            }
+
+            @Override
+            public Map<String, List<String>> playersByServer() {
+                Map<String, List<String>> out = new java.util.TreeMap<>();
+                if (s.services() == null) return out;
+                for (var info : s.services().list()) {
+                    if (info.environment != null && info.environment.proxy()) continue;
+                    if (info.players == null || info.players.isEmpty()) continue;
+                    out.put(info.name, info.players.stream().map(p -> p.name()).sorted().toList());
+                }
+                return out;
+            }
+        });
     }
 
     /* ---------------------------------------------------------------- lifecycle and settings */
@@ -133,10 +156,27 @@ public final class DiscordService {
                     runLater(() -> guard(() -> onInteraction(data)));
                 } else if (type.equals("GUILD_MEMBER_UPDATE")) {
                     runLater(() -> guard(() -> onMemberUpdate(data)));
+                    runLater(() -> guard(() -> features.runtime.onMemberUpdate(data)));
                 } else if (type.equals("GUILD_MEMBER_ADD")) {
                     runLater(() -> guard(() -> features.onMemberAdd(data)));
+                    runLater(() -> guard(() -> features.runtime.onMemberAdd(data)));
                 } else if (type.equals("GUILD_MEMBER_REMOVE")) {
                     runLater(() -> guard(() -> features.onMemberRemove(data)));
+                    runLater(() -> guard(() -> features.runtime.onMemberRemove(data)));
+                } else {
+                    FeatureRuntime rt = features.runtime;
+                    switch (type) {
+                        case "MESSAGE_CREATE" -> runLater(() -> guard(() -> rt.onMessage(data)));
+                        case "MESSAGE_UPDATE" -> runLater(() -> guard(() -> rt.onMessageUpdate(data)));
+                        case "MESSAGE_DELETE" -> runLater(() -> guard(() -> rt.onMessageDelete(data)));
+                        case "GUILD_BAN_ADD" -> runLater(() -> guard(() -> rt.onBan(data, true)));
+                        case "GUILD_BAN_REMOVE" -> runLater(() -> guard(() -> rt.onBan(data, false)));
+                        case "VOICE_STATE_UPDATE" -> runLater(() -> guard(() -> rt.onVoiceState(data)));
+                        case "CHANNEL_CREATE" -> runLater(() -> guard(() -> rt.onChannel(data, true)));
+                        case "CHANNEL_DELETE" -> runLater(() -> guard(() -> rt.onChannel(data, false)));
+                        case "GUILD_CREATE" -> runLater(() -> guard(() -> rt.onGuildCreate(data)));
+                        default -> { }
+                    }
                 }
             }
 
@@ -231,7 +271,7 @@ public final class DiscordService {
         return new Status(s.settings().bool("discord.enabled"), !s.settings().get("discord.token").isBlank(), connected,
                 state, bot, s.settings().get("discord.guild"), guildName,
                 c == null || c.membersIntent(), commandRegistered, s.settings().get("discord.statusChannel"),
-                mappings(), lastError, links().size());
+                mappings(), lastError, links().size(), c == null || c.contentIntent());
     }
 
     /* ---------------------------------------------------------------- guild data for the panel */
@@ -253,9 +293,9 @@ public final class DiscordService {
         List<Map<String, Object>> channels = new ArrayList<>();
         for (JsonNode channel : c.get("/guilds/" + guild() + "/channels")) {
             int type = channel.path("type").asInt(-1);
-            if (type != 0 && type != 5 && type != 4) continue; // text, announcement and categories
+            if (type != 0 && type != 5 && type != 4 && type != 2) continue; // text, announcement, categories, voice
             channels.add(Map.of("id", channel.path("id").asText(), "name", channel.path("name").asText(),
-                    "position", channel.path("position").asInt(0), "type", type == 4 ? "category" : "text",
+                    "position", channel.path("position").asInt(0), "type", type == 4 ? "category" : type == 2 ? "voice" : "text",
                     "parent", channel.path("parent_id").asText("")));
         }
         channels.sort((a, b) -> Integer.compare((int) a.get("position"), (int) b.get("position")));
@@ -265,7 +305,7 @@ public final class DiscordService {
     /* ---------------------------------------------------------------- bot features (Discord → Bot) */
 
     public BotConfig botConfig() {
-        return features.config();
+        return features.copy();
     }
 
     public BotConfig saveBotConfig(BotConfig config) {
@@ -286,6 +326,16 @@ public final class DiscordService {
 
     public Optional<String> ticketTranscript(long id) {
         return features.transcript(id);
+    }
+
+    public com.fasterxml.jackson.databind.node.ObjectNode featureCatalog() {
+        return FeatureCatalog.describe();
+    }
+
+    /** Whether Discord sends message texts (needed for auto-mod and friends). */
+    public boolean contentIntent() {
+        DiscordClient c = client;
+        return c == null || c.contentIntent();
     }
 
     private DiscordClient requireClient() throws IOException {
