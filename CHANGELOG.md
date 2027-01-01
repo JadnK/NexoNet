@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.11.0] – 2027-01-01
+
+### Neu
+Discord → **Funktionen**: 65 Funktionen für den Bot, jede als Kachel mit Schalter und eigenen Einstellungen. Suche, Filter „Nur aktive“, Listen (z. B. Level-Rollen, Auto-Antworten) per Drag & Drop sortierbar.
+
+- **Moderation (10):** /ban, /kick, /timeout, /untimeout, /warn mit automatischer Strafe ab X Verwarnungen, /warnings und /clearwarns, /purge, /slowmode, /lock und /unlock, Mod-Log. Die Befehle sieht in Discord nur, wer das passende Recht hat.
+- **Auto-Mod (8):** Einladungen, Links (mit erlaubten Seiten), Wortfilter mit `*`, Großbuchstaben, Spam und Wiederholungen, Massen-Erwähnungen, Emoji-Spam, Zeilenflut – jeweils löschen, verwarnen oder Timeout, mit ausgenommenen Rollen und Kanälen. Team und Admins sind immer ausgenommen.
+- **Server-Log (10):** gelöschte und bearbeitete Nachrichten, Beitritte (mit Kontoalter), Austritte, Banns, Rollen, Spitznamen, Timeouts, Sprachkanäle, Kanäle.
+- **Level & XP (6):** XP für Nachrichten mit Abklingzeit und Sprachkanal-XP, Level-Aufstieg-Nachricht, Level-Rollen, /rank, /leaderboard.
+- **Kanäle (9):** Auto-Antworten, Auto-Reaktionen, angeheftete Nachricht unten im Kanal, Vorschläge mit Abstimmung und Thread, automatisch veröffentlichen, Auto-Threads, Auto-Löschen, Zählspiel, „Nur Bilder & Links“.
+- **Sprachkanäle (2):** eigene Sprachkanäle per „Join to create“, Zähler-Kanäle wie „👥 Mitglieder: 1284“ oder Spieler online.
+- **Befehle (8) und Spaß (4):** /ping, /serverinfo, /userinfo, /avatar, /poll mit Live-Ergebnis, /giveaway mit Teilnehmen-Button, /remind, /say, /coinflip, /roll, /8ball, /choose.
+- **NexoNet (3):** /status und /online mit den Spielern des Netzwerks, Bot-Status „42 Spieler online“.
+- **Mitglieder (5):** Verifizierungs-Button, Boost-Danke, Rolle für Bots, Rollen beim Wiederkommen, Schutz vor neuen Konten.
+
+Verwarnungen, Level, Gewinnspiele, Umfragen und Erinnerungen liegen in der NexoNet-Datenbank und sind im Datenbank- und im vollen Backup enthalten. Ist im Developer Portal der „Message Content Intent“ aus, verbindet sich der Bot trotzdem; die Funktionen, die ihn brauchen, sind im Panel markiert.
+
 ## [2.10.0] – 2027-01-01
 
 ### Neu
