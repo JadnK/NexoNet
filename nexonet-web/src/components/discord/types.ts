@@ -114,6 +114,7 @@ export interface BotConfig {
   roleMenus: RoleMenu[];
   commands: BotCommand[];
   messages: Post[];
+  features: Record<string, { enabled: boolean; options: Record<string, unknown> }>;
 }
 
 export interface DiscordRole {
@@ -125,7 +126,7 @@ export interface DiscordRole {
 export interface DiscordChannel {
   id: string;
   name: string;
-  type: "text" | "category";
+  type: "text" | "category" | "voice";
   parent: string;
 }
 

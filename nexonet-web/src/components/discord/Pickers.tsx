@@ -14,14 +14,14 @@ export function ChannelSelect({
   value: string;
   onChange: (id: string) => void;
   guild: GuildData;
-  kind?: "text" | "category";
+  kind?: "text" | "category" | "voice";
   none?: string;
   label?: string;
 }) {
   const list = guild.channels?.filter((c) => c.type === kind) ?? null;
   if (!list) {
     return (
-      <input aria-label={label} value={value} inputMode="numeric" placeholder={kind === "category" ? "Kategorie-ID" : "Kanal-ID"}
+      <input aria-label={label} value={value} inputMode="numeric" placeholder={kind === "category" ? "Kategorie-ID" : kind === "voice" ? "Sprachkanal-ID" : "Kanal-ID"}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))} />
     );
   }
@@ -32,8 +32,8 @@ export function ChannelSelect({
       {value && !list.some((c) => c.id === value) && <option value={value}>Unbekannt ({value})</option>}
       {list.map((c) => (
         <option key={c.id} value={c.id}>
-          {kind === "category" ? c.name : `#${c.name}`}
-          {kind === "text" && c.parent && categoryName(c.parent) ? ` · ${categoryName(c.parent)}` : ""}
+          {kind === "category" ? c.name : kind === "voice" ? `🔊 ${c.name}` : `#${c.name}`}
+          {kind !== "category" && c.parent && categoryName(c.parent) ? ` · ${categoryName(c.parent)}` : ""}
         </option>
       ))}
     </select>

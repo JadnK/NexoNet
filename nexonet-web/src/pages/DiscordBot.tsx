@@ -3,6 +3,7 @@ import { api } from "../api";
 import { dateTime } from "../format";
 import Sortable from "../components/Sortable";
 import ButtonList from "../components/discord/ButtonList";
+import FeatureGrid, { type Catalog } from "../components/discord/FeatureGrid";
 import MessageEditor, { USER_PLACEHOLDERS, type Placeholder } from "../components/discord/MessageEditor";
 import { ChannelSelect, RoleSelect, RolesPicker } from "../components/discord/Pickers";
 import {
@@ -18,7 +19,7 @@ import {
 } from "../components/discord/types";
 import { Check, Empty, Field, Loading, Notice, useFeedback, useLoad } from "../ui";
 
-export type BotTab = "welcome" | "tickets" | "roles" | "commands" | "messages" | "history";
+export type BotTab = "features" | "welcome" | "tickets" | "roles" | "commands" | "messages" | "history";
 
 const TICKET_PLACEHOLDERS: Placeholder[] = [
   ...USER_PLACEHOLDERS.filter((p) => p.key !== "members"),
@@ -46,13 +47,15 @@ interface Ticket {
 }
 
 /** Welcome, tickets, role menus, own commands and messages of the Discord bot. */
-export default function DiscordBot({ tab, guild, connected, membersIntent }: {
+export default function DiscordBot({ tab, guild, connected, membersIntent, contentIntent }: {
   tab: BotTab;
   guild: GuildData;
   connected: boolean;
   membersIntent: boolean;
+  contentIntent: boolean;
 }) {
   const loaded = useLoad(() => api.get<BotConfig>("/api/discord/bot"));
+  const catalog = useLoad(() => api.get<Catalog>("/api/discord/features"));
   const { toast, fail, confirm } = useFeedback();
   const [draft, setDraft] = useState<BotConfig | null>(null);
   const [saved, setSaved] = useState<string>("");
@@ -98,7 +101,7 @@ export default function DiscordBot({ tab, guild, connected, membersIntent }: {
   };
 
   /** Saves if needed, then sends or updates the message in Discord. */
-  const publish = async (kind: "tickets" | "role" | "message", id = "", already = false) => {
+  const publish = async (kind: "tickets" | "role" | "message" | "feature", id = "", already = false) => {
     if (dirty && !(await save(true))) return;
     setBusy(true);
     try {
@@ -128,6 +131,20 @@ export default function DiscordBot({ tab, guild, connected, membersIntent }: {
   );
 
   let body: ReactNode = null;
+  if (tab === "features") {
+    body = (
+      <>
+        {offline}
+        {catalog.error && <Notice kind="error">{catalog.error}</Notice>}
+        {!catalog.data ? <Loading /> : (
+          <FeatureGrid catalog={catalog.data} features={draft.features ?? {}} guild={guild} connected={connected}
+            contentIntent={contentIntent} membersIntent={membersIntent} busy={busy}
+            onChange={(features) => update((c) => ({ ...c, features }))}
+            onPublish={(id) => void publish("feature", id, true)} />
+        )}
+      </>
+    );
+  }
   if (tab === "welcome") {
     const w = draft.welcome;
     const setW = (patch: Partial<BotConfig["welcome"]>) => update((c) => ({ ...c, welcome: { ...c.welcome, ...patch } }));

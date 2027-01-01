@@ -9,6 +9,7 @@ type Tab = "connection" | BotTab;
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "connection", label: "Verbindung" },
+  { id: "features", label: "Funktionen" },
   { id: "welcome", label: "Willkommen" },
   { id: "tickets", label: "Tickets" },
   { id: "roles", label: "Rollen-Menüs" },
@@ -34,6 +35,7 @@ interface DiscordStatus {
   guild: string;
   guildName: string;
   membersIntent: boolean;
+  contentIntent?: boolean;
   commandRegistered: boolean;
   statusChannel: string;
   mappings: Mapping[];
@@ -195,7 +197,7 @@ export default function DiscordPage() {
       <Tabs<Tab> tabs={TABS} value={tab} onChange={(id) => setParams(id === "connection" ? {} : { tab: id }, { replace: true })} />
 
       {tab !== "connection" ? (
-        <DiscordBot tab={tab} connected={s.connected} membersIntent={s.membersIntent}
+        <DiscordBot tab={tab} connected={s.connected} membersIntent={s.membersIntent} contentIntent={s.contentIntent ?? true}
           guild={{ roles, channels, guildName: s.guildName, botName: s.bot }} />
       ) : (
       <>

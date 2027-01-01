@@ -1341,3 +1341,83 @@ pre { max-width: 100%; overflow-x: auto; }
 .dc-btn.danger { background: #da373c; }
 .dc-emoji { font-size: 16px; line-height: 1; }
 .dc-ephemeral { margin-top: 6px; color: #949ba4; font-size: 12px; }
+
+/* ---------------------------------------------------------------- Discord features (widgets) */
+
+.feature-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 4px 0 22px; }
+.feature-toolbar input[type="search"] { flex: 1 1 280px; max-width: 420px; }
+.feature-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.check.compact { margin: 0; }
+
+.feature-section { margin-bottom: 30px; }
+.feature-section > header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 12px; }
+.feature-section > header h2 { margin: 0; font-size: var(--s-16); }
+
+.feature-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; align-items: start; }
+.feature-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  transition: border-color 120ms ease;
+}
+.feature-card.on { border-color: rgba(227, 178, 60, 0.45); }
+.feature-card.open { grid-column: 1 / -1; }
+.feature-card-top { display: flex; gap: 12px; padding: 14px 14px 10px; }
+.feature-card-text { flex: 1; min-width: 0; }
+.feature-card h3 { margin: 0 0 4px; font-size: var(--s-14); font-weight: 600; }
+.feature-card p { margin: 0; color: var(--muted); font-size: var(--s-13); line-height: 1.45; }
+.feature-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.feature-tags:empty { display: none; }
+.feature-tags code { padding: 1px 6px; border-radius: 4px; background: var(--raise); color: var(--text); font-size: var(--s-12); }
+.feature-open {
+  align-self: flex-start;
+  margin: 0 8px 8px;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--s-12);
+  cursor: pointer;
+}
+.feature-open:hover, .feature-open:focus-visible { color: var(--yellow); }
+.feature-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 16px 18px;
+  border-top: 1px solid var(--line-soft);
+}
+.feature-card.open .feature-settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
+.feature-card.open .feature-settings > .field:has(.msg-builder),
+.feature-card.open .feature-settings > .field:has(.sortable),
+.feature-card.open .feature-settings > .field:has(.role-chips),
+.feature-card.open .feature-settings > p,
+.feature-card.open .feature-settings > div:last-child:has(.btn) { grid-column: 1 / -1; }
+.req { color: var(--yellow); }
+.role-chip.word { font-family: var(--mono); font-size: var(--s-12); }
+.entry-row { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--raise); }
+.entry-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+.entry-fields .field:has(textarea) { grid-column: 1 / -1; }
+
+/* on/off switch */
+.switch { position: relative; flex: none; width: 40px; height: 22px; cursor: pointer; }
+.switch input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.switch span { position: absolute; inset: 0; pointer-events: none; border-radius: 11px; background: var(--raise-2); border: 1px solid var(--line); transition: background 120ms ease; }
+.switch span::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 120ms ease, background 120ms ease;
+}
+.switch input:checked + span { background: rgba(227, 178, 60, 0.25); border-color: var(--yellow); }
+.switch input:checked + span::after { transform: translateX(18px); background: var(--yellow); }
+.switch input:focus-visible + span { outline: 2px solid var(--yellow); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .switch span, .switch span::after, .feature-card { transition: none; } }
