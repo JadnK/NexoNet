@@ -79,6 +79,7 @@ public final class DiscordService {
     private volatile boolean commandRegistered;
     private volatile String lastError = "";
     private volatile ScheduledFuture<?> pendingResync;
+    private final BotFeatures features;
 
     public DiscordService(HeadServices s) {
         this(s, System.getProperty("nexonet.discord.api", "https://discord.com/api/v10"));
@@ -87,6 +88,7 @@ public final class DiscordService {
     DiscordService(HeadServices s, String apiBase) {
         this.s = s;
         this.apiBase = apiBase;
+        this.features = new BotFeatures(s.settings(), s.db(), () -> client, this::guild, worker);
     }
 
     /* ---------------------------------------------------------------- lifecycle and settings */
@@ -131,6 +133,10 @@ public final class DiscordService {
                     runLater(() -> guard(() -> onInteraction(data)));
                 } else if (type.equals("GUILD_MEMBER_UPDATE")) {
                     runLater(() -> guard(() -> onMemberUpdate(data)));
+                } else if (type.equals("GUILD_MEMBER_ADD")) {
+                    runLater(() -> guard(() -> features.onMemberAdd(data)));
+                } else if (type.equals("GUILD_MEMBER_REMOVE")) {
+                    runLater(() -> guard(() -> features.onMemberRemove(data)));
                 }
             }
 
@@ -247,12 +253,39 @@ public final class DiscordService {
         List<Map<String, Object>> channels = new ArrayList<>();
         for (JsonNode channel : c.get("/guilds/" + guild() + "/channels")) {
             int type = channel.path("type").asInt(-1);
-            if (type != 0 && type != 5) continue; // text and announcement channels
+            if (type != 0 && type != 5 && type != 4) continue; // text, announcement and categories
             channels.add(Map.of("id", channel.path("id").asText(), "name", channel.path("name").asText(),
-                    "position", channel.path("position").asInt(0)));
+                    "position", channel.path("position").asInt(0), "type", type == 4 ? "category" : "text",
+                    "parent", channel.path("parent_id").asText("")));
         }
         channels.sort((a, b) -> Integer.compare((int) a.get("position"), (int) b.get("position")));
         return channels;
+    }
+
+    /* ---------------------------------------------------------------- bot features (Discord → Bot) */
+
+    public BotConfig botConfig() {
+        return features.config();
+    }
+
+    public BotConfig saveBotConfig(BotConfig config) {
+        return features.save(config);
+    }
+
+    public String publish(String kind, String id) throws IOException {
+        return features.publish(kind, id);
+    }
+
+    public void testWelcome(String kind) throws IOException {
+        features.testWelcome(kind);
+    }
+
+    public List<BotFeatures.Ticket> tickets(int limit) {
+        return features.tickets(limit);
+    }
+
+    public Optional<String> ticketTranscript(long id) {
+        return features.transcript(id);
     }
 
     private DiscordClient requireClient() throws IOException {
@@ -290,11 +323,13 @@ public final class DiscordService {
         }
         scheduleResync();
         guard(this::updateStatusMessage);
+        guard(() -> features.onReady(applicationId, guildName));
     }
 
     void onInteraction(JsonNode d) throws IOException {
         if (d.path("type").asInt() != 2 || !COMMAND.equals(d.path("data").path("name").asText())) {
-            return; // another command of the bot: not ours
+            features.onInteraction(d); // buttons, forms and own commands of the panel; anything else: not ours
+            return;
         }
         String reply;
         if (!guild().equals(d.path("guild_id").asText())) {

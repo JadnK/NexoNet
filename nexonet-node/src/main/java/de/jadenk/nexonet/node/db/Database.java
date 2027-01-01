@@ -234,6 +234,24 @@ public final class Database implements AutoCloseable {
             );
             CREATE INDEX trusted_devices_user ON trusted_devices(user_id);
             """,
+            // 14: tickets of the Discord bot (Discord → Bot → Tickets), with the transcript once closed
+            """
+            CREATE TABLE discord_tickets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                channel_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                user_name TEXT NOT NULL,
+                category TEXT NOT NULL,
+                answers TEXT NOT NULL DEFAULT '[]',
+                opened_at INTEGER NOT NULL,
+                claimed_by TEXT,
+                closed_at INTEGER,
+                closed_by TEXT,
+                transcript TEXT
+            );
+            CREATE INDEX discord_tickets_channel ON discord_tickets(channel_id);
+            CREATE INDEX discord_tickets_open ON discord_tickets(user_id, closed_at);
+            """,
     };
 
     private final Connection connection;

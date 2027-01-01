@@ -133,6 +133,37 @@ public final class DiscordClient {
         return request("DELETE", path, null);
     }
 
+    /** A message with one file attached (e.g. a ticket transcript). */
+    public JsonNode postFile(String path, Object payload, String fileName, byte[] data) throws IOException {
+        String boundary = "nexonet" + Long.toHexString(ThreadLocalRandom.current().nextLong());
+        java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+        String safeName = fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+        body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n"
+                + "Content-Type: application/json\r\n\r\n" + Json.write(payload) + "\r\n").getBytes(StandardCharsets.UTF_8));
+        body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"" + safeName
+                + "\"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        body.writeBytes(data);
+        body.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        HttpRequest request = HttpRequest.newBuilder(URI.create(apiBase + path))
+                .timeout(Duration.ofSeconds(60))
+                .header("Authorization", "Bot " + token)
+                .header("User-Agent", "DiscordBot (https://github.com/JadnK/NexoNet, 1)")
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
+                .build();
+        HttpResponse<String> response;
+        try {
+            response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Abgebrochen");
+        }
+        if (response.statusCode() >= 200 && response.statusCode() < 300) {
+            return response.body() == null || response.body().isBlank() ? Json.object() : Json.tree(response.body());
+        }
+        throw new DiscordException(response.statusCode(), "Discord " + response.statusCode() + ": " + response.body());
+    }
+
     JsonNode request(String method, String path, Object body) throws IOException {
         for (int tries = 0; ; tries++) {
             HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(apiBase + path))

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import de.jadenk.nexonet.node.HeadServices;
 import de.jadenk.nexonet.node.auth.AccessContext;
 import de.jadenk.nexonet.node.auth.Permission;
+import de.jadenk.nexonet.node.util.Json;
 import de.jadenk.nexonet.node.discord.DiscordService;
 import io.javalin.Javalin;
 import java.util.ArrayList;
@@ -80,6 +81,61 @@ final class DiscordRoutes {
         app.get("/api/discord/links", ctx -> {
             Api.access(ctx).require(Permission.DISCORD_MANAGE);
             ctx.json(discord.links());
+        });
+
+        /* ---------------- bot features: welcome, tickets, role menus, commands, messages */
+
+        app.get("/api/discord/bot", ctx -> {
+            Api.access(ctx).require(Permission.DISCORD_MANAGE);
+            ctx.json(discord.botConfig());
+        });
+
+        app.put("/api/discord/bot", ctx -> {
+            AccessContext access = Api.access(ctx);
+            access.require(Permission.DISCORD_MANAGE);
+            de.jadenk.nexonet.node.discord.BotConfig config =
+                    Json.read(ctx.body(), de.jadenk.nexonet.node.discord.BotConfig.class);
+            var saved = discord.saveBotConfig(config);
+            s.audit().log(access, "discord.bot", null, "Willkommen " + (saved.welcome.enabled ? "an" : "aus")
+                    + ", Tickets " + (saved.tickets.enabled ? "an" : "aus") + ", " + saved.roleMenus.size() + " Rollen-Menüs, "
+                    + saved.commands.size() + " Befehle, " + saved.messages.size() + " Nachrichten");
+            ctx.json(saved);
+        });
+
+        app.post("/api/discord/bot/publish", ctx -> {
+            AccessContext access = Api.access(ctx);
+            access.require(Permission.DISCORD_MANAGE);
+            JsonNode b = Api.body(ctx);
+            String kind = b.path("kind").asText();
+            String id = b.path("id").asText("");
+            String messageId = discord.publish(kind, id);
+            s.audit().log(access, "discord.publish", kind + (id.isEmpty() ? "" : ":" + id), null);
+            ctx.json(Map.of("messageId", messageId, "config", discord.botConfig()));
+        });
+
+        app.post("/api/discord/bot/test", ctx -> {
+            Api.access(ctx).require(Permission.DISCORD_MANAGE);
+            discord.testWelcome(Api.body(ctx).path("kind").asText("welcome"));
+            ctx.json(Map.of("ok", true));
+        });
+
+        app.get("/api/discord/tickets", ctx -> {
+            Api.access(ctx).require(Permission.DISCORD_MANAGE);
+            ctx.json(discord.tickets(200));
+        });
+
+        app.get("/api/discord/tickets/{id}/transcript", ctx -> {
+            Api.access(ctx).require(Permission.DISCORD_MANAGE);
+            long id;
+            try {
+                id = Long.parseLong(ctx.pathParam("id"));
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Ungültige Ticket-Nummer");
+            }
+            String text = discord.ticketTranscript(id).orElseThrow(() -> new IllegalArgumentException("Kein Verlauf gespeichert"));
+            ctx.header("Content-Disposition", "inline; filename=\"ticket-" + id + ".txt\"");
+            ctx.contentType("text/plain; charset=utf-8");
+            ctx.result(text);
         });
 
         app.delete("/api/discord/links/{uuid}", ctx -> {
