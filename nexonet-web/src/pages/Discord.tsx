@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import DiscordBot, { type BotTab } from "./DiscordBot";
 import { api, enc, type RanksOverview } from "../api";
 import { dateTime } from "../format";
-import { Check, Empty, Field, Lamp, Loading, Notice, PageHeader, useFeedback, useLoad } from "../ui";
+import { Check, Empty, Field, Lamp, Loading, Notice, PageHeader, Tabs, useFeedback, useLoad } from "../ui";
+
+type Tab = "connection" | BotTab;
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "connection", label: "Verbindung" },
+  { id: "welcome", label: "Willkommen" },
+  { id: "tickets", label: "Tickets" },
+  { id: "roles", label: "Rollen-Menüs" },
+  { id: "commands", label: "Befehle" },
+  { id: "messages", label: "Nachrichten" },
+  { id: "history", label: "Ticket-Verlauf" },
+];
 
 type Direction = "TO_DISCORD" | "FROM_DISCORD" | "BOTH";
 
@@ -36,6 +50,8 @@ interface Role {
 interface Channel {
   id: string;
   name: string;
+  type: "text" | "category";
+  parent: string;
 }
 
 interface Link {
@@ -58,6 +74,8 @@ export default function DiscordPage() {
   const ranks = useLoad(() => api.get<RanksOverview>("/api/ranks").catch(() => null));
   const links = useLoad(() => api.get<Link[]>("/api/discord/links"));
   const { toast, fail, confirm } = useFeedback();
+  const [params, setParams] = useSearchParams();
+  const tab = (TABS.some((t) => t.id === params.get("tab")) ? params.get("tab") : "connection") as Tab;
   const [token, setToken] = useState("");
   const [guild, setGuild] = useState("");
   const [channel, setChannel] = useState("");
@@ -155,7 +173,7 @@ export default function DiscordPage() {
 
   return (
     <>
-      <PageHeader title="Discord" sub="Spieler verknüpfen, Ränge als Rollen spiegeln und den Netzwerk-Status zeigen." />
+      <PageHeader title="Discord" sub="Verbindung, Ränge und Verknüpfung – dazu Willkommen, Tickets, Rollen-Menüs, eigene Befehle und Nachrichten des Bots." />
 
       <div className="panel" style={{ padding: 14, marginBottom: 20 }}>
         <div className="row">
@@ -174,11 +192,19 @@ export default function DiscordPage() {
         {s.lastError && <Notice kind="error">{s.lastError}</Notice>}
       </div>
 
+      <Tabs<Tab> tabs={TABS} value={tab} onChange={(id) => setParams(id === "connection" ? {} : { tab: id }, { replace: true })} />
+
+      {tab !== "connection" ? (
+        <DiscordBot tab={tab} connected={s.connected} membersIntent={s.membersIntent}
+          guild={{ roles, channels, guildName: s.guildName, botName: s.bot }} />
+      ) : (
+      <>
+
       <div className="form-block">
         <div className="explain">
           <h2>Bot</h2>
-          <p>Dein vorhandener Bot reicht. NexoNet legt nur den Befehl /mc-verify auf deinem Server an; Tickets und andere Befehle des Bots bleiben, wie sie sind.</p>
-          <p>Einladen mit den Scopes „bot“ und „applications.commands“ und den Rechten „Rollen verwalten“, „Nachrichten senden“ und „Links einbetten“. Die Bot-Rolle muss über den Rollen stehen, die er vergeben soll.</p>
+          <p>Dein vorhandener Bot reicht. NexoNet legt nur /mc-verify und deine eigenen Befehle an; andere Befehle des Bots bleiben, wie sie sind.</p>
+          <p>Einladen mit den Scopes „bot“ und „applications.commands“ und den Rechten „Rollen verwalten“, „Kanäle verwalten“ (für Tickets), „Nachrichten senden“, „Links einbetten“, „Dateien anhängen“ und „Nachrichtenverlauf lesen“. Die Bot-Rolle muss über den Rollen stehen, die er vergeben soll.</p>
         </div>
         <div className="fields">
           <Check checked={enabled} onChange={setEnabled} label="Discord-Verbindung aktiv" />
@@ -279,7 +305,7 @@ export default function DiscordPage() {
               <select value={channel} onChange={(e) => setChannel(e.target.value)}>
                 <option value="">Kein Status-Kanal</option>
                 {!channels.some((c) => c.id === channel) && channel && <option value={channel}>Kanal {channel}</option>}
-                {channels.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}
+                {channels.filter((c) => c.type !== "category").map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}
               </select>
             ) : (
               <input value={channel} onChange={(e) => setChannel(e.target.value.trim())} placeholder="Kanal-ID" inputMode="numeric" />
@@ -291,6 +317,8 @@ export default function DiscordPage() {
       <div className="row" style={{ marginBottom: 40 }}>
         <button className="btn primary" disabled={busy} onClick={() => void save()}>Speichern</button>
       </div>
+      </>
+      )}
     </>
   );
 }
