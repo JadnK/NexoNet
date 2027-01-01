@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.10.0] – 2027-01-01
+
+### Neu
+Der Discord-Bot lässt sich jetzt im Panel einrichten (Discord → neue Tabs). Jede Nachricht baust du in einem Editor mit Live-Vorschau im Discord-Look: Text, bis zu drei Embeds mit Farbe, Feldern, Bildern, Autor und Fußzeile, Platzhalter per Klick. Felder, Embeds, Buttons, Kategorien und Fragen verschiebst du per Ziehen am Griff – mit Maus, Finger oder Pfeiltasten.
+
+- **Willkommen:** Nachricht in einen Kanal und/oder als DM, Rollen beim Beitritt, Abschiedsnachricht, Testnachricht per Klick. Platzhalter u. a. `{user}`, `{user.name}`, `{user.avatar}`, `{server}`, `{members}`.
+- **Tickets:** Panel mit einem Button pro Kategorie (Farbe, Emoji, Reihenfolge). Pro Kategorie bis zu 5 Fragen, die vor dem Ticket als Formular kommen. Privater Kanal für Person und Support-Rollen, eigener Kanalname, Limit offener Tickets pro Person, Rollen erwähnen, „Übernehmen“ und „Schließen“ mit Rückfrage. Beim Schließen landet der Verlauf als Datei im Protokoll-Kanal (auf Wunsch auch per DM) und im Panel unter Ticket-Verlauf.
+- **Rollen-Menüs:** Nachrichten mit Buttons, die eine Rolle geben oder nehmen; auf Wunsch nur eine Rolle pro Menü (z. B. Farben).
+- **Eigene Befehle:** Slash-Befehle wie `/ip` mit eigener Antwort, auf Wunsch nur für den Fragenden sichtbar. Der Bot legt sie an und entfernt gelöschte wieder; andere Befehle bleiben unberührt.
+- **Nachrichten:** Regeln, Infos, Ankündigungen mit Link-Buttons senden und später in Discord ändern – es bleibt dieselbe Nachricht.
+
+Gesendete Panels und Nachrichten werden beim erneuten Senden in Discord geändert; wurden sie dort gelöscht, schickt der Bot sie neu. Einstellungen und Tickets liegen in der NexoNet-Datenbank und sind damit im Datenbank-Backup und im vollen Backup enthalten.
+
+Für Tickets braucht der Bot zusätzlich „Kanäle verwalten“, „Dateien anhängen“ und „Nachrichtenverlauf lesen“, für Willkommen den „Server Members Intent“ und für lesbare Ticket-Verläufe den „Message Content Intent“ (beides im Developer Portal).
+
 ## [2.9.2] – 2026-12-31
 
 ### Behoben
