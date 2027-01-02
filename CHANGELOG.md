@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.11.1] – 2027-01-02
+
+### Behoben
+- Nach dem Import eines Exports auf einem neuen Server fehlte der Container der Netzwerk-Datenbank. LuckPerms & Co. kamen nicht an ihre Daten („A database error occurred whilst loading permissions data“). NexoNet legt den Container jetzt beim Start selbst an und spielt die Datenbanken aus dem Import automatisch ein. Danach die Server einmal neu starten.
+- „Netzwerk-Datenbank einspielen“ unter Backups scheiterte, wenn der Container erst angelegt werden musste: Die Dumps wurden eingespielt, bevor die Datenbank lief. Jetzt wartet NexoNet, bis sie antwortet.
+
 ## [2.11.0] – 2027-01-01
 
 ### Neu
