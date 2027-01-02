@@ -1,7 +1,7 @@
 [versions]
 gson = "2.11.0"
 javalin = "6.7.0"
-jackson = "2.20.1"
+jackson = "2.23.1"
 sqlite = "3.55.0.0"
 bcrypt = "0.10.2"
 oshi = "6.9.1"
