@@ -316,6 +316,15 @@ public final class NetworkDatabase {
 
     /** After a restart of NexoNet: makes sure the managed container runs. */
     public void startIfManaged() {
+        startIfManaged(null);
+    }
+
+    /**
+     * After a restart of NexoNet: makes sure the managed container runs. On a new server after an import the
+     * container does not exist yet – if the import brought dumps of the network database ({@code pendingDumps}),
+     * the container is created and the dumps are loaded right away, so the plugins find their data again.
+     */
+    public void startIfManaged(Path pendingDumps) {
         if (mode() != Mode.MANAGED) {
             return;
         }
@@ -323,6 +332,20 @@ public final class NetworkDatabase {
             String container = kind().container;
             String state = Docker.state(container);
             if (state == null) {
+                List<String> names = dumpNames(pendingDumps);
+                if (!names.isEmpty()) {
+                    LOG.info("Datenbank-Container {} fehlt – lege ihn an und spiele {} aus dem Import ein", container, String.join(", ", names));
+                    try {
+                        loadManagedDumps(pendingDumps, names);
+                        de.jadenk.nexonet.node.util.SafeFs.deleteRecursively(pendingDumps);
+                        lastError = null;
+                        LOG.info("Netzwerk-Datenbank aus dem Import eingespielt – Server mit LuckPerms & Co. einmal neu starten");
+                    } catch (IOException | RuntimeException e) {
+                        lastError = "Import der Netzwerk-Datenbank: " + e.getMessage();
+                        LOG.warn("Netzwerk-Datenbank aus dem Import nicht eingespielt: {}", e.getMessage());
+                    }
+                    return;
+                }
                 lastError = "Container " + container + " fehlt";
                 LOG.warn("Datenbank-Container {} fehlt – im Panel unter Datenbank neu erstellen", container);
                 return;
@@ -338,6 +361,19 @@ public final class NetworkDatabase {
         }, "nexonet-netdb-start");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** Database names of the dumps in a folder (name.sql). */
+    static List<String> dumpNames(Path dir) {
+        List<String> names = new ArrayList<>();
+        if (dir == null || !Files.isDirectory(dir)) return names;
+        try (var list = Files.list(dir)) {
+            list.map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".sql"))
+                    .map(n -> n.substring(0, n.length() - 4)).filter(n -> n.matches(NAME_PATTERN)).sorted().forEach(names::add);
+        } catch (IOException e) {
+            return List.of();
+        }
+        return names;
     }
 
     /** User the database runs as inside its container; its data folder must belong to it. */
@@ -640,10 +676,22 @@ public final class NetworkDatabase {
         }
         Kind kind = kind();
         if (!"running".equals(Docker.state(kind.container))) {
+            // create or start it and wait until it answers – loading into a container that is still starting fails
+            Docker.Result docker = Docker.version();
+            if (!docker.ok()) {
+                throw new java.io.IOException("Docker nicht nutzbar: " + docker.output());
+            }
+            if (busy != null) {
+                throw new java.io.IOException("Läuft schon: " + busy);
+            }
+            busy = "Bereite " + (kind == Kind.MARIADB ? "MariaDB" : "PostgreSQL") + " für den Import vor …";
             try {
-                createManaged(kind);
+                if (Docker.state(kind.container) != null) repairOwnership();
+                createManagedNow(kind);
             } catch (IllegalStateException e) {
                 throw new java.io.IOException("Datenbank-Container ließ sich nicht starten: " + e.getMessage(), e);
+            } finally {
+                busy = null;
             }
         }
         for (String name : names) {

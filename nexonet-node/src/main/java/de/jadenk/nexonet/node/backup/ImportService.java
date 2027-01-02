@@ -67,6 +67,11 @@ public final class ImportService {
         return dataDir.resolve("import");
     }
 
+    /** Dumps of the network database an import left for this server. */
+    public static Path pendingNetdb(Path dataDir) {
+        return pendingRoot(dataDir).resolve("netdb");
+    }
+
     private static Path pendingRoot(Path dataDir) {
         return dir(dataDir).resolve("pending");
     }
