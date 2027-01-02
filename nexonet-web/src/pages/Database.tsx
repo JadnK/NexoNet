@@ -229,6 +229,17 @@ export default function DatabasePage() {
                 )}
                 {data.mode === "MANAGED" && data.containerState && <span className="muted"> · Container: {data.containerState}</span>}
               </p>
+              {data.mode === "MANAGED" && !data.containerState && (
+                <Notice kind="error">
+                  <p style={{ margin: "0 0 8px" }}>
+                    Der Container {data.container} fehlt – etwa nach dem Umzug auf einen neuen Server. NexoNet legt ihn neu an;
+                    liegen Datenbanken aus einem Import bereit, werden sie gleich danach eingespielt. Danach die Server neu starten.
+                  </p>
+                  <button className="btn" disabled={!!data.busy} onClick={() => run(() => api.post<DatabaseStatus>("/api/database/managed", { kind: data.kind }), "Container wird angelegt")}>
+                    Container neu anlegen
+                  </button>
+                </Notice>
+              )}
               <div className="grid-2">
                 <Field label="Host">
                   <CopyField value={data.host ?? ""} />

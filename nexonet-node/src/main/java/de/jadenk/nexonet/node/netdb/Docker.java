@@ -104,7 +104,7 @@ public final class Docker {
         if (!result.ok()) {
             String reason = result.output();
             if (reason.contains("permission denied")) {
-                reason = "keine Rechte für Docker (Benutzer von NexoNet in die Gruppe docker aufnehmen)";
+                reason = "keine Rechte für Docker – auf dem Server: sudo usermod -aG docker nexonet && sudo systemctl restart nexonet";
             } else if (reason.contains("Cannot connect") || reason.contains("failed to connect")) {
                 reason = "Docker läuft nicht";
             }

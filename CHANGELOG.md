@@ -9,6 +9,8 @@ Alle nennenswerten Änderungen an NexoNet. Das Format folgt
 ### Behoben
 - Nach dem Import eines Exports auf einem neuen Server fehlte der Container der Netzwerk-Datenbank. LuckPerms & Co. kamen nicht an ihre Daten („A database error occurred whilst loading permissions data“). NexoNet legt den Container jetzt beim Start selbst an und spielt die Datenbanken aus dem Import automatisch ein. Danach die Server einmal neu starten.
 - „Netzwerk-Datenbank einspielen“ unter Backups scheiterte, wenn der Container erst angelegt werden musste: Die Dumps wurden eingespielt, bevor die Datenbank lief. Jetzt wartet NexoNet, bis sie antwortet.
+- Fehlt der Container, zeigt die Seite Datenbank „Container neu anlegen“; Datenbanken aus einem Import werden danach gleich eingespielt.
+- Der Installer nimmt den Benutzer `nexonet` in die Gruppe `docker` auf. Ohne das meldete die verwaltete Datenbank „keine Rechte für Docker“; die Meldung nennt jetzt den Befehl, der das behebt.
 
 ## [2.11.0] – 2027-01-01
 

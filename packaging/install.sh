@@ -80,6 +80,13 @@ say "Java: $JAVA (Version $(java_major))"
 say "Lege Benutzer an"
 getent group nexonet >/dev/null || groupadd --system nexonet
 id nexonet >/dev/null 2>&1 || useradd --system --gid nexonet --home-dir "$DIR" --shell /usr/sbin/nologin nexonet
+# the managed network database runs in Docker: NexoNet needs to talk to it
+if getent group docker >/dev/null 2>&1; then
+  usermod -aG docker nexonet
+else
+  echo "Hinweis: Docker ist nicht installiert. Für die verwaltete Netzwerk-Datenbank Docker installieren und dann:"
+  echo "  usermod -aG docker nexonet && systemctl restart nexonet"
+fi
 if [ "$RUNAS" -eq 1 ]; then
   id nexonet-mc >/dev/null 2>&1 || useradd --system --gid nexonet --no-create-home --shell /usr/sbin/nologin nexonet-mc
 fi

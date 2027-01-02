@@ -203,6 +203,9 @@ public final class NetworkDatabase {
 
     // ----------------------------------------------------------------------------------------------- managed
 
+    /** Where an import leaves dumps of the network database; loaded as soon as a new container runs. */
+    private volatile Path pendingDumps;
+
     /** Starts creating a database in Docker in the background; {@link #busy()} tells how far it is. */
     public synchronized void createManaged(Kind kind) {
         if (busy != null) {
@@ -218,6 +221,17 @@ public final class NetworkDatabase {
         Thread worker = new Thread(() -> {
             try {
                 createManagedNow(kind);
+                List<String> names = dumpNames(pendingDumps);
+                if (!names.isEmpty()) {
+                    busy = "Spiele " + String.join(", ", names) + " aus dem Import ein …";
+                    try {
+                        loadDumpsInto(kind, pendingDumps, names);
+                        de.jadenk.nexonet.node.util.SafeFs.deleteRecursively(pendingDumps);
+                        LOG.info("Netzwerk-Datenbank aus dem Import eingespielt: {}", String.join(", ", names));
+                    } catch (IOException e) {
+                        lastError = "Import der Netzwerk-Datenbank: " + e.getMessage();
+                    }
+                }
             } catch (RuntimeException e) {
                 lastError = e.getMessage();
                 LOG.warn("Datenbank konnte nicht erstellt werden: {}", e.getMessage());
@@ -325,6 +339,7 @@ public final class NetworkDatabase {
      * the container is created and the dumps are loaded right away, so the plugins find their data again.
      */
     public void startIfManaged(Path pendingDumps) {
+        this.pendingDumps = pendingDumps;
         if (mode() != Mode.MANAGED) {
             return;
         }
@@ -694,6 +709,10 @@ public final class NetworkDatabase {
                 busy = null;
             }
         }
+        loadDumpsInto(kind, dir, names);
+    }
+
+    private void loadDumpsInto(Kind kind, java.nio.file.Path dir, List<String> names) throws java.io.IOException {
         for (String name : names) {
             if (!name.matches(NAME_PATTERN)) {
                 throw new java.io.IOException("Ungültiger Datenbankname im Import: " + name);
